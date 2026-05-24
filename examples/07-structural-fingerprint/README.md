@@ -143,33 +143,70 @@ outside the matchgate corner, now reachable via a specific v0.1.5 technique:
 | Bulk-uniform + few exceptions | ❌ (one bad constraint kills all) | Technique 4 + hybrid | $2^h \cdot \text{poly}(n)$ for $h$ exceptions |
 | Non-planar but bounded genus | ✓ partial (v0.3-alpha) | Galluccio-Loebl genus-$g$ | $4^g \cdot \text{poly}(n)$ |
 
-**The concrete value.** Consider an HPC cluster with $N$ jobs, $M$ machines
-of capacity $c \in \{1, 2, 4, 8\}$, and uniform-with-exceptions constraint
-structure. Example 06's matchgate corner handles only the $c = 1$,
-planar-compatibility, no-exceptions case — that is $\ll 1\%$ of practical
-instances.
+**The value statement.** The v0.1.5 techniques extend the polynomial-time
+matchgate route to bounded-coordinate instances:
 
-With the v0.1.5 techniques, the *same Pfaffian-based polynomial-time route*
-extends to:
-
-- **Any constant capacity $c$** at the cost $\lceil c/2 \rceil \cdot \text{poly}(n)$.
-- **Modular scheduling** (round-robin patterns, periodic constraints) at
-  the cost $O(p^d) \cdot \text{poly}(n)$.
-- **Bulk-uniform configurations** with $h$ exceptional constraints at
-  cost $2^h \cdot \text{poly}(n)$.
+- **Per-constraint matchgate rank $r$** at cost $\prod r_v \cdot \text{poly}(n)$.
+- **Modular scheduling structure** (round-robin, periodic constraints)
+  at cost $O(p^d) \cdot \text{poly}(n)$.
+- **Bulk-uniform with $h$ exceptional restrictions** at cost
+  $2^h \cdot \text{poly}(n)$.
 - **Genus-$g$ embeddings** at cost $4^g \cdot \text{poly}(n)$.
 
-For instances where these factors compose to a polynomial — typical of
-naturally-occurring schedules built from a bounded library of constraint
-primitives — *exact polynomial-time counting* of valid schedules becomes
-available. That includes counting deadlock-free assignments, expected
-makespan exact summation, deterministic load-balance verification, and
-similar problems that were previously approximated or sampled.
+Whenever the four coordinates are bounded, exponential → polynomial.
 
-The Cai-Lu §5.1 mod-7 phenomenon is reproduced as a reference landmark:
-`field_extension_distance({EQ_2, OR_3}) = 7`, with witness
-$(u, v) = (2, 3) \in \mathbf{F}_7$. Same prime, same witness, but now
-returned as an output coordinate rather than a hand-picked solver argument.
+### New possibilities opened by v0.1.5
+
+These were not operational before this release:
+
+- **Any Holant signature can be placed structurally relative to the
+  matchgate world.** "How far is this problem from matchgate
+  tractability?" now has four computable coordinates as the answer.
+- **Capacity-$k$ constraints are matchgate rank 2 at arity ≥ 4** —
+  sum-of-Pfaffians evaluates them at $\times 2$ cost per such constraint.
+  The arity-4 jump is no longer a wall; it is a $+1$ coordinate step.
+- **The Cai-Lu mod-$p$ phenomenon is a measurable output coordinate**
+  rather than a hand-picked solver argument.
+- **"Matchgate almost everywhere with structured exceptions"** is a
+  measurable property. Bulk-uniform configurations with few
+  exceptional constraints become candidates for hybrid algorithms.
+- **Exact polynomial-time counting** becomes the candidate algorithm
+  for bounded-coordinate Holant-compiled scheduling problems: counting
+  deadlock-free assignments, weighted partition functions,
+  load-balance verification, modular-deadline assignment counts.
+
+The Cai-Lu §5.1 reference reproduced as a published landmark:
+`field_extension_distance({EQ_2, OR_3}) = 7`, witness
+$(u, v) = (2, 3) \in \mathbf{F}_7$. Calibration point against the
+literature: a configuration that is exhaustively documented in the
+literature gets the right coordinate from the function.
+
+### What v0.1.5 makes empirically testable (the follow-up project)
+
+The same machinery makes these questions answerable for the first time:
+
+- **Do natural scheduling families inherit the primitive library's
+  bounded coordinates at scale?** Pick a public workload archive
+  (Parallel Workloads Archive: SDSC SP2, ANL Intrepid, etc.), compile
+  sample instances, measure the four coordinates as $n$ grows. Either
+  the structural bound holds (publishable result + poly-time algorithm
+  for that family) or one coordinate blows up (also publishable: refine
+  the encoding).
+- **How does the v0.1.5 candidate algorithm compare against CP-SAT,
+  Gurobi, or SLURM's exact-counting facility** on bounded-coordinate
+  instances? The candidate algorithm exists; the head-to-head benchmark
+  is the next engineering step.
+- **Can a compilation pipeline from SLURM / AMPL / MiniZinc / ILP to
+  Holant signatures be automated?** For the scheduling subset, the
+  mapping is well-defined (assignment → EXACT_1, capacity →
+  AT_MOST_$k$, precedence → constraint signatures); the engineering
+  work is collecting the patterns into an adapter.
+
+In short: drastic compute reduction (exponential → polynomial) for the
+bounded-coordinate class is the v0.1.5 technical achievement.
+Demonstrating it on real-world workloads, and building the compilation
+adapter, are the follow-up projects that v0.1.5 makes possible for the
+first time.
 
 ## Files
 
