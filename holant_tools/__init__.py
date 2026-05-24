@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 
 from .signatures import (
     Signature,

@@ -2,6 +2,72 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.8] — 2026-05-24
+
+Ninth release of the same day. Runs the v0.1.7 SWF parser end-to-end on a 200-job synthetic HPC trace and produces the **first empirical structural-fingerprint result** — the operational answer to step 4 of the empirical-validation plan for this workload family.
+
+### The headline empirical finding
+
+An 84-cell systematic scan (window × partition sweep) on a 200-job, 128-processor synthetic HPC workload reveals that the v0.1.7 bipartite-assignment-with-capacity compilation **does not preserve bounded coordinates at scale**:
+
+| Window | P=4 | P=8 | P=16 | P=32 |
+|---|---|---|---|---|
+| 200 | rank 1 | rank 1 | rank 4 | rank 3 |
+| 500 | rank 1 | rank 9 | rank 5 | rank 3 |
+| 1000 | **rank 17** | rank 9 | rank 5 | rank 3 |
+| 2000 | **rank 17** | rank 9 | rank 5 | rank 3 |
+
+The per-signature matchgate rank of `AT_MOST_k_n` scales as $\lceil k/2 \rceil$ where $k$ = capacity per machine. Large workloads × low partition counts produce large $k$, blowing rank to 17. Fine partitioning lowers per-signature rank but multiplies the number of signatures, so product_rank explodes ($1.85 \times 10^{15}$ at P=32, W=2000).
+
+**Rank distribution across 84 cells**: {1: 22, 2: 4, 3: 27, 4: 1, 5: 13, 6: 1, 7: 2, 9: 9, 16: 2, 17: 3}.
+
+**Coverage stays bounded** (min 0.78, median 0.91, max 1.00). Coverage is NOT the failing coordinate. Field-extension distance is either trivial (F_2) or short-circuits on individual infeasibility. **The structural failure is concentrated in matchgate rank.**
+
+### What this empirical finding actually tells us
+
+The hypothesis-validation cascade now has data:
+
+- **Primitives** (example 07): bounded coordinates ✓
+- **Family / scaling scan** (example 08): bounded coordinates at constant $V_2$ ✓
+- **Real-workload-like scan** (example 09, this release): **rank blows up** for the bipartite-assignment-with-capacity compilation at large windows.
+
+This is exactly what step 4 was designed to surface: measure the coordinates, identify which one fails, use the diagnosis to refine. The honest verdict for this encoding / family combination:
+
+- **The naive encoding does not scale.** Capacity per machine grows with workload size; per-signature matchgate rank grows with capacity.
+- **Refinement directions identified:**
+  1. Time-slot encoding (per-slot unary variables — each slot is a rank-1 `EXACT_1`; capacity becomes a slot count, not a high-rank signature).
+  2. Compositional decomposition (use coverage to identify bounded sub-problems; brute-force the rest).
+  3. Tropical Holant (admissibility-geometry roadmap (δ) — optimisation via $(\min, +)$ semiring may collapse rank-explosive constraints).
+
+### Added — empirical-scan tooling
+
+- **`examples/09-swf-parser/scan_archive.py`** — systematic window × partition sweep over any SWF file. Reports the (max_rank, prod_rank, coverage) grid + the coordinate distribution + a structural diagnosis. Default scans `larger_sample.swf` (84 cells, ~5 min); works on any local `.swf` or `.swf.gz` file.
+
+- **`examples/09-swf-parser/larger_sample.swf`** — 200-job synthetic HPC-flavoured trace with realistic properties (long-tail job sizes 1–32 procs, varied wait times, ~5% precedence dependencies, 128-proc system). For the empirical-scan demonstration.
+
+- **`instance_coordinates(instance, compute_field_distance=...)`** — new keyword argument. Fast-path mode skips the field-extension distance computation (the slow coordinate that iterates over primes). Default `True` for backward compatibility; pass `False` for large empirical sweeps where field-ext distance is computed selectively. Tests cover both modes.
+
+- **`parse_swf(path)`** now handles `.swf.gz` files transparently. Real Parallel Workloads Archive downloads are gzipped; the parser auto-detects from the `.gz` suffix.
+
+### Documentation
+
+- `examples/09-swf-parser/README.md` updated with the empirical finding tabulated, the structural diagnosis, the three refinement directions, and instructions for applying the scan to real PWA downloads.
+
+### What's confirmed; what's refuted
+
+| Hypothesis | Status after v0.1.8 scan |
+|---|---|
+| Scheduling primitives have bounded coordinates | ✓ confirmed (example 07) |
+| Bipartite-assignment-with-capacity family at fixed configuration: bounded | ✓ confirmed (example 08 scaling scan) |
+| Bipartite-assignment-with-capacity family at growing capacity: bounded | ✗ **refuted** (this release; rank scales with $k/2$) |
+| Some encoding for HPC workloads gives bounded coordinates | open (refinement directions identified) |
+
+### Honest scope
+
+- **Synthetic trace, not a real archive.** The 200-job sample has realistic properties but is hand-generated. A real archive run is the user's next step (the scan script handles `.swf.gz` directly).
+- **The "rank explosion" is for ONE specific encoding** (bipartite assignment with `AT_MOST_k` capacity per machine). Other encodings (time slots, compositional, tropical) are open.
+- **No code change refutes the framework's theoretical content.** The cost-factorisation $\prod r_v \cdot 4^g \cdot O(p^d) \cdot 2^{(1-c)V} \cdot \text{poly}(n)$ is correct; what the scan reveals is that for HPC scheduling at scale, *this particular compilation* puts the workload outside the bounded-coordinate class. Refining the compilation is the v0.2+ research path.
+
 ## [0.1.7] — 2026-05-24
 
 Eighth release of the same day. Ships the **SWF (Standard Workload Format) parser** — step 3 of the empirical-validation plan. Parser layers the Parallel Workloads Archive's standard 18-field format onto the v0.1.6 `SchedulingInstance` data model, making real workload traces operationally tractable for the four-coordinate apparatus.

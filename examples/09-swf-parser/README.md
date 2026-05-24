@@ -125,4 +125,77 @@ the structural-bound evidence for that workload family.
 | File | What it shows |
 |---|---|
 | `sample.swf` | 19-job synthetic SWF file (with one precedence dependency at job 9 → 3, one at job 15 → 8) demonstrating the format. |
+| `larger_sample.swf` | 200-job synthetic HPC-flavoured trace with realistic properties: long-tail job sizes (1-32 procs), varied wait times, ~5% precedence dependencies, 128-proc system. For the empirical scan demonstration. |
 | `swf_to_instance.py` | Parse → extract three ways → report instance coordinates. Shows the partition-count sensitivity honestly. |
+| `scan_archive.py` | Systematic window × partition sweep over any SWF file. Default: scans `larger_sample.swf` (84 cells). Reports the coordinate distribution + structural diagnosis. |
+
+## Empirical finding from the 84-cell scan on `larger_sample.swf`
+
+Running `python examples/09-swf-parser/scan_archive.py` on the 200-job
+synthetic trace produces a substantive empirical result:
+
+**Rank distribution across 84 cells:** {1: 22, 2: 4, 3: 27, 4: 1, 5: 13,
+6: 1, 7: 2, 9: 9, 16: 2, 17: 3}. **Max rank: 17.**
+
+**Grid pattern is the headline structural finding** — monotonic
+dependence on partition count:
+
+| Window | P=4 | P=8 | P=16 | P=32 |
+|---|---|---|---|---|
+| 200 | rank 1 | rank 1 | rank 4 | rank 3 |
+| 500 | rank 1 | rank 9 | rank 5 | rank 3 |
+| 1000 | rank 17 | rank 9 | rank 5 | rank 3 |
+| 2000 | rank 17 | rank 9 | rank 5 | rank 3 |
+
+The per-signature rank of `AT_MOST_k_n` grows as $\lceil k/2 \rceil$
+where $k$ = capacity per machine. **Low partition counts** (P=4) on
+large windows give large $k$, blowing rank up to 17. **High partition
+counts** (P=32) give small $k$ but multiplicatively many signatures, so
+the product_rank explodes to $1.85 \times 10^{15}$.
+
+**Honest verdict.** The bipartite-assignment-with-capacity compilation
+has a fundamental scaling issue: capacity per machine grows with
+workload size, and so does per-signature rank. The bounded-coordinate
+hypothesis **as initially stated does not hold** for this family /
+encoding combination at scale.
+
+**This is exactly what step 4 was designed to surface:** measure the
+coordinates, identify which one blows up, and use that diagnosis to
+refine the encoding. Three refinement directions:
+
+1. **Time-slot encoding**: instead of one `AT_MOST_k` per machine,
+   introduce per-slot unary variables. Each slot is a low-arity
+   `EXACT_1` (rank 1). Capacity becomes a slot-count parameter, not a
+   high-rank signature.
+2. **Compositional decomposition**: identify job subsets with bounded
+   coordinates; brute-force the remainder.
+3. **Tropical Holant** (admissibility-geometry roadmap (δ)):
+   reformulate as optimisation; some constraints that are rank-explosive
+   over $(+, \times)$ may collapse under $(\min, +)$.
+
+**Coverage stays bounded** (min 0.78, median 0.91, max 1.00) across the
+scan — coverage is NOT the coordinate that blows up. The structural
+failure is concentrated in matchgate rank.
+
+**Field-extension distance** is either 0 / 2 or the configuration is
+individually-infeasible — no large prime is needed when feasibility is
+attainable. The mod-7 phenomenon does not show up in this family.
+
+## How to apply to a real archive
+
+Download an SWF file from the Parallel Workloads Archive:
+
+- https://www.cs.huji.ac.il/labs/parallel/workload/
+- Each archive's page has a "cleaned" `.swf.gz` download link
+  (e.g., `KTH-SP2-1996-2.1-cln.swf.gz` is ~28k jobs, modest size).
+
+`parse_swf` handles `.gz` transparently:
+
+```bash
+python examples/09-swf-parser/scan_archive.py path/to/KTH-SP2.swf.gz
+```
+
+The scan output is the empirical answer to step 4 for that workload
+family. Whether the coordinates stay bounded or blow up — and *which*
+coordinate, under *which* abstraction — is the publishable structural
+finding.

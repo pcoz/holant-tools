@@ -255,9 +255,19 @@ def parse_swf_string(text: str, source: str = "") -> SWFWorkload:
 
 
 def parse_swf(path: str) -> SWFWorkload:
-    """Parse an SWF file from disk."""
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        text = f.read()
+    """Parse an SWF file from disk.
+
+    Transparently handles gzipped files (path ending in '.gz'). Real
+    Parallel Workloads Archive files are distributed as `.swf.gz`.
+    """
+    if path.endswith(".gz"):
+        import gzip
+
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    else:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
     return parse_swf_string(text, source=path)
 
 

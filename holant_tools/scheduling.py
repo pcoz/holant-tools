@@ -351,7 +351,10 @@ class InstanceCoordinates:
         )
 
 
-def instance_coordinates(instance: SchedulingInstance) -> InstanceCoordinates:
+def instance_coordinates(
+    instance: SchedulingInstance,
+    compute_field_distance: bool = True,
+) -> InstanceCoordinates:
     """Compute the v0.1.5 four-coordinate structural fingerprint on an instance.
 
     Pipeline:
@@ -359,7 +362,10 @@ def instance_coordinates(instance: SchedulingInstance) -> InstanceCoordinates:
       2. For each distinct signature: compute matchgate_rank (coord. i)
          and signature_coverage (coord. iv).
       3. For the distinct-signature set: compute field_extension_distance
-         (coord. iii).
+         (coord. iii) -- only if compute_field_distance is True (the
+         default). Iterating over primes is the slow path; pass False
+         for large empirical sweeps where field-ext distance is computed
+         selectively on subsets.
       4. Aggregate per-signature stats into instance-level numbers.
 
     Genus (coord. ii) is not yet computed -- automatic genus extraction
@@ -367,6 +373,9 @@ def instance_coordinates(instance: SchedulingInstance) -> InstanceCoordinates:
 
     Args:
         instance: a SchedulingInstance.
+        compute_field_distance: if False, skip the field-extension
+            distance computation; the corresponding result fields are
+            set to None / "skipped". Default True.
 
     Returns:
         InstanceCoordinates with all four coordinates lifted to instance level.
@@ -389,8 +398,14 @@ def instance_coordinates(instance: SchedulingInstance) -> InstanceCoordinates:
 
     max_rank = max(per_sig_rank.values()) if per_sig_rank else 1
 
-    # Field-extension distance on the distinct-signature set
-    fd = field_extension_distance(distinct_sigs)
+    # Field-extension distance on the distinct-signature set (opt-in fast-path skip)
+    if compute_field_distance:
+        fd = field_extension_distance(distinct_sigs)
+        fd_distance = fd.distance
+        fd_status = fd.status
+    else:
+        fd_distance = None
+        fd_status = "skipped"
 
     # Configuration coverage on the distinct-signature set
     cov = configuration_coverage(distinct_sigs)
@@ -403,8 +418,8 @@ def instance_coordinates(instance: SchedulingInstance) -> InstanceCoordinates:
         per_signature_rank=per_sig_rank,
         max_rank=max_rank,
         product_rank_bound=product_rank_bound,
-        field_extension_distance=fd.distance,
-        field_extension_status=fd.status,
+        field_extension_distance=fd_distance,
+        field_extension_status=fd_status,
         configuration_coverage=cov,
         compilation_notes=compiled.compilation_notes,
     )
