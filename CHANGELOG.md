@@ -2,6 +2,37 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.1] — 2026-05-24
+
+Second release of the same day, with significant added functionality.
+
+### Added — automatic Kasteleyn-orientation construction
+
+- **`holant_tools.kasteleyn.kasteleyn_orient`** — given a planar embedding as a rotation system (cyclic CCW order of neighbours at each vertex), constructs a Kasteleyn-oriented skew-symmetric matrix automatically. Algorithm: face enumeration from rotation system → outer-face selection → arbitrary initial orientation → dual-graph spanning tree → reverse-BFS parity-fixing traversal.
+- This was the v0.2 deferred work flagged in v0.1.0's "known limitations." Now shipped.
+- Verified on the canonical small cases: $C_4 = K_{2,2}$ (|Pf| = 2), $K_4$ (|Pf| = 3), planar bipartite 6-cycle worker-task graph (|Pf| = 2).
+
+### Added — scheduling example subfolder
+
+- **`examples/06-scheduling-assignment-counting/`** demonstrating where the matchgate route applies to operations scheduling: counting valid worker-task assignments via FKT Pfaffian, with the **four-question test** that decides whether a given scheduling problem fits the matchgate-tractable corner.
+- **`bipartite_assignment_counting.py`** — small worker-task counting; uses the new `kasteleyn_orient` to auto-construct the orientation.
+- **`divide_iterate_recompile.py`** — when the global problem fails the four-question test, find a small "bridge" subset whose removal makes the remainder planar; iterate over bridge assignments; sum FKT counts. Demonstrated on $K_{3,3}$ (bridge = 1 worker → 6 matchings recovered) and $K_{4,4}$ (bridge = 2 workers → 24 matchings recovered).
+
+### Documentation
+
+- Repository restructured: long-form docs moved to `docs/`; examples reorganised into 6 thematic subfolders (counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling assignment counting).
+- All cross-references updated for the new layout.
+- **`docs/holant-tools-applications.md`** substantially expanded (now ~3,200 words, 10 sections): each section has concrete worked examples linked into `examples/`, with an efficiency comparison vs other counting methods, and an explicit TSP / Hamiltonian-cycle calibration in "Where this honestly doesn't help."
+- **52 tests** passing (47 + 5 new Kasteleyn-orientation tests).
+
+### Known limitations (carried over from v0.1.0)
+
+- Non-symmetric signatures of arity ≥ 5 are not yet supported (parity-only for now, over-approximate).
+- Single chart of $\mathcal{M}$; the second chart $\beta = \begin{pmatrix} 1 & u \\ w & 1 \end{pmatrix}$ containing the standard basis is not yet implemented.
+- Holant$^*$ / Holant$^c$ variants (auxiliary signatures available) not yet supported.
+- Translation layers from common formats (SAT, CSP, MILP) to matchgate signatures not yet implemented.
+- General-planar embedding from coordinates (constructing rotation system automatically from a 2D placement) not yet implemented — the caller supplies the rotation system for now.
+
 ## [0.1.0] — 2026-05-24
 
 Initial public release.
@@ -31,8 +62,8 @@ Initial public release.
 
 ### Documentation
 - `README.md` — landing page with 30-second worked example.
-- `holant-tools-theory.md` — companion paper covering the mathematics of the implementation.
-- `holant-tools-applications.md` — practical applications across CS, quantum computing, statistical mechanics, combinatorics.
+- `docs/holant-tools-theory.md` — companion paper covering the mathematics of the implementation.
+- `docs/holant-tools-applications.md` — practical applications across CS, quantum computing, statistical mechanics, combinatorics.
 - `examples/` — four worked walkthroughs.
 
 ### Known limitations (v0.1)

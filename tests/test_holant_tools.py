@@ -669,8 +669,83 @@ def test_hardness_modulus_only_realisability():
     print("  test_hardness_modulus_only_realisability: OK (limitation documented)")
 
 
+# ---------------------------------------------------------------------------
+# Kasteleyn orientation tests (v0.1.1 -- automatic construction from rotation system)
+# ---------------------------------------------------------------------------
+
+
+from holant_tools.kasteleyn import kasteleyn_orient
+
+
+def test_kasteleyn_c4():
+    """C_4 (= K_{2,2}) has 2 perfect matchings; auto-constructed orientation gives |Pf| = 2."""
+    vertices = [1, 2, 3, 4]
+    edges = [(1, 2), (2, 3), (3, 4), (4, 1)]
+    rotation = {1: [2, 4], 2: [3, 1], 3: [4, 2], 4: [1, 3]}
+    M = kasteleyn_orient(vertices, edges, rotation)
+    assert abs(pfaffian(M)) == 2
+    print(f"  test_kasteleyn_c4: OK (|Pf| = 2)")
+
+
+def test_kasteleyn_k4():
+    """K_4 (planar embedding with vertex 4 inside triangle 1-2-3); 3 perfect matchings."""
+    vertices = [1, 2, 3, 4]
+    edges = [(1, 2), (2, 3), (3, 1), (1, 4), (2, 4), (3, 4)]
+    rotation = {1: [2, 4, 3], 2: [3, 4, 1], 3: [1, 4, 2], 4: [1, 2, 3]}
+    M = kasteleyn_orient(vertices, edges, rotation)
+    assert abs(pfaffian(M)) == 3
+    print(f"  test_kasteleyn_k4: OK (|Pf| = 3)")
+
+
+def test_kasteleyn_bipartite_6cycle():
+    """6-cycle worker-task graph (planar bipartite) has 2 perfect matchings."""
+    vertices = ['W1', 'W2', 'W3', 'T1', 'T2', 'T3']
+    edges = [('W1', 'T1'), ('W1', 'T2'), ('W2', 'T2'),
+             ('W2', 'T3'), ('W3', 'T1'), ('W3', 'T3')]
+    rotation = {
+        'W1': ['T1', 'T2'],
+        'T1': ['W3', 'W1'],
+        'W3': ['T3', 'T1'],
+        'T3': ['W2', 'W3'],
+        'W2': ['T2', 'T3'],
+        'T2': ['W1', 'W2'],
+    }
+    M = kasteleyn_orient(vertices, edges, rotation)
+    assert abs(pfaffian(M)) == 2
+    print(f"  test_kasteleyn_bipartite_6cycle: OK (|Pf| = 2)")
+
+
+def test_kasteleyn_skew_symmetric():
+    """The returned matrix must be skew-symmetric."""
+    vertices = [1, 2, 3, 4]
+    edges = [(1, 2), (2, 3), (3, 4), (4, 1)]
+    rotation = {1: [2, 4], 2: [3, 1], 3: [4, 2], 4: [1, 3]}
+    M = kasteleyn_orient(vertices, edges, rotation)
+    assert simplify(M + M.T) == 0 * M
+    print("  test_kasteleyn_skew_symmetric: OK")
+
+
+def test_kasteleyn_inconsistent_rotation_raises():
+    """Inconsistent rotation system should raise ValueError."""
+    vertices = [1, 2, 3]
+    edges = [(1, 2), (2, 3), (3, 1)]
+    rotation = {1: [2, 3], 2: [3, 1], 3: [2, 1]}  # this is consistent
+    try:
+        kasteleyn_orient(vertices, edges, rotation)
+    except Exception as e:
+        raise AssertionError(f"valid rotation should not raise; got {e}")
+    # Now inject an inconsistency
+    rotation_bad = {1: [2, 3], 2: [3, 1], 3: [5, 1]}  # 5 not a neighbor of 3
+    try:
+        kasteleyn_orient(vertices, edges, rotation_bad)
+        raise AssertionError("expected ValueError on inconsistent rotation system")
+    except ValueError:
+        pass
+    print("  test_kasteleyn_inconsistent_rotation_raises: OK")
+
+
 def run_all():
-    print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness smoke tests:")
+    print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn smoke tests:")
     print(" v0.1:")
     test_eq_2_realizable()
     test_or_3_realizable()
@@ -731,7 +806,13 @@ def run_all():
     test_hardness_individual_infeasibility_short_circuits()
     test_hardness_single_signature_simple_realisable()
     test_hardness_modulus_only_realisability()
-    print("All v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness tests pass.")
+    print(" Kasteleyn orientation (auto-construction):")
+    test_kasteleyn_c4()
+    test_kasteleyn_k4()
+    test_kasteleyn_bipartite_6cycle()
+    test_kasteleyn_skew_symmetric()
+    test_kasteleyn_inconsistent_rotation_raises()
+    print("All v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn tests pass.")
 
 
 if __name__ == "__main__":

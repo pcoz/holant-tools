@@ -1,0 +1,4 @@
+[
+  {"values": [2, 1, 1], "kind": "recognizer", "name": "VC_2"},
+  {"values": [0, 1, 1, 1], "kind": "generator", "name": "OR_3"}
+]

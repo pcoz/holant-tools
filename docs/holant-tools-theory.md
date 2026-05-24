@@ -122,7 +122,7 @@ The canonical published example is $\#_7\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\
 In `holant-tools`:
 
 ```bash
-$ holant solve examples/01_cai_lu_5_1.json --modulus 7
+$ holant solve examples/01-counting-csps/cai_lu_5_1_mod7_3cnf.json --modulus 7
 SRP: FEASIBLE
   Witness basis: u = 2, v = 3
   Branch combination: [even, even]

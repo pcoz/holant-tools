@@ -65,7 +65,7 @@ Not yet shipped (v0.2+ roadmap):
   signatures.
 - Automatic Kasteleyn-orientation construction from rotation-system input.
 
-See `paper.md` for the theory and `APPLICATIONS.md` for where Holant
+See `docs/holant-tools-theory.md` for the theory and `docs/holant-tools-applications.md` for where Holant
 problems show up in practice.
 
 References
@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .signatures import (
     Signature,
@@ -123,6 +123,9 @@ from .non_symmetric import (
 from .hardness import (
     HardnessReport,
     hardness_candidate,
+)
+from .kasteleyn import (
+    kasteleyn_orient,
 )
 from . import examples
 
@@ -205,6 +208,7 @@ __all__ = [
     "spin_structures_genus",
     "holant_genus_g",
     "holant_planar",
+    "kasteleyn_orient",
     # Examples module
     "examples",
 ]

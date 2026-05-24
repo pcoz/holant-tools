@@ -19,7 +19,7 @@ Requires Python ≥ 3.9 and `sympy`.
 The canonical published example is `#_7 Pl-Rtw-Mon-3CNF` — a $\#\mathsf{P}$-complete counting problem that is tractable mod 7. Two signatures: `EQ_2 = [1, 0, 1]` (recognizer, arity 2) and `OR_3 = [0, 1, 1, 1]` (generator, arity 3).
 
 ```bash
-$ holant solve examples/01_cai_lu_5_1.json --modulus 7
+$ holant solve examples/01-counting-csps/cai_lu_5_1_mod7_3cnf.json --modulus 7
 SRP: FEASIBLE
   Witness basis: u = 2, v = 3
   Branch combination: [even, even]
@@ -73,7 +73,7 @@ JSON input format (`sigs.json`):
 - `kind`: `"recognizer"` or `"generator"`.
 - `name`: optional display string.
 
-See `examples/` for four worked walkthroughs (Cai–Lu §5.1, single signature, hardness-candidate short-circuit, arity-4).
+See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing.
 
 ## Scope (v0.1)
 
@@ -102,11 +102,11 @@ Where Holant-tractable structure shows up in practice:
 - **Counting perfect matchings on planar and bounded-genus graphs** — the FKT theorem and its Galluccio–Loebl extension are the canonical algorithms.
 - **Designing tractable counting CSP variants** — the framework lets you check, ahead of time, whether your designed problem class lies in the polynomial-time matchgate corner.
 
-See `holant-tools-applications.md` for the full discussion of where matchgate tractability genuinely applies, where it could apply with further development, and where it honestly doesn't.
+See `docs/holant-tools-applications.md` for the full discussion of where matchgate tractability genuinely applies, where it could apply with further development, and where it honestly doesn't.
 
 ## Math
 
-`holant-tools-theory.md` contains the theory: matchgate signatures, the Cai–Lu basis manifold $\mathcal{M} = \mathrm{GL}_2/\!\sim$, the parity-pullback construction in a chart of $\mathcal{M}$, the Grassmann–Plücker matchgate identities for arity 4 (both parity branches, the latter via augmented-Pfaffian), and the Galluccio–Loebl Holant formula for genus-$g$ networks.
+`docs/holant-tools-theory.md` contains the theory: matchgate signatures, the Cai–Lu basis manifold $\mathcal{M} = \mathrm{GL}_2/\!\sim$, the parity-pullback construction in a chart of $\mathcal{M}$, the Grassmann–Plücker matchgate identities for arity 4 (both parity branches, the latter via augmented-Pfaffian), and the Galluccio–Loebl Holant formula for genus-$g$ networks.
 
 ## Tests
 

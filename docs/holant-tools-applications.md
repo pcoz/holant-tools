@@ -1,0 +1,412 @@
+# Practical applications
+
+**Where does matchgate-Holant tractability show up in practice?**
+
+`holant-tools` decides whether a set of constraint functions admits a polynomial-time holographic-algorithm route. This document catalogs where that decision is operationally useful — across computer science, quantum computing, statistical physics, and combinatorics. For each domain we name what is *shipped now*, what is *reachable with the planned extensions*, and what is *honestly out of scope*. Concrete examples are linked into [`../examples/`](../examples/) where they exist.
+
+**Calibration up front.** The matchgate-tractable corner of computational complexity is *narrow but precisely characterised*. Most computational problems do not admit matchgate reformulations. The applications below are not "this tool replaces your SAT solver" — they are the specific contexts where the matchgate route applies, and where having a polynomial-time decision procedure for matchgate-applicability is a meaningful preprocessing or design tool.
+
+**See also.** [README.md](../README.md) for the 30-second introduction, [holant-tools-theory.md](holant-tools-theory.md) for the mathematics, [examples/](../examples/) for runnable worked examples.
+
+---
+
+## 1. Counting Constraint Satisfaction Problems
+
+The single most direct application. **Counting CSPs (#CSP)** and their structured subclasses are exactly where the Cai–Lu–Xia dichotomy theorems live. The Holant framework is a uniform language for these counting problems; the Cai–Lu 2011 result is precisely the polynomial-time recognition of which Holant problems admit a holographic-algorithm route.
+
+### Worked examples — [`../examples/01-counting-csps/`](../examples/01-counting-csps/)
+
+The canonical literature instances are walked through in detail:
+
+- **`cai_lu_5_1_mod7_3cnf.json`** — $\#_7\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$, Cai–Lu §5.1. SRP feasible over $\mathbf{F}_7$ with witness $(u, v) = (2, 3)$; infeasible over $\overline{\mathbf{Q}}$. The mod-7 specificity falls out of the algorithm via the constraint $(1+v)^3 = 1$.
+- **`cai_lu_5_2_vertex_cover.json`** — $\#_7\mathrm{Pl}\text{-}k/2\text{-}\mathrm{Bip}\text{-}\mathrm{VC}$ for $k = 3$, Cai–Lu §5.2. Counting vertex covers of $(k, 2)$-regular bipartite planar graphs mod 7.
+- **`pl_3_nae_sat.json`** — $\#\mathrm{Pl}\text{-}3\text{-}\mathrm{NAE}\text{-}\mathrm{SAT}$, Cai–Lu §6.1. Feasible over $\overline{\mathbf{Q}}$ itself with witness $(u, v) = (1, -1)$.
+
+Each example is a JSON file of matchgate signatures; running `holant solve <file>.json` (optionally with `--modulus p`) returns the verdict and witness basis.
+
+### Shipped now
+
+Given a counting CSP whose constraints can be expressed as symmetric matchgate signatures (and there is a literature catalogue of these in Valiant 2008 §2 and Cai–Lu 2011), `holant-tools` answers in polynomial time: *is there a basis on which the signatures are simultaneously realizable?* If yes, the problem is in $\mathsf{NC}^2$ via Valiant's Holant Theorem + FKT. The CLI:
+
+```bash
+holant solve constraints.json
+holant solve constraints.json --modulus 7   # over F_7 specifically
+```
+
+Non-symmetric arity-4 constraints (including those needed for some quantum-circuit factor graphs) are also supported via the full Grassmann–Plücker matchgate identities on both parity branches; see [holant-tools-theory.md §6](holant-tools-theory.md).
+
+### Reachable with v0.2 extensions
+
+A SAT/CSP **translation layer** would let a user specify constraints in standard `.cnf` or DIMACS form, with `holant-tools` doing the encoding-as-matchgate-signatures pass. For users of #SAT solvers (sharpSAT, ApproxMC, ProjMC, …), this would be a preprocessing step: detect matchgate-tractable structure before invoking general-purpose counting. See [examples/05-portfolio-routing/](../examples/05-portfolio-routing/) for the architectural pattern.
+
+### Honestly out of scope
+
+General #CSP without matchgate-compatible structure. Most natural Boolean #SAT instances do not have matchgate realizations; the tool will (correctly) report infeasibility. The matchgate-tractable subset is a specific algebraic corner of #CSP, not a general counting method.
+
+---
+
+## 2. Weighted Model Counting and probabilistic inference
+
+**Weighted model counting (WMC)** generalises #SAT by attaching weights to literals; exact inference in many probabilistic graphical models reduces to WMC. The Holant framework subsumes WMC when the factor functions have specific structure (matchgate signatures).
+
+### Shipped now
+
+For WMC instances whose factor functions are matchgate signatures, `holant-tools` decides matchgate-realizability:
+
+```python
+from holant_tools import from_symmetric, srp_solve
+
+# Suppose your factor graph has these factor types
+factors = [
+    from_symmetric([1, 0, 1], name="equality"),
+    from_symmetric([0, 1, 1, 1], name="at-least-one"),
+]
+result = srp_solve(factors, modulus=7)
+if result.feasible:
+    # Take the polynomial-time matchgate path
+    print(f"Tractable via matchgate route. Witness basis: {result.witness}")
+else:
+    # Fall back to general WMC (treewidth-bounded methods, sampling, etc.)
+    print("No matchgate route in this chart + field; use general WMC.")
+```
+
+Most WMC instances in practice do *not* have matchgate structure, but those that do (planar matchgate-encoded graphical models, certain free-fermion-like factor graphs) get a tractability check without invoking treewidth analysis.
+
+### Reachable
+
+A **WMC frontend** that recognises matchgate-compatible factor graphs as a special case of the broader WMC problem. Useful as a routing layer ([examples/05-portfolio-routing/](../examples/05-portfolio-routing/)) that tries the matchgate path first and falls back to treewidth-bounded methods (Markov–Shi 2008) or sampling.
+
+### Honestly out of scope
+
+Graphical models without matchgate structure. Most real-world Bayesian networks, conditional random fields, and Markov random fields fall here. The Markov–Shi treewidth approach is the broader tool for these. WMC over arithmetic factor functions (not 0/1-valued) where the matchgate identity does not hold structurally is also out of scope.
+
+### The relationship to bounded-treewidth methods
+
+The two approaches are **complementary, not competing**. Markov–Shi 2008 gives $\exp[O(\mathrm{tw})] \cdot \mathrm{poly}(n)$-time contraction for tensor networks of treewidth $\mathrm{tw}$; for $\mathrm{tw} = O(\log n)$ this is polynomial. The matchgate route gives polynomial-time contraction for matchgate-compatible factor graphs of *any* treewidth, provided the matchgate-realizability check passes. A factor graph may be matchgate-tractable but high-treewidth (and vice versa). The routing layer in [examples/05-portfolio-routing/](../examples/05-portfolio-routing/) is the natural place to compose both: try matchgate route first, fall back to treewidth methods if it fails.
+
+---
+
+## 3. Matchgate quantum circuits and free-fermion simulation
+
+The cleanest applied target outside the counting-CSP world. Valiant 2002 (and Terhal–DiVincenzo 2002 independently) showed that **matchgate quantum circuits** — quantum circuits built from a specific 2-qubit gate family — are classically simulable in polynomial time. This is the boundary case in classical-vs-quantum simulability: matchgate circuits are powerful enough to be non-trivial but restricted enough to be classically efficient.
+
+Matchgate circuits correspond to **free-fermion quantum dynamics** under the Jordan–Wigner transformation. They are also exactly the class for which the Cai–Lu basis-manifold framework gives the polynomial-time recognition apparatus.
+
+### Worked example — [`../examples/04-matchgate-quantum-circuits/`](../examples/04-matchgate-quantum-circuits/)
+
+`matchgate_gate_simulability_check.py` walks through:
+
+1. Constructing a non-symmetric arity-4 even-parity signature from an augmented $5 \times 5$ skew matrix — by Cai–Lu Theorem 2.2, the result automatically satisfies the matchgate identity. The tool confirms matchgate-realisability.
+2. Perturbing the signature so the identity is violated. The tool detects the violation.
+
+The conceptual import: **satisfying the matchgate identity = being in the classically-simulable matchgate class**. A 2-qubit quantum gate's 4-tensor is matchgate iff the corresponding arity-4 signature is matchgate-realisable.
+
+### Shipped now
+
+Given a candidate quantum circuit expressed as a tensor network with matchgate-signature constraints at each gate, `holant-tools` decides whether the circuit's contraction admits a polynomial-time evaluation via the holographic-algorithm route. The Galluccio–Loebl Holant evaluator extends this to circuits on bounded-genus surfaces — relevant for some structured quantum-error-correction encodings.
+
+### Reachable
+
+- **A `from_2qubit_unitary(U)` helper** that translates a $4 \times 4$ unitary matrix to the equivalent matchgate signature in the framework's conventions. Convention translation between the Valiant 2002 "matchgate gate" definition (determinant condition on $2 \times 2$ blocks) and the Valiant 2008 / Cai–Lu 2011 "matchgate signature" definition (Grassmann–Plücker on a 4-tensor) is well-defined but a few lines of dedicated code; v0.2 will ship it.
+- **A quantum-circuit-simulability frontend.** Input a circuit specification (gate list + qubit topology); output a verdict on classical simulability via the matchgate route. Useful for quantum-research teams designing circuits that should remain classically simulable (benchmarks, hybrid quantum-classical algorithms), or for verifying that a claimed quantum-advantage circuit is *not* matchgate-simulable.
+
+### Honestly out of scope
+
+General quantum circuits. Most quantum-advantage circuits (Grover, Shor, generic universal circuits) are *not* matchgate-simulable; the tool will correctly report this. The matchgate-simulable boundary is a specific known restriction; the tool helps articulate it precisely. Time-dependent / continuous-time quantum simulation is also out of scope.
+
+---
+
+## 4. Statistical mechanics: dimer models, Ising, free fermions
+
+The historical home of the Pfaffian-of-skew-matrix construction is **statistical mechanics on planar lattices**. Kasteleyn 1961 and Temperley–Fisher 1961 showed that the partition function of the **dimer model** on a planar graph is exactly the Pfaffian of the Kasteleyn-oriented adjacency matrix. This is the FKT theorem.
+
+For the **Ising model** on a planar lattice, the partition function equals (up to known factors) a dimer-model partition function on the auxiliary "Fisher graph," giving the celebrated Onsager solution via Pfaffian methods.
+
+For **bounded-genus** lattices, Galluccio–Loebl extend the FKT theorem to a signed sum over $2^{2g}$ Pfaffians, indexed by spin structures on the surface — exactly what `holant_tools.holant_genus_g` implements.
+
+### Worked examples — [`../examples/03-perfect-matchings/`](../examples/03-perfect-matchings/)
+
+- `planar_4cycle_pfaffian.py` — FKT theorem on the 4-cycle (the simplest non-trivial planar graph with perfect matchings). Demonstrates the FKT pipeline: construct Kasteleyn orientation, build skew matrix, compute Pfaffian = matching count.
+- `torus_galluccio_loebl_evaluator.py` — Galluccio–Loebl Holant evaluator on a torus (genus 1). Three parts: genus-0 sanity check, genus-1 with all spin-structures identical (the signed sum collapses), genus-1 with structurally distinct matrices (the full signed sum).
+
+### Shipped now
+
+For a graph on a planar surface, with the Kasteleyn-oriented matrix in hand:
+
+```python
+from holant_tools import holant_planar
+count = holant_planar(M)   # = Pf(M) = PerfMatch(G)
+```
+
+For genus-$g$ surfaces (with all $2^{2g}$ Kasteleyn-oriented matrices in hand):
+
+```python
+from holant_tools import holant_genus_g, spin_structures_genus
+matrices = {theta: M_theta for theta in spin_structures_genus(g)}
+count = holant_genus_g(matrices, genus=g)
+```
+
+For the bounded-genus case, the partition function evaluates in $\exp[O(g)] \cdot \mathrm{poly}(n)$ time, polynomial in $n$ when $g = O(\log n)$ — the *Bounded-Genus Admissibility threshold* discussed in [holant-tools-theory.md §8](holant-tools-theory.md).
+
+### Reachable
+
+A **statistical-mechanics frontend** that takes a lattice + interaction specification, automatically constructs the Kasteleyn orientation (planar) or the $2^{2g}$ orientations (genus $g$), and computes the partition function. The Kasteleyn-orientation construction from a rotation-system input is v0.2 work.
+
+### Honestly out of scope
+
+- 3D Ising and other 3D interacting models.
+- The general $q$-state Potts model for $q \ne 2$ (only the Ising case fully reduces to Pfaffians).
+- 2D non-planar interacting models without bounded-genus structure.
+- Conformal-field-theory limits, continuous-spin models, etc.
+
+---
+
+## 5. Counting perfect matchings on graphs
+
+The originating problem of the Pfaffian-of-skew-matrix construction. Counting perfect matchings is $\#\mathsf{P}$-complete in general (Valiant 1979 — this is what the permanent's $\#\mathsf{P}$-completeness establishes); but for **planar graphs** it is in $\mathsf{P}$ via FKT, and for **bounded-genus graphs** it is in $\mathsf{P}$ via Galluccio–Loebl.
+
+### Worked example
+
+The same Pfaffian examples in [`../examples/03-perfect-matchings/`](../examples/03-perfect-matchings/) double as the canonical perfect-matching examples; FKT is what reduces the counting problem to the Pfaffian.
+
+### Shipped now
+
+`holant_tools.holant_planar(M)` computes the Pfaffian of a Kasteleyn-oriented planar matrix — the FKT planar perfect-matching count. `holant_tools.holant_genus_g(matrices, genus)` does the genus-$g$ extension.
+
+The input is the matrix family (one matrix per spin structure for genus ≥ 1). Automatic Kasteleyn-orientation construction from a graph + surface-embedding specification is v0.2 work — at v0.1 the user constructs the orientations by hand or via an external tool.
+
+### Honestly out of scope
+
+Non-planar / unbounded-genus graphs without matchgate structure. General perfect-matching enumeration is $\#\mathsf{P}$-complete and tools like `sage`'s graph library use Ryser-formula-style algorithms with exponential worst-case complexity.
+
+---
+
+## 6. Combinatorial enumeration: domino tilings, dimer covers, planar enumerations
+
+Many classical combinatorial-enumeration problems on planar / bounded-genus structures admit Pfaffian formulae:
+
+- **Aztec diamond domino tilings.**
+- **Plane partitions of restricted shape.**
+- **Rhombus tilings of hexagonal regions.**
+- **Lozenge tilings of various regions.**
+- **Dimer covers of planar regions.**
+
+All of these admit closed-form or polynomial-time enumeration via the FKT–Galluccio–Loebl apparatus.
+
+### Shipped now
+
+For any of these problems whose enumeration reduces to a perfect-matching count or a Pfaffian on a planar / bounded-genus graph, the Holant evaluator computes the count. The matchgate-signature framework lets a user encode the local constraints of a custom tiling problem and check whether it admits the polynomial-time route.
+
+### Reachable
+
+A **combinatorial-enumeration frontend** that takes a problem statement (region shape, allowed tiles) and routes to the appropriate Pfaffian evaluator. The classical literature (Kuperberg, Ciucu, Propp, …) provides many specific cases that would be natural targets for such a frontend.
+
+### Honestly out of scope
+
+Enumeration problems without planar / bounded-genus matchgate structure: most 3D tiling problems, most enumeration problems for general graph families, the longest-path problem, generic SAT-counting, generic permanents of dense matrices.
+
+---
+
+## 7. Tractable counting CSP design
+
+A meta-application: when designing a counting problem (for a benchmark, a complexity-theoretic study, an applied counting service), the question *"does my designed problem admit a polynomial-time matchgate route?"* is decided by `holant-tools` in polynomial time. Used during the *design* phase to keep a problem class in the tractable corner.
+
+### Pattern
+
+1. Sketch a CSP using arity-2, -3, or low-arity matchgate-compatible signatures.
+2. Run `holant solve` to verify matchgate-realisability over $\overline{\mathbf{Q}}$ and over small finite fields.
+3. If not feasible, adjust the signatures (often there is a related signature that *is* matchgate-realisable while preserving the modeling intent).
+4. If feasible, the design is in the polynomial-time corner; the FKT pipeline then gives an explicit algorithm.
+
+### Worked example
+
+The Cai–Lu §5.2 vertex-cover example in [`../examples/01-counting-csps/cai_lu_5_2_vertex_cover.json`](../examples/01-counting-csps/cai_lu_5_2_vertex_cover.json) is the historical archetype: designing a counting problem ($\#_7\mathrm{Pl}\text{-}k/2\text{-}\mathrm{Bip}\text{-}\mathrm{VC}$) and using the matchgate framework to demonstrate it admits a polynomial-time route.
+
+### Shipped now
+
+The full SRP decision procedure for symmetric matchgate signatures of any arity, plus non-symmetric arity ≤ 4. Sufficient for a wide range of design experiments.
+
+### Honestly out of scope
+
+Predicting hardness for problems outside the matchgate corner. The tool can flag "this is a hardness candidate" via `holant hardness` ([examples/02-hardness-screening/](../examples/02-hardness-screening/)) but does not prove $\#\mathsf{P}$-hardness; that requires gadget-reduction proofs by domain experts.
+
+---
+
+## 8. Algorithm portfolios and routing layers
+
+The "kernel of a routing layer" framing — the broadest deployment pattern for `holant-tools`. A solver portfolio that tries the cheap-structured method first and falls back to general-purpose is standard architecture (MiniZinc's flatzinc-to-backend routing, some SMT preprocessing pipelines). `holant-tools` serves as the **matchgate-tractability check** in such a pipeline:
+
+```
+input constraint system
+  → check matchgate-tractability (holant-tools, polynomial-time)
+    → if yes: holographic algorithm (polynomial time, exact answer)
+    → if no:  fall back to general solver (Z3, MiniSAT, sharpSAT, …)
+```
+
+The matchgate check is polynomial-time per Cai–Lu 2011 Theorem 4.1, so it costs essentially nothing to ask the question. The benefit when the check returns "yes" is polynomial-time exact computation; the cost when the check returns "no" is the time to read in the signatures.
+
+### Worked example — [`../examples/05-portfolio-routing/`](../examples/05-portfolio-routing/)
+
+`portfolio_router.py` demonstrates the routing decision on three cases: Cai–Lu §5.1 (succeeds via $\mathbf{F}_7$), $\mathrm{EQ}_2 + \mathrm{EQ}_3$ (succeeds over $\overline{\mathbf{Q}}$), and an unrealisable case (falls back to a placeholder general solver). The pattern is small and reusable.
+
+### Shipped now
+
+The decision procedure itself; users can invoke `srp_solve` from inside any portfolio pipeline. The CLI subcommand `holant solve` is equally usable from shell scripts and Makefiles for the portfolio pattern.
+
+### Reachable
+
+- **Adapters** that wrap `holant-tools` for common solver-portfolio frameworks (CP-SAT, MiniZinc, etc.), translating their internal constraint representations to matchgate signatures where possible.
+- **A `holant route`** CLI subcommand that takes a constraint specification and an optional fallback command, returning the matchgate-route answer or invoking the fallback.
+
+### Honestly out of scope
+
+Replacing general-purpose solvers. The vast majority of constraints in practice do not have matchgate structure; the routing layer adds value precisely on the matchgate-compatible subset.
+
+---
+
+## 9. Hardness screening for research programmes
+
+A specific deployment of the routing layer. Researchers designing new counting CSP families — for hardness conjectures, dichotomy refinements, or complexity-theoretic studies — can use `holant hardness` ([examples/02-hardness-screening/](../examples/02-hardness-screening/)) to screen candidate signature families.
+
+### Worked examples
+
+- `matchgate_realisable_simple.json` — clear matchgate-realisable case, NOT a hardness candidate.
+- `matchgate_realisable_mod7_only.json` — realisable only over $\mathbf{F}_7$ in the default prime list; demonstrates the prime-list-sensitivity of the screen.
+- `individually_infeasible.json` — short-circuit case (one signature individually fails Theorem 2.5).
+
+### Shipped now
+
+`holant hardness` runs SRP over algebraic closure of $\mathbf{Q}$ + a list of small primes (default 2, 3, 5, 7, 11, 13). Three verdicts: matchgate-realisable, hardness candidate, or short-circuit.
+
+### Caveats (always)
+
+1. **Necessary, not sufficient** for hardness. A "hardness candidate" verdict means the polynomial-time matchgate route is unavailable; other tractability mechanisms (Markov–Shi bounded-treewidth, planar reductions, ad-hoc) may still apply.
+2. **Single chart of $\mathcal{M}$.** A realising basis could exist outside the implementation's chart. False positives are possible. v0.2 will add multi-chart coverage.
+3. **Screening, not a proof.** Actual $\#\mathsf{P}$-hardness proofs require gadget reductions (Cai–Xia and successors); the creative mathematical content of those proofs is not automatable.
+
+The most appropriate use is as a first-pass screen: *"worth investigating further as hardness-side"* vs *"almost certainly polynomial-time via the matchgate route."*
+
+---
+
+## 10. Operations scheduling (narrow case): bipartite assignment counting
+
+A specific niche of operations scheduling sits in the matchgate-tractable corner: **counting valid worker-task assignments** when the compatibility graph is planar bipartite. The FKT theorem reduces this to a Pfaffian — polynomial-time exact counting of all valid schedules.
+
+### Worked example — [`../examples/06-scheduling-assignment-counting/`](../examples/06-scheduling-assignment-counting/)
+
+A small 3-worker / 3-task problem with planar bipartite compatibility:
+
+```bash
+$ python examples/06-scheduling-assignment-counting/bipartite_assignment_counting.py
+Workers: ['W1', 'W2', 'W3']  Tasks: ['T1', 'T2', 'T3']
+Compatibility: W1↔{T1, T2}, W2↔{T2, T3}, W3↔{T1, T3}
+
+Brute-force: 2 valid assignments.
+FKT via Pfaffian: |Pf(M)| = 2.
+Verified: polynomial-time exact count of all valid schedules.
+```
+
+### The four-question test
+
+A scheduling problem fits the matchgate-tractable corner if and only if all four questions answer "yes":
+
+1. **Counting** (not optimisation, not single feasibility).
+2. **Planar** compatibility graph (or bounded-genus with $g = O(\log n)$).
+3. Constraints reducible to **matchgate signatures** (EQ, OR, NAE, exact-K, …).
+4. **"Each position filled exactly once"** — perfect-matching / exact-cover style, no slack.
+
+The example walks the test through the bipartite counting problem (passes) and two counter-examples: $K_{3,3}$ as a non-planar variant (fails Q2), and a capacity-2 variant (fails Q3 and Q4).
+
+### Where this applies (narrow but real)
+
+- Personnel-task one-to-one assignment counting with planar compatibility.
+- Round-robin tournament 1-factorisations on planar conflict structures.
+- Domino / dimer-tiling style "schedule the pieces" problems on planar boards.
+- Sensitivity analysis on small assignment problems — how the count changes as compatibility edges shift.
+
+### Where it stops applying (most real-world scheduling)
+
+- **Optimisation objectives** (minimise makespan, maximise throughput): MILP / CP-SAT / dedicated schedulers are the right tools.
+- **Capacity > 1**: a worker handling multiple tasks, a task using multiple workers. Breaks the "exactly once" structure.
+- **Time windows / precedence chains**: usually break planarity of the constraint graph.
+- **Non-planar compatibility** (most realistic dense compatibility): falls outside FKT.
+- **Job-shop / open-shop scheduling**: NP-hard in general, doesn't fit the matchgate algebra.
+
+For these, the standard scheduling-OR toolchain — MILP (CPLEX, Gurobi), constraint programming (OR-Tools CP-SAT, MiniZinc, Choco), SAT/SMT (Z3), metaheuristics — is the right tool. `holant-tools` does not displace any of those; it occupies a specific algebraic corner where exact counting on planar / matching structure becomes polynomial-time.
+
+### "Interfitting" as the right intuition
+
+The phrase *"it can't fit more than it can fit"* describes exactly the perfect-matching constraint: every position assigned exactly once, no overlap, no slack. The matchgate framework is purpose-built for these *exactly-satisfied, non-overlapping* constraints. When a scheduling problem's local rules decompose this way **and** the compatibility graph is planar, the counting collapses to a Pfaffian. The narrowness is the cost of exactness.
+
+### Efficiency vs other counting methods
+
+For counting bipartite perfect matchings, the FKT Pfaffian route is **exponentially faster** than the next-best exact method — provided the planarity restriction holds:
+
+| Method | Worst-case time | Exact? | Restriction | $n = 50$ | $n = 100$ |
+|---|---|---|---|---|---|
+| **FKT Pfaffian (matchgate route)** | **$O(n^3)$** | Yes | Planar bipartite only | $\sim 10^5$ ops | $\sim 10^6$ ops |
+| Brute-force enumeration | $O(n!)$ | Yes | None | $3 \cdot 10^{64}$ — infeasible | — |
+| Ryser's permanent formula | $O(n \cdot 2^n)$ | Yes | None | $5 \cdot 10^{16}$ — slow | $10^{32}$ — infeasible |
+| Bellman-Held-Karp DP | $O(2^n \cdot n)$ | Yes | None | same as Ryser | — |
+| JSV approximation (Jerrum-Sinclair-Vigoda 2004) | $O(n^7 / \varepsilon^2)$ | $(1 \pm \varepsilon)$ approx | None | $\sim 10^{12}$ | $\sim 10^{14}$ |
+
+At $n = 50$, FKT is $\sim 10^{11}\times$ faster than Ryser; at $n = 100$, $\sim 10^{26}\times$ faster. The **divide-iterate-recompile pattern** sits between these — $O(b! \cdot n^{b+3})$ where $b$ is the bridge-set size — and dominates Ryser whenever the non-planarity is sub-linear.
+
+**Important calibration.** The exponential speedup is **for counting**. For *finding* one valid assignment, Hopcroft–Karp gives $O(E\sqrt V)$ on any bipartite graph — no exponential gap. For *optimising* (max-weight, min-cost), Hungarian / Kuhn-Munkres gives $O(n^3)$ on any bipartite graph — no exponential gap. **FKT's exponential advantage is specifically for the #-counting problem**, which is a narrower question than "scheduling" as a whole. The matchgate route does not displace Hungarian / MILP / CP-SAT; it complements them on the matchgate-tractable counting subset.
+
+---
+
+## Where this honestly doesn't help
+
+To be calibrated: matchgate-Holant tractability does **not** apply to:
+
+- **General decision problems** (P vs NP); the tool is about counting / Holant, not decision.
+- **Continuous optimisation**, linear / convex / non-convex programming.
+- **Most natural #SAT instances**; matchgate-compatible #SAT is a specific algebraic corner.
+- **Most graphical-model inference**; bounded-treewidth methods (Markov–Shi) are the broader tool.
+- **General quantum simulation** (BQP-complete); matchgate circuits are a restricted simulable class.
+- **3D statistical-mechanics models**, general spin glasses, generic non-planar interacting systems.
+- **Open quantum systems**, time-dependent quantum simulation.
+
+### Travelling Salesman Problem and Hamiltonian cycles
+
+A specific structural case worth calling out: **TSP and Hamiltonian-cycle problems sit outside the matchgate corner even on planar graphs.**
+
+| Problem | Tractable on planar via matchgate? |
+|---|---|
+| Counting perfect matchings | **Yes** (FKT, $O(n^3)$) |
+| Counting 2-factors (every vertex degree 2) | **Yes** (matchgate signature = exact-2 at each vertex) |
+| Hamiltonian-cycle decision | **No** — NP-complete on planar (Garey-Johnson 1976) |
+| Counting Hamiltonian cycles | **No** — $\#\mathsf{P}$-complete on planar bipartite (Liskiewicz-Ogihara-Toda 2003) |
+| TSP optimisation | **No** — NP-hard on planar |
+| TSP approximation (Christofides etc.) | **No** — unrelated machinery |
+
+The structural reason: matchgate signatures encode **vertex-local constraints** ("degree exactly $k$ at this vertex", "at most one of these inputs is on", etc.). A Hamiltonian cycle is a 2-factor that is additionally a **single connected cycle** — and the "single connected" condition is a **global topological constraint** that no local signature can express. You can count 2-factors in polynomial time on planar graphs via the matchgate route; you cannot isolate the single-cycle ones polynomially, and the gap is exactly the $\#\mathsf{P}$-hardness of Hamiltonian counting.
+
+Indirect connections (none make TSP polynomial):
+
+1. **2-factors as a relaxation.** Counting 2-factors gives an upper bound on Hamiltonian-cycle counts but does not isolate them.
+2. **Christofides 1.5-approximation** uses minimum-weight perfect matching on the MST's odd-degree vertices as a subroutine — but that's the *optimisation* version of matching (polynomial via Hungarian / blossom), not the counting version. `holant-tools` does not speed up Christofides.
+3. **Held–Karp DP** for TSP is $O(n^2 \cdot 2^n)$; no matchgate connection.
+
+The bottom line: matchgate methods help with **counting** problems whose constraints are **vertex-local** on **planar / bounded-genus** structures. TSP fails the "vertex-local" condition (single-cycle is global), so even on planar graphs the matchgate route does not apply.
+
+### Summary
+
+The tool is a tractability *recognition* for a specific algebraic corner. Where it applies, it gives polynomial time. Where it doesn't, it correctly says so. The honest framing is *"first-pass screen + targeted exact-computation tool for the matchgate-tractable subset"* — not "universal magic for any combinatorial problem."
+
+---
+
+## Citation
+
+If you use `holant-tools` in a paper, presentation, or product, please cite:
+
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability. v0.1 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+
+and the primary sources whose algorithms the tool implements:
+
+> J.-Y. Cai, P. Lu. *Holographic Algorithms: From Art to Science.* J. Comput. Syst. Sci. 77 (1) (2011) 41–61.
+
+> L. G. Valiant. *Holographic Algorithms.* SIAM J. Comput. 37 (5) (2008) 1565–1594.
+
+> A. Galluccio, M. Loebl. *On the theory of Pfaffian orientations.* J. Algebraic Combin. 9 (1999) 241–268.
