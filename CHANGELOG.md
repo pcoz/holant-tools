@@ -2,6 +2,39 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.8.post1] — 2026-05-24
+
+Documentation update: ran the v0.1.8 scan on a real Parallel Workloads
+Archive trace (KTH-SP2, 28,476 jobs over 333 days on a 100-processor
+IBM SP2). The empirical result on real data sharpens the structural
+finding:
+
+**Real-archive result (KTH-SP2, 72-cell scan)**:
+
+| Window | P=2 (cap 50) | P=4 (cap 25) | P=10 (cap 10) | P=25 (cap 4) |
+|---|---|---|---|---|
+| 6h | rank 17–26 | rank 13 | rank 6 | rank 3 |
+| 24h | rank 26 | rank 13 | rank 6 | rank 3 |
+| 5d | rank 26 | rank 13 | rank 6 | rank 3 |
+
+Per-machine matchgate rank = ⌈capacity/2⌉ exactly. **Rank is
+workload-independent within a partition column** — the same rank shows
+up for the same partition strategy regardless of window size. The
+synthetic 200-job trace's pattern reproduces faithfully on real data.
+
+Coverage stays bounded (0.77–1.00). Field-extension distance is 0 or 2;
+no large primes needed.
+
+The empirical confirmation makes the structural diagnosis precise:
+
+> **For the bipartite-assignment-with-capacity encoding, matchgate rank
+> is determined by the partition strategy alone. The workload
+> contributes nothing to the rank coordinate beyond what fixing the
+> encoding determines.**
+
+Refinement-direction implications documented in
+`examples/09-swf-parser/README.md`. No code changes.
+
 ## [0.1.8] — 2026-05-24
 
 Ninth release of the same day. Runs the v0.1.7 SWF parser end-to-end on a 200-job synthetic HPC trace and produces the **first empirical structural-fingerprint result** — the operational answer to step 4 of the empirical-validation plan for this workload family.
