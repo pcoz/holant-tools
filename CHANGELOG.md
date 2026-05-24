@@ -2,6 +2,55 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.10] — 2026-05-24
+
+Eleventh release of the same day. Closes the v0.1.6 documented gap: **precedence DAG and exclusion-pair constraints are now compiled to Holant**, not just recorded in the `SchedulingInstance` data model. The full set of standard HPC scheduling primitives (assignment, capacity, precedence, exclusion) is now compilable.
+
+### Added — precedence compilation (time-slot encoding only)
+
+For each precedence edge `(before, after)`, the time-slot encoding adds an arity-2 NAND `(1, 1, 0)` on every `(x[before, s_a], x[after, s_b])` pair where `s_b < s_a` (the slot index is the temporal position; the forbidden case is `after`'s slot earlier than `before`'s). Number of NAND signatures per edge: $\binom{S}{2}$ where $S$ is the total slot count.
+
+Precedence is **not expressible in the bipartite-capacity encoding** (no temporal ordering between (job, machine) variables). `compile_to_holant` records the constraints and emits a clear note: *"precedence: N edges NOT compiled (use compile_to_holant_time_slot for precedence support)."*
+
+### Added — exclusion compilation (both encodings)
+
+For each exclusion pair `(A, B)` ("jobs A and B cannot share a machine"):
+
+- **Bipartite-capacity encoding**: per machine $m$, NAND on `(x[A, m], x[B, m])`. $M$ NANDs per exclusion pair.
+- **Time-slot encoding**: per machine $m$, NAND on `(x[A, s_a], x[B, s_b])` for every distinct slot pair $(s_a, s_b)$ within machine $m$'s slot range. $M \cdot c \cdot (c-1)$ NANDs per exclusion pair where $c$ is per-machine capacity. (Same-slot case is already covered by the per-slot `AT_MOST_1_N`.)
+
+### All new signatures are matchgate rank 1
+
+The added arity-2 NAND signature `(1, 1, 0)` has Hankel rank 2 → matchgate rank 1. Adding precedence + exclusion compilation **does not increase the `max_rank` or `product_rank_bound`** of an instance — the structural-fingerprint apparatus is preserved. Verified empirically: a 5-job 3-machine instance with 2 precedence edges + 1 exclusion still has `product_rank_bound = 1` under the time-slot encoding.
+
+### Compilation notes
+
+Both encodings emit informative compilation notes:
+
+- `"exclusions: N pairs compiled to M arity-2 NAND signatures (matchgate rank 1)."`
+- `"precedence: N edges compiled to M arity-2 NAND signatures (matchgate rank 1)."` (time-slot only)
+- `"precedence: N edges NOT compiled (bipartite-capacity encoding has no temporal ordering; use compile_to_holant_time_slot for precedence support)."` (bipartite only)
+- Invalid endpoints (constraint references a job not in the instance) are silently skipped, with a note tracking the count.
+
+### What this empirically unlocks
+
+The four-coordinate structural-fingerprint apparatus and the SWF-archive scan results now apply to *complete* scheduling problems, not just (assignment + capacity) subsets. Real HPC instances with precedence DAGs from `SWFJob.preceding_job_number` (SWF field 17) can be compiled in full.
+
+Combined with v0.1.9's time-slot encoding, the headline empirical claim now holds for the complete HPC-scheduling problem family: **all four standard primitives (assignment, capacity, precedence, exclusion) compile to matchgate rank 1**. The product_rank_bound stays at 1; the cost is dominated by the Pfaffian of size $O(NS)$ where $S$ is the slot count.
+
+### Tests
+
+- 6 new tests covering bipartite exclusion compilation, the precedence-NOT-compiled note, time-slot precedence compilation (NAND count = $\binom{S}{2}$), time-slot exclusion compilation, rank invariance under precedence + exclusion addition, and invalid-endpoint handling.
+
+### Honest scope
+
+- **Precedence in bipartite-capacity is a category limit**, not a missing feature: the encoding has no temporal information. Users wanting precedence support must use the time-slot encoding.
+- **The slot index serves as the temporal position** in the time-slot encoding. This is a single-machine-time-slot interpretation; for multi-machine concurrent execution where time and machine are independent axes, a 3D (job × machine × time-slot) variable layout is needed (deferred to v0.2+).
+- **Exclusions are interpreted as "cannot share a machine"** (the v0.1.6 definition). "Cannot run at the same time" is a different constraint (per-time-slot exclusion); not implemented.
+- All new NANDs are arity 2; total network size grows by $O(P \cdot S^2)$ for $P$ precedence edges + $O(E \cdot M \cdot c^2)$ for $E$ exclusions. Polynomial in problem parameters.
+
+Version bumped to 0.1.10.
+
 ## [0.1.9] — 2026-05-24
 
 Tenth release of the same day. Ships the **time-slot encoding** — the structural-necessity refinement identified by the v0.1.8 empirical scans on KTH-SP2 and HPC2N. Confirms empirically that the rank-explosion failure mode of the v0.1.6 bipartite-assignment-with-capacity encoding **collapses to rank 1** under time-slot encoding, by up to 28 orders of magnitude on real PWA archives.

@@ -305,11 +305,92 @@ def compile_to_holant_time_slot(instance: SchedulingInstance) -> CompiledInstanc
         f"time-slot encoding: {n_jobs} jobs * {n_slots} slots = "
         f"{n_jobs * n_slots} variables. Per-signature ranks all 1."
     )
+
+    # Build name->index lookup once, reused for precedence + exclusion.
+    job_index = {j.name: i for i, j in enumerate(instance.jobs)}
+    # Slot ordering: temporal position = slot index 0, 1, ..., n_slots - 1.
+    # Two slots on the same machine are still distinct slot indices, so the
+    # ordering is total. For precedence, "A before B" means A's slot has a
+    # smaller index than B's slot.
+
+    # Arity-2 NAND signature: (1, 1, 0). Matchgate rank 1. Used for
+    # both precedence and exclusion constraint pairs.
+    nand_2 = _at_most_k_n(1, 2)
+
+    # Precedence: for each (before, after) pair, forbid configurations where
+    # `before` lands on a slot whose index is >= `after`'s slot. Equivalently:
+    # for every pair (s_a, s_b) with s_a >= s_b, NAND on (x[before, s_a], x[after, s_b]).
+    n_precedence_compiled = 0
+    n_precedence_skipped = 0
+    for (before_name, after_name) in instance.precedence:
+        if before_name not in job_index or after_name not in job_index:
+            n_precedence_skipped += 1
+            continue
+        b_idx = job_index[before_name]
+        a_idx = job_index[after_name]
+        # s_a > s_b is the forbidden region. The s_a == s_b case
+        # ("both jobs at the same slot") is already forbidden by the per-slot
+        # AT_MOST_1_N signature, so we skip it to avoid redundant NANDs.
+        for s_a in range(n_slots):
+            for s_b in range(s_a):  # s_b < s_a, strict
+                idx_b = b_idx * n_slots + s_a       # `before` at later slot s_a
+                idx_a = a_idx * n_slots + s_b       # `after`  at earlier slot s_b
+                signatures.append((nand_2, [idx_b, idx_a]))
+                n_precedence_compiled += 1
     if instance.precedence:
-        notes.append(
-            f"precedence constraints recorded ({len(instance.precedence)} edges) "
-            "but not yet compiled."
-        )
+        if n_precedence_compiled:
+            notes.append(
+                f"precedence: {len(instance.precedence)} edges compiled to "
+                f"{n_precedence_compiled} arity-2 NAND signatures "
+                f"(matchgate rank 1)."
+            )
+        if n_precedence_skipped:
+            notes.append(
+                f"precedence: {n_precedence_skipped} edges skipped "
+                "(endpoint job not in instance)."
+            )
+
+    # Exclusions: jobs A and B cannot share a machine. For each excluded pair
+    # and each machine, NAND on every (s_a, s_b) slot pair within that
+    # machine's slot range, excluding same-slot (already handled by the
+    # per-slot AT_MOST_1).
+    n_exclusion_compiled = 0
+    n_exclusion_skipped = 0
+    # Compute machine slot ranges: machine i covers slots [start_i, start_i + cap_i).
+    machine_ranges = []
+    offset = 0
+    for machine in instance.machines:
+        machine_ranges.append((offset, offset + machine.capacity))
+        offset += machine.capacity
+    for (job_a_name, job_b_name) in instance.exclusions:
+        if job_a_name not in job_index or job_b_name not in job_index:
+            n_exclusion_skipped += 1
+            continue
+        a_idx = job_index[job_a_name]
+        b_idx = job_index[job_b_name]
+        for (start, end) in machine_ranges:
+            for s_a in range(start, end):
+                for s_b in range(start, end):
+                    if s_a == s_b:
+                        continue  # same-slot handled by per-slot AT_MOST_1
+                    if a_idx == b_idx:
+                        continue  # self-exclusion is meaningless
+                    idx_a = a_idx * n_slots + s_a
+                    idx_b = b_idx * n_slots + s_b
+                    signatures.append((nand_2, [idx_a, idx_b]))
+                    n_exclusion_compiled += 1
+    if instance.exclusions:
+        if n_exclusion_compiled:
+            notes.append(
+                f"exclusions: {len(instance.exclusions)} pairs compiled to "
+                f"{n_exclusion_compiled} arity-2 NAND signatures "
+                f"(matchgate rank 1)."
+            )
+        if n_exclusion_skipped:
+            notes.append(
+                f"exclusions: {n_exclusion_skipped} pairs skipped "
+                "(endpoint job not in instance)."
+            )
 
     return CompiledInstance(
         signatures=signatures,
@@ -334,12 +415,6 @@ def compile_to_holant(instance: SchedulingInstance) -> CompiledInstance:
     Returns:
         CompiledInstance with signatures + variables + compilation notes.
     """
-    if instance.precedence:
-        # Documented but not yet implemented; flag rather than silently ignore.
-        pass  # accumulated as a compilation note below
-    if instance.exclusions:
-        pass
-
     n_jobs = len(instance.jobs)
     n_machines = len(instance.machines)
 
@@ -350,18 +425,18 @@ def compile_to_holant(instance: SchedulingInstance) -> CompiledInstance:
     signatures: List[Tuple[Signature, List[int]]] = []
     notes: List[str] = []
 
-    # Per-job EXACT_1 signatures
+    # Per-job EXACT_1: each job assigned to exactly one machine.
     exact_1_sig = _exact_1_n(n_machines)
     for job_idx, job in enumerate(instance.jobs):
         row_indices = [job_idx * n_machines + m_idx for m_idx in range(n_machines)]
         signatures.append((exact_1_sig, row_indices))
 
-    # Per-machine AT_MOST_capacity_n signatures
+    # Per-machine AT_MOST_capacity: each machine carries at most `capacity` jobs.
     for m_idx, machine in enumerate(instance.machines):
         col_indices = [j_idx * n_machines + m_idx for j_idx in range(n_jobs)]
         cap_sig = _at_most_k_n(machine.capacity, n_jobs)
         signatures.append((cap_sig, col_indices))
-        # Inform the user when the capacity signature is non-trivial.
+        # Flag non-trivial capacity signatures (rank > 1 expected).
         if machine.capacity >= n_jobs:
             # Vacuously satisfied: every assignment satisfies the bound.
             pass
@@ -371,16 +446,46 @@ def compile_to_holant(instance: SchedulingInstance) -> CompiledInstance:
                 f"AT_MOST_{machine.capacity}_{n_jobs} (non-trivial; rank > 1 expected)"
             )
 
+    # Exclusions: jobs A and B cannot share a machine. NAND_2 on
+    # (x[A, m], x[B, m]) per machine m. Matchgate rank 1.
+    job_index = {j.name: i for i, j in enumerate(instance.jobs)}
+    nand_2 = _at_most_k_n(1, 2)
+    n_exclusion_compiled = 0
+    n_exclusion_skipped = 0
+    for (job_a_name, job_b_name) in instance.exclusions:
+        if job_a_name not in job_index or job_b_name not in job_index:
+            n_exclusion_skipped += 1
+            continue
+        a_idx = job_index[job_a_name]
+        b_idx = job_index[job_b_name]
+        if a_idx == b_idx:
+            continue  # self-exclusion is meaningless
+        for m_idx in range(n_machines):
+            idx_a = a_idx * n_machines + m_idx
+            idx_b = b_idx * n_machines + m_idx
+            signatures.append((nand_2, [idx_a, idx_b]))
+            n_exclusion_compiled += 1
+    if instance.exclusions:
+        if n_exclusion_compiled:
+            notes.append(
+                f"exclusions: {len(instance.exclusions)} pairs compiled to "
+                f"{n_exclusion_compiled} arity-2 NAND signatures "
+                f"(matchgate rank 1)."
+            )
+        if n_exclusion_skipped:
+            notes.append(
+                f"exclusions: {n_exclusion_skipped} pairs skipped "
+                "(endpoint job not in instance)."
+            )
+
+    # Precedence is not expressible in this encoding (no temporal info on
+    # which machine-slot a job uses). Flag for the user; recommend the
+    # time-slot encoding.
     if instance.precedence:
         notes.append(
-            f"precedence constraints recorded ({len(instance.precedence)} edges) "
-            "but not yet compiled to Holant -- needs time-slot variables."
-        )
-    if instance.exclusions:
-        notes.append(
-            f"exclusion constraints recorded ({len(instance.exclusions)} pairs) "
-            "but not yet compiled to Holant -- needs per-pair NAND signatures "
-            "on the machine column slices."
+            f"precedence: {len(instance.precedence)} edges NOT compiled "
+            "(bipartite-capacity encoding has no temporal ordering; use "
+            "compile_to_holant_time_slot for precedence support)."
         )
 
     return CompiledInstance(

@@ -1405,6 +1405,129 @@ def test_v019_time_slot_collapses_product_rank():
           f"(bipartite prod_rank={bip.product_rank_bound} -> time-slot prod_rank=1)")
 
 
+def test_v0110_exclusion_bipartite_compilation():
+    """Bipartite encoding compiles exclusion pairs to per-machine NAND signatures."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, compile_to_holant,
+    )
+    # 3 jobs, 2 machines, exclusion (A, B)
+    inst = SchedulingInstance(
+        jobs=[Job("A"), Job("B"), Job("C")],
+        machines=[Machine("M1", 1), Machine("M2", 1)],
+        exclusions=[("A", "B")],
+    )
+    compiled = compile_to_holant(inst)
+    # 3 EXACT_1 + 2 AT_MOST_1 + 2 NANDs (one per machine for the exclusion) = 7
+    assert len(compiled.signatures) == 7, f"expected 7, got {len(compiled.signatures)}"
+    # Distinct signatures should include the arity-2 AT_MOST_1 (NAND)
+    distinct_names = {s.name for s in compiled.distinct_signatures}
+    assert "AT_MOST_1_2" in distinct_names
+    # The "exclusions: N pairs compiled" note should appear
+    assert any("exclusions" in n and "compiled" in n for n in compiled.compilation_notes)
+    print(f"  test_v0110_exclusion_bipartite_compilation: OK (7 signatures, distinct={sorted(distinct_names)})")
+
+
+def test_v0110_precedence_bipartite_not_compiled():
+    """Bipartite encoding cannot compile precedence; emits a clear note."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, compile_to_holant,
+    )
+    inst = SchedulingInstance(
+        jobs=[Job("A"), Job("B")],
+        machines=[Machine("M1", 1)],
+        precedence=[("A", "B")],
+    )
+    compiled = compile_to_holant(inst)
+    # 2 EXACT_1 + 1 AT_MOST_1 + 0 (precedence not compiled) = 3
+    assert len(compiled.signatures) == 3
+    # The note should explicitly say "NOT compiled" for precedence
+    assert any("precedence" in n and "NOT compiled" in n for n in compiled.compilation_notes)
+    print(f"  test_v0110_precedence_bipartite_not_compiled: OK (note emitted)")
+
+
+def test_v0110_precedence_time_slot_compilation():
+    """Time-slot encoding compiles precedence to strict-ordering NANDs."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, compile_to_holant_time_slot,
+    )
+    # 3 jobs, 1 machine of capacity 4 -> 4 slots. Precedence A -> B.
+    # Use 3 jobs (not 2) so per-slot signature is AT_MOST_1_3, distinct from
+    # the precedence-NAND AT_MOST_1_2.
+    inst = SchedulingInstance(
+        jobs=[Job("A"), Job("B"), Job("C")],
+        machines=[Machine("M1", 4)],
+        precedence=[("A", "B")],
+    )
+    compiled = compile_to_holant_time_slot(inst)
+    # Precedence NANDs (arity-2): s_b < s_a over 4 slots = 0+1+2+3 = 6
+    n_precedence_nands = sum(
+        1 for sig, _ in compiled.signatures if sig.name == "AT_MOST_1_2"
+    )
+    assert n_precedence_nands == 6, f"expected 6 precedence NANDs, got {n_precedence_nands}"
+    print(f"  test_v0110_precedence_time_slot_compilation: OK ({n_precedence_nands} precedence NANDs)")
+
+
+def test_v0110_exclusion_time_slot_compilation():
+    """Time-slot encoding compiles exclusion pairs across same-machine slot pairs."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, compile_to_holant_time_slot,
+    )
+    # 3 jobs (A, B, C), 2 machines of capacity 2 each -> 4 slots. Exclusion (A, B).
+    # Use 3 jobs (not 2) so per-slot is AT_MOST_1_3, distinct from NAND_2.
+    inst = SchedulingInstance(
+        jobs=[Job("A"), Job("B"), Job("C")],
+        machines=[Machine("M1", 2), Machine("M2", 2)],
+        exclusions=[("A", "B")],
+    )
+    compiled = compile_to_holant_time_slot(inst)
+    # Per machine: c=2, so c*(c-1) = 2 NAND pairs (slots (0,1) and (1,0)).
+    # Two machines -> 4 NANDs total for the exclusion.
+    n_nands = sum(1 for sig, _ in compiled.signatures if sig.name == "AT_MOST_1_2")
+    assert n_nands == 4, f"expected 4 exclusion NANDs, got {n_nands}"
+    print(f"  test_v0110_exclusion_time_slot_compilation: OK ({n_nands} exclusion NANDs)")
+
+
+def test_v0110_time_slot_preserves_rank_with_precedence_and_exclusion():
+    """Adding precedence + exclusion to a time-slot configuration keeps product_rank = 1."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, instance_coordinates,
+    )
+    inst = SchedulingInstance(
+        jobs=[Job(f"J{i+1}") for i in range(5)],
+        machines=[Machine(f"M{m+1}", 2) for m in range(3)],
+        precedence=[("J1", "J3"), ("J2", "J4")],
+        exclusions=[("J1", "J5")],
+    )
+    coords = instance_coordinates(inst, compute_field_distance=False, encoding="time-slot")
+    # All signatures (EXACT_1_S, AT_MOST_1_N, AT_MOST_1_2) are rank 1.
+    assert coords.max_rank == 1
+    assert coords.product_rank_bound == 1
+    print(f"  test_v0110_time_slot_preserves_rank_with_precedence_and_exclusion: OK "
+          f"(prod_rank=1 even with {len(inst.precedence)} precedence + {len(inst.exclusions)} exclusions)")
+
+
+def test_v0110_invalid_constraint_endpoints_skipped():
+    """Constraints referencing jobs not in the instance are skipped with a note."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, compile_to_holant_time_slot,
+    )
+    inst = SchedulingInstance(
+        jobs=[Job("A")],
+        machines=[Machine("M1", 1)],
+        precedence=[("A", "Z")],   # Z not in instance
+        exclusions=[("A", "Y")],   # Y not in instance
+    )
+    compiled = compile_to_holant_time_slot(inst)
+    # Only the base 1 EXACT_1 + 1 AT_MOST_1 = 2 signatures
+    n_constraint_nands = sum(
+        1 for sig, _ in compiled.signatures if sig.name == "AT_MOST_1_2"
+    )
+    assert n_constraint_nands == 0
+    # The notes should mention the skipped edges
+    assert any("skipped" in n for n in compiled.compilation_notes)
+    print(f"  test_v0110_invalid_constraint_endpoints_skipped: OK")
+
+
 def test_v019_encoding_validation():
     """instance_coordinates rejects unknown encoding."""
     from holant_tools.scheduling import (
@@ -1601,7 +1724,14 @@ def run_all():
     test_v019_time_slot_encoding_rank_1()
     test_v019_time_slot_collapses_product_rank()
     test_v019_encoding_validation()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9).")
+    print(" v0.1.10 -- precedence + exclusion compilation:")
+    test_v0110_exclusion_bipartite_compilation()
+    test_v0110_precedence_bipartite_not_compiled()
+    test_v0110_precedence_time_slot_compilation()
+    test_v0110_exclusion_time_slot_compilation()
+    test_v0110_time_slot_preserves_rank_with_precedence_and_exclusion()
+    test_v0110_invalid_constraint_endpoints_skipped()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10).")
 
 
 if __name__ == "__main__":
