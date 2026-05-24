@@ -73,10 +73,12 @@ SWF file  →  parse_swf()  →  SWFWorkload
   sufficient for testing the four-coordinate hypothesis, not for
   reproducing the cluster's exact behaviour.
 
-- **Precedence constraints from SWF field 17 are recorded** in the
-  `SchedulingInstance.precedence` list, but **not yet compiled to
-  Holant** — same gap as v0.1.6. They become visible to a future
-  precedence-DAG compiler.
+- **Precedence constraints from SWF field 17** are recorded in the
+  `SchedulingInstance.precedence` list and **compiled to Holant in v0.1.10**
+  (time-slot encoding only — precedence requires temporal ordering on
+  variables, which the bipartite-capacity encoding does not provide).
+  Each precedence edge contributes $\binom{S}{2}$ arity-2 NAND
+  signatures, each of matchgate rank 1.
 
 ## Running the demo
 

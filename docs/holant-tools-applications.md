@@ -503,7 +503,7 @@ The framework operates as a **structural diagnostic layer** above CP-SAT, Gurobi
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.1.9 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.1.10 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 

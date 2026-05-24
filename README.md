@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan.
 
-## Scope (v0.1.9 — current)
+## Scope (v0.1.10 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -111,6 +111,12 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - **`compile_to_holant_time_slot`** — refinement encoding for capacity-bounded scheduling. Collapses matchgate rank from $\lceil c/2 \rceil + 1$ to 1, at the cost of $N \cdot M \cdot C$ variables instead of $N \cdot M$.
 - Empirically demonstrated **28-orders-of-magnitude reduction in evaluation cost** on the HPC2N P=60 cell.
 
+### Precedence + exclusion compilation (v0.1.10)
+
+- Per precedence edge `(before, after)`: arity-2 NAND on every `(x[before, s_a], x[after, s_b])` pair with `s_b < s_a` (time-slot encoding only). All NANDs are matchgate rank 1.
+- Per exclusion pair `(A, B)`: arity-2 NAND per machine (bipartite encoding) or per same-machine slot pair (time-slot encoding).
+- The full set of standard HPC scheduling primitives — assignment, capacity, precedence, exclusion — is now compilable. Real PWA traces with `preceding_job_number` dependencies can be compiled in full.
+
 ### Not yet shipped (the v0.2+ roadmap)
 
 - Non-symmetric arity ≥ 5.
@@ -118,7 +124,7 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - Holant$^*$ / Holant$^c$ variants (auxiliary signatures available).
 - Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
 - **Tropical Holant** — counting → optimisation via $(\min, +)$ semiring. Promotes the framework from exact-count to exact-optimise on bounded-coordinate problems.
-- **Precedence-DAG and exclusion-pair compilation** in the scheduling adapter.
+- **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 ## Why is this useful?
 
@@ -132,9 +138,9 @@ Where Holant-tractable structure shows up in practice:
 
 See `docs/holant-tools-applications.md` for the full discussion of where matchgate tractability genuinely applies, where it could apply with further development, and where it honestly doesn't.
 
-## What v0.1.9 unlocks: a class of problems that was previously uncomputable
+## What this unlocks: a class of problems that was previously uncomputable
 
-**The empirical claim**: under the v0.1.9 time-slot encoding, real HPC scheduling instances move from evaluation cost $\sim 10^{40}$ operations (no computer in the next century can do this) to $\sim 10^{13}$ operations (minutes on a workstation). A 28-orders-of-magnitude reduction in evaluation cost — verified on the HPC2N archive from the Parallel Workloads Archive.
+**The empirical claim**: under the v0.1.9 time-slot encoding + v0.1.10 precedence/exclusion compilation, real HPC scheduling instances move from evaluation cost $\sim 10^{40}$ operations (no computer in the next century can do this) to $\sim 10^{13}$ operations (minutes on a workstation). A 28-orders-of-magnitude reduction in evaluation cost — verified on the HPC2N archive from the Parallel Workloads Archive.
 
 This is **exact counting**, not optimisation. So the class of currently-uncomputable problems unlocked is **#P-hard counting / verification / reliability / partition-function problems with bounded-coordinate structure under some encoding**. Eight concrete application domains:
 
@@ -182,7 +188,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-101 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding).
+107 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation).
 
 ## License
 

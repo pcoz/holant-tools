@@ -43,9 +43,14 @@ The demo iterates three cases and shows the routing decision for each:
 
 ## Honest scope
 
-This is the **decision** half of the routing layer. The Pfaffian-evaluation step that would follow a matchgate-route success (constructing the matchgrid in the witness basis and computing the Pfaffian on the resulting Kasteleyn matrix) is not yet automated — for v0.1, the user would manually construct the matchgrid using the existing matchgate-signatures literature plus the witness basis as input. The Pfaffian computation itself is shipped (`holant_tools.pfaffian`).
+This is the **decision** half of the routing layer. The Pfaffian-evaluation step that would follow a matchgate-route success (constructing the matchgrid in the witness basis and computing the Pfaffian on the resulting Kasteleyn matrix) is partially automated:
 
-A v0.2 deliverable: **automatic matchgrid construction** from a problem-class description + witness basis. This would close the loop — a CSP solver could ship a one-liner `solve_via_matchgate_if_possible(constraints)` that goes from constraints in standard format directly to the integer count.
+- **`holant_tools.pfaffian`** computes the Pfaffian itself in $O(n^3)$ (v0.1.4 replaced the recursive version with Parlett–Reid skew-LDLT).
+- **`holant_tools.kasteleyn_orient`** (v0.1.1) auto-constructs a Kasteleyn orientation from a planar embedding (rotation system).
+- **`holant_tools.holant_planar`** / **`holant_genus_g`** (v0.3-alpha) evaluate the Holant via the FKT Pfaffian / Galluccio–Loebl spin-structure sum.
+- **`holant_tools.holant_sum_of_pfaffians`** (v0.1.5) extends to bounded-matchgate-rank inputs.
+
+What remains for a fully end-to-end "constraints in → count out" pipeline: a domain-format → matchgrid compiler. For symmetric Holant signatures + a hypergraph this is mostly mechanical; v0.1.6's `compile_to_holant` provides this for scheduling-flavoured instances. Generic CSP → matchgrid is the v0.2+ translation-layer item.
 
 ## What this enables
 

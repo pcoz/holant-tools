@@ -2,13 +2,14 @@
 
 A concrete worked example of where `holant-tools` applies to **operations scheduling** — specifically, counting valid worker-task assignments when the compatibility graph is a planar bipartite graph. The FKT theorem reduces this counting problem to a Pfaffian — polynomial-time exact counting of all valid schedules.
 
-This example also demonstrates **where the matchgate route stops applying**: most realistic scheduling problems have non-planar compatibility graphs or capacity constraints that fall outside the matchgate-tractable corner.
+This example establishes the **matchgate corner** for scheduling — the narrow base case (planar, capacity 1, exact perfect-matching) where the framework reduces to pure FKT. Examples [`07-structural-fingerprint/`](../07-structural-fingerprint/), [`08-scheduling-adapter/`](../08-scheduling-adapter/), and [`09-swf-parser/`](../09-swf-parser/) extend the route well *beyond* this corner via the structural-fingerprint apparatus (capacity > 1 via time-slot encoding, modular structure via field-extension distance, etc.). Read this example first to understand the base case; then the 07–09 thread for the extensions.
 
 ## Files
 
 | File | What it shows |
 |---|---|
-| `bipartite_assignment_counting.py` | Four parts: (1) compute assignment count via FKT Pfaffian and verify against brute-force enumeration; (2) four-question test confirming the problem fits; (3) counter-example with non-planar compatibility (K_{3,3}); (4) counter-example with capacity > 1. |
+| `bipartite_assignment_counting.py` | Four parts: (1) compute assignment count via FKT Pfaffian and verify against brute-force enumeration; (2) four-question test confirming the problem fits the *planar-matchgate corner*; (3) counter-example with non-planar compatibility ($K_{3,3}$); (4) capacity > 1 — outside the planar-matchgate corner *and* outside example 06's scope, but **now handled** by the v0.1.9 time-slot encoding (see example 07–09). |
+| `divide_iterate_recompile.py` | Demonstrates a divide-and-conquer pattern for graphs that are *planar plus a few crossings*: cut at the non-planar bridge set, run FKT on each planar piece, recombine. Cost $O(b! \cdot n^{b+3})$ for bridge size $b$. |
 
 ## Running the demo
 
@@ -25,20 +26,22 @@ FKT via Pfaffian: |Pf(M)| = 2.
 Brute-force and |FKT| agree. Polynomial-time exact count verified.
 ```
 
-## The four-question test
+## The four-question test (the *planar-matchgate-corner* version)
 
-Whether a given scheduling problem fits the matchgate-tractable corner is decided by four yes/no questions:
+The original "is my scheduling problem in the matchgate corner?" check, as it stood in v0.1.0–4. Each "no" used to rule the problem out of the framework.
 
-| # | Question | If "no" |
-|---|---|---|
-| 1 | Is the goal to **COUNT** valid schedules (not just find one, or optimise some objective)? | Use a standard solver (MILP, CP-SAT, MiniZinc, dedicated schedulers). |
-| 2 | Is the compatibility graph **planar** (or bounded-genus with $g = O(\log n)$)? | The FKT-style reduction does not apply. Use general matching algorithms. |
-| 3 | Do the local constraints reduce to **matchgate signatures** — equality, OR, NAE, exact-K of {0,1}, … ? | The matchgate framework's algebra does not cover the constraint. |
-| 4 | Is the constraint "each position filled **exactly once**" — i.e., perfect matching / exact cover style, no slack? | Capacity > 1, scheduling slack, or many-to-many breaks the structure. |
+| # | Question | If "no" in v0.1.0–4 | What v0.1.5–10 does |
+|---|---|---|---|
+| 1 | Is the goal to **COUNT** valid schedules (not just find one, or optimise some objective)? | Use a standard solver (MILP, CP-SAT). | Still applies — the framework is for counting. Tropical Holant (v0.2+ roadmap) extends to optimisation via the $(\min, +)$ semiring. |
+| 2 | Is the compatibility graph **planar** (or bounded-genus with $g = O(\log n)$)? | The FKT-style reduction does not apply. | **(Still applies.)** The genus coordinate ($4^g$ cost factor) handles bounded-genus; arbitrary topology remains out of reach. |
+| 3 | Do the local constraints reduce to **matchgate signatures** — equality, OR, NAE, exact-k of {0,1}, … ? | Framework's algebra does not cover the constraint. | **The structural-fingerprint coordinates** (v0.1.5+) quantify *how far* an arbitrary constraint is from this. Matchgate rank, coverage. |
+| 4 | Is the constraint "each position filled **exactly once**" — i.e., perfect matching / exact cover style, no slack? | Capacity > 1, scheduling slack, or many-to-many breaks the structure. | **Time-slot encoding** (v0.1.9) handles capacity > 1 by unfolding each capacity-$c$ machine into $c$ slots. Matchgate rank stays at 1. Precedence and exclusion compile too (v0.1.10). |
 
-All four "yes" → the matchgate / FKT route gives polynomial-time exact counting.
+All four "yes" → the v0.1.0 planar-matchgate corner; pure FKT in $O(n^3)$.
 
-Any "no" → the standard scheduling-OR toolchain is the right place to look.
+One or more "no" but with *bounded coordinates* under some encoding → the v0.1.5–10 extended-route; cost factorisation $\prod r_v \cdot 4^g \cdot O(p^d) \cdot 2^{(1-c)V} \cdot \mathrm{poly}(n)$.
+
+Coordinates all unbounded → out of reach; standard scheduling-OR toolchain remains the right place to look.
 
 ## When this is useful
 
@@ -47,7 +50,7 @@ Any "no" → the standard scheduling-OR toolchain is the right place to look.
 - **Domino / dimer-tiling style scheduling** on planar lattices (e.g., placing non-overlapping pairs on a planar board).
 - **Sensitivity analysis** on small assignment problems — explore how the count changes as compatibility edges are added or removed.
 
-For these niches, `holant-tools` gives the count exactly and quickly. For the (much larger) class of scheduling problems with non-planar compatibility, capacity constraints, time windows, precedence chains, or optimisation objectives, the standard scheduling-OR toolchain (MILP, CP-SAT) is the right tool — `holant-tools` does not displace it.
+For these niches at the planar-matchgate corner, `holant-tools` gives the count exactly and quickly via the bare FKT route. For the larger class of scheduling problems with **capacity constraints**, **precedence DAGs**, **exclusion pairs**, or **modular/cyclic structure**, the v0.1.5–10 extensions (structural-fingerprint coordinates, time-slot encoding, precedence/exclusion compilation) extend the route — see examples 07–09. For problems that require *optimisation* (not counting) or that fall outside the bounded-coordinate class, the standard scheduling-OR toolchain (MILP, CP-SAT) remains the right tool; `holant-tools` is a *diagnostic complement* to it, not a competitor.
 
 ## Efficiency vs other counting methods
 
@@ -88,4 +91,4 @@ The narrowness is exactly the cost of the exactness: looser constraints (capacit
 
 ## More
 
-See [`../README.md`](../README.md) for the index of all examples and [`../../docs/holant-tools-applications.md`](../../docs/holant-tools-applications.md) §10 (scheduling) for the broader discussion.
+See [`../README.md`](../README.md) for the index of all examples and [`../../docs/holant-tools-applications.md`](../../docs/holant-tools-applications.md) §9 (scheduling and the structural-fingerprint coordinates) for the broader discussion.

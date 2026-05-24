@@ -1,6 +1,6 @@
 # Matchgate-Holant tractability: the SRP decision procedure
 
-**`holant-tools` v0.1.9 — companion paper to the implementation.**
+**`holant-tools` v0.1.10 — companion paper to the implementation.**
 
 *Author: Edward Chalk (sapientronic.ai). Released under the holant-tools license; see `LICENSE`.*
 

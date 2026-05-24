@@ -49,25 +49,25 @@ hundreds of real instances from a public workload archive.
 
 ## What this adapter covers
 
-The first cut covers the **bipartite-assignment-with-capacity** family,
-which corresponds to the natural HPC-batch-scheduling primitives:
+The full set of standard HPC-batch-scheduling primitives is now compilable
+under the v0.1.10 line:
 
-- Each job assigned to exactly one machine: `EXACT_1` per job.
-- Each machine carries at most $c$ jobs: `AT_MOST_c` per machine.
+| Primitive | Bipartite-capacity | Time-slot (v0.1.9) |
+|---|---|---|
+| **Assignment** (each job to exactly one machine) | `EXACT_1` per job (rank 1) | `EXACT_1_S` per job (rank 1) |
+| **Capacity** (machine carries at most $c$ jobs) | `AT_MOST_c` per machine (rank $\lceil c/2 \rceil + 1$) | per-slot `AT_MOST_1` (rank 1) |
+| **Exclusion** (jobs $A$, $B$ cannot share a machine) | NAND per machine (v0.1.10, rank 1) | NAND per same-machine slot pair (v0.1.10, rank 1) |
+| **Precedence** ($A$ must finish before $B$) | not expressible (no temporal info) | NAND per `(s_a, s_b)` with `s_b < s_a` (v0.1.10, rank 1) |
 
-Variables are $x_{j, m} \in \{0, 1\}$ (job $j$ on machine $m$).
+Variables under each encoding:
 
-Documented in the data model but not yet compiled:
+- Bipartite-capacity: $x_{j, m} \in \{0, 1\}$ (job $j$ on machine $m$). Total: $N \cdot M$ variables.
+- Time-slot: $x_{j, s} \in \{0, 1\}$ (job $j$ in slot $s$, slots ordered by index). Total: $N \cdot S$ where $S = \sum_m c_m$.
 
-- **Precedence DAGs** (job $A$ must finish before job $B$). Needs
-  time-slot variables and a multi-time-slot variable layout.
-- **Exclusion pairs** (jobs $A$ and $B$ cannot share a machine). Needs
-  per-pair NAND signatures on the machine column slices.
-- **Deadlines / makespan** weighted objectives. Needs auxiliary weight
-  signatures on time-slot variables.
+Still on the v0.2+ roadmap:
 
-Each of these is a focused engineering extension that builds on the same
-`SchedulingInstance` intermediate representation.
+- **Deadlines / makespan** weighted objectives (needs tropical Holant — v0.2+ roadmap (δ)).
+- **3D variable layout** for explicit (job × machine × time-slot) decomposition with separate machine and time axes (the current time-slot encoding merges them as a single slot index).
 
 ## Files
 
@@ -111,14 +111,6 @@ adapter (and the v0.1.7 SWF parser layered on top).
 
 ## Honest scope
 
-- This adapter is a **scoped first cut** for the bipartite-assignment-
-  with-capacity family. It is not a SLURM / AMPL / MiniZinc parser; those
-  would be additional layers that produce `SchedulingInstance` objects as
-  output.
-- Precedence and exclusion constraints are **recorded but not yet
-  compiled**. The data model captures them so a follow-up extension can
-  add the compilation logic without changing the user-facing API.
-- The chart-coverage limitation in the v0.2 SRP solver causes
-  `field_extension_distance` to report "exceeds_max" on most instances
-  built from EXACT_1 + AT_MOST_$k$ primitives. The matchgate-rank and
-  coverage coordinates are chart-independent and reliable.
+- This adapter is **the intermediate representation** between scheduling-domain inputs and Holant configurations. It is not a SLURM / AMPL / MiniZinc parser; those would be additional layers that produce `SchedulingInstance` objects as output. The v0.1.7 `parse_swf` (Parallel Workloads Archive format) is the first such input-layer.
+- Precedence and exclusion constraints are **compiled in v0.1.10** (this release line). The bipartite-capacity encoding compiles exclusion only; precedence requires the time-slot encoding (`compile_to_holant_time_slot`).
+- The chart-coverage limitation in the v0.2 SRP solver causes `field_extension_distance` to report "exceeds_max" on most instances built from `EXACT_1` + `AT_MOST_k` primitives. The matchgate-rank and coverage coordinates are chart-independent and reliable.
