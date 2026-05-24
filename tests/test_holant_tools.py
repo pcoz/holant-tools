@@ -1365,6 +1365,62 @@ def test_v018_instance_coordinates_skip_field_distance():
     print(f"  test_v018_instance_coordinates_skip_field_distance: OK")
 
 
+def test_v019_time_slot_encoding_rank_1():
+    """Time-slot encoding: every signature is matchgate rank 1."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, compile_to_holant_time_slot
+    )
+    from holant_tools import matchgate_rank
+    jobs = [Job(f"J{i+1}") for i in range(5)]
+    machines = [Machine("M1", 1), Machine("M2", 2), Machine("M3", 8)]  # mixed capacities
+    inst = SchedulingInstance(jobs=jobs, machines=machines, name="time-slot-test")
+    compiled = compile_to_holant_time_slot(inst)
+    # Variables = jobs * total slots = 5 * (1 + 2 + 8) = 55
+    assert compiled.num_variables == 55
+    # All distinct signatures must be rank 1
+    for sig in compiled.distinct_signatures:
+        mr = matchgate_rank(sig)
+        assert mr.rank == 1, f"{sig.name} should be rank 1, got {mr.rank}"
+    print(f"  test_v019_time_slot_encoding_rank_1: OK "
+          f"(all {len(compiled.distinct_signatures)} signatures rank 1)")
+
+
+def test_v019_time_slot_collapses_product_rank():
+    """Time-slot encoding gives product_rank=1 regardless of capacity."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, instance_coordinates
+    )
+    # 10 jobs, 4 machines of capacity 8 -- high-cap case
+    jobs = [Job(f"J{i+1}") for i in range(10)]
+    machines = [Machine(f"M{m+1}", 8) for m in range(4)]
+    inst = SchedulingInstance(jobs=jobs, machines=machines)
+    # Bipartite-capacity: AT_MOST_8_10 has rank ~5; product over 4 machines
+    bip = instance_coordinates(inst, compute_field_distance=False, encoding="bipartite-capacity")
+    # Time-slot: all rank 1
+    ts = instance_coordinates(inst, compute_field_distance=False, encoding="time-slot")
+    assert bip.product_rank_bound > 1, f"bipartite should have prod_rank > 1, got {bip.product_rank_bound}"
+    assert ts.product_rank_bound == 1, f"time-slot must have prod_rank=1, got {ts.product_rank_bound}"
+    assert ts.max_rank == 1
+    print(f"  test_v019_time_slot_collapses_product_rank: OK "
+          f"(bipartite prod_rank={bip.product_rank_bound} -> time-slot prod_rank=1)")
+
+
+def test_v019_encoding_validation():
+    """instance_coordinates rejects unknown encoding."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, instance_coordinates
+    )
+    jobs = [Job("J1")]
+    machines = [Machine("M1")]
+    inst = SchedulingInstance(jobs=jobs, machines=machines)
+    try:
+        instance_coordinates(inst, encoding="bogus")
+        assert False, "expected ValueError on unknown encoding"
+    except ValueError as e:
+        assert "bogus" in str(e) or "encoding" in str(e).lower()
+    print(f"  test_v019_encoding_validation: OK")
+
+
 def test_v018_swf_gz_path_detection():
     """parse_swf detects .gz paths and uses gzip; non-gz uses plain open."""
     # We can't easily test the gzip path without a real .gz file in CI,
@@ -1541,7 +1597,11 @@ def run_all():
     print(" v0.1.8 -- empirical-scan tooling:")
     test_v018_instance_coordinates_skip_field_distance()
     test_v018_swf_gz_path_detection()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8).")
+    print(" v0.1.9 -- time-slot encoding:")
+    test_v019_time_slot_encoding_rank_1()
+    test_v019_time_slot_collapses_product_rank()
+    test_v019_encoding_validation()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9).")
 
 
 if __name__ == "__main__":

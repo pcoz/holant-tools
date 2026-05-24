@@ -224,6 +224,102 @@ def _at_most_k_n(k: int, n: int) -> Signature:
     )
 
 
+def compile_to_holant_time_slot(instance: SchedulingInstance) -> CompiledInstance:
+    """Compile a SchedulingInstance using the TIME-SLOT encoding.
+
+    Each machine of capacity c is unfolded into c individual slots. The
+    variable layout is x[job, slot] where slot indexes the full pool of
+    sum(machine.capacity for machine in machines) slots.
+
+    Signatures:
+      - Per job j: EXACT_1 on its row of all S slots
+        (each job assigned to exactly one slot). Arity = S.
+      - Per slot s: AT_MOST_1 on its column of all N job variables
+        (each slot accepts at most one job). Arity = N.
+
+    Both signatures are matchgate rank 1 (EXACT_1_n and AT_MOST_1_n
+    both have Hankel rank 2 regardless of n). The product_rank_bound
+    of any compiled instance is therefore 1.
+
+    The cost moves from (ceil(C/2))^M * poly(NM) for the original
+    bipartite-assignment-with-capacity encoding to 1 * poly(N*S) for
+    the time-slot encoding. The structural improvement is the rank
+    coordinate collapsing from O(C) to O(1) at the price of NMC
+    variables instead of NM.
+
+    Args:
+        instance: a SchedulingInstance with per-machine capacities.
+
+    Returns:
+        CompiledInstance whose distinct_signatures are at most two
+        (EXACT_1_S and AT_MOST_1_N), each of rank 1.
+    """
+    n_jobs = len(instance.jobs)
+    if n_jobs == 0:
+        return CompiledInstance(
+            signatures=[],
+            variables=[],
+            instance_name=instance.name,
+            num_variables=0,
+            compilation_notes=["empty instance"],
+        )
+
+    # Build the slot pool: each machine of capacity c contributes c slots
+    slot_descriptors: List[Tuple[str, int]] = []
+    for machine in instance.machines:
+        for s_idx in range(machine.capacity):
+            slot_descriptors.append((machine.name, s_idx))
+    n_slots = len(slot_descriptors)
+    if n_slots == 0:
+        return CompiledInstance(
+            signatures=[],
+            variables=[],
+            instance_name=instance.name,
+            num_variables=0,
+            compilation_notes=["no slots (all machines have capacity 0)"],
+        )
+
+    # Variables: x[job_idx, slot_idx], laid out row-major (jobs * slots).
+    variables = [
+        f"x[{instance.jobs[j].name},{m_name}#{s_idx}]"
+        for j in range(n_jobs)
+        for (m_name, s_idx) in slot_descriptors
+    ]
+
+    signatures: List[Tuple[Signature, List[int]]] = []
+    notes: List[str] = []
+
+    # Per-job EXACT_1 over the full slot pool
+    exact_1_S = _exact_1_n(n_slots)
+    for job_idx in range(n_jobs):
+        row_indices = [job_idx * n_slots + s for s in range(n_slots)]
+        signatures.append((exact_1_S, row_indices))
+
+    # Per-slot AT_MOST_1 over the N job variables for that slot
+    at_most_1_N = _at_most_k_n(1, n_jobs)
+    for s_idx in range(n_slots):
+        col_indices = [j_idx * n_slots + s_idx for j_idx in range(n_jobs)]
+        signatures.append((at_most_1_N, col_indices))
+
+    notes.append(
+        f"time-slot encoding: {n_jobs} jobs * {n_slots} slots = "
+        f"{n_jobs * n_slots} variables. Per-signature ranks all 1."
+    )
+    if instance.precedence:
+        notes.append(
+            f"precedence constraints recorded ({len(instance.precedence)} edges) "
+            "but not yet compiled."
+        )
+
+    return CompiledInstance(
+        signatures=signatures,
+        variables=variables,
+        instance_name=instance.name,
+        num_variables=n_jobs * n_slots,
+        compilation_notes=notes,
+    )
+
+
 def compile_to_holant(instance: SchedulingInstance) -> CompiledInstance:
     """Compile a SchedulingInstance to a Holant configuration.
 
@@ -354,33 +450,55 @@ class InstanceCoordinates:
 def instance_coordinates(
     instance: SchedulingInstance,
     compute_field_distance: bool = True,
+    encoding: str = "bipartite-capacity",
 ) -> InstanceCoordinates:
     """Compute the v0.1.5 four-coordinate structural fingerprint on an instance.
 
-    Pipeline:
-      1. Compile to a Holant configuration (compile_to_holant).
-      2. For each distinct signature: compute matchgate_rank (coord. i)
-         and signature_coverage (coord. iv).
-      3. For the distinct-signature set: compute field_extension_distance
-         (coord. iii) -- only if compute_field_distance is True (the
-         default). Iterating over primes is the slow path; pass False
-         for large empirical sweeps where field-ext distance is computed
-         selectively on subsets.
-      4. Aggregate per-signature stats into instance-level numbers.
+    Two encodings supported:
 
-    Genus (coord. ii) is not yet computed -- automatic genus extraction
-    from the constraint hypergraph is deferred per the v0.4 roadmap.
+    - `"bipartite-capacity"` (default, v0.1.6): per-job EXACT_1 across
+      machines + per-machine AT_MOST_k across jobs. Matchgate rank
+      scales as ceil(k/2)+1 where k = capacity. Rank-explosive for
+      large capacity.
+
+    - `"time-slot"` (v0.1.9): each machine of capacity c is unfolded
+      into c slots. Per-job EXACT_1 across all slots + per-slot
+      AT_MOST_1 across jobs. All signatures are matchgate rank 1
+      regardless of capacity. Larger Pfaffians (NMC variables vs NM),
+      but product_rank stays at 1 -- the structural cost collapses from
+      (ceil(k/2))^M to 1.
+
+    Empirical demonstration (KTH-SP2 archive, see example 09):
+
+      Cell                bipartite-capacity         time-slot
+      ----                ------------------         ---------
+      24h P=25 cap=4      rank 3, prod_rank=8e11    rank 1, prod_rank=1
+      24h P=4  cap=25     rank 13, prod_rank=29k    rank 1, prod_rank=1
+      6h  P=2  cap=50     rank 26, prod_rank=...    rank 1, prod_rank=1
+
+    Pipeline (both encodings):
+      1. Compile (compile_to_holant or compile_to_holant_time_slot).
+      2. matchgate_rank per distinct signature.
+      3. field_extension_distance on the distinct-signature set
+         (skipped if compute_field_distance=False).
+      4. signature_coverage on the distinct-signature set.
 
     Args:
         instance: a SchedulingInstance.
-        compute_field_distance: if False, skip the field-extension
-            distance computation; the corresponding result fields are
-            set to None / "skipped". Default True.
+        compute_field_distance: skip the slow field-ext computation
+            when False.
+        encoding: "bipartite-capacity" or "time-slot".
 
     Returns:
-        InstanceCoordinates with all four coordinates lifted to instance level.
+        InstanceCoordinates.
     """
-    compiled = compile_to_holant(instance)
+    if encoding == "bipartite-capacity":
+        compiled = compile_to_holant(instance)
+    elif encoding == "time-slot":
+        compiled = compile_to_holant_time_slot(instance)
+    else:
+        raise ValueError(f"unknown encoding {encoding!r}; expected "
+                         f"'bipartite-capacity' or 'time-slot'")
 
     distinct_sigs = compiled.distinct_signatures
 
