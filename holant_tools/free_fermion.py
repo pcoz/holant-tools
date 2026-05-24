@@ -219,6 +219,22 @@ class FreeFermionCircuit:
 
         self._M = M
 
+    def apply_matchgate(self, U, qubit_pair: Tuple[int, int]):
+        """Convenience: apply a 4x4 matchgate unitary U to adjacent qubits.
+
+        Internally converts U to the 4x4 orthogonal Majorana rotation R via
+        unitary_to_majorana_rotation(U), then calls apply_majorana_rotation.
+
+        Args:
+            U: a 4x4 unitary matrix satisfying the matchgate condition.
+            qubit_pair: (q1, q2) with q2 == q1 + 1.
+
+        Raises:
+            ValueError: if U fails the matchgate condition or qubits not adjacent.
+        """
+        R = unitary_to_majorana_rotation(U)
+        self.apply_majorana_rotation(R, qubit_pair)
+
     def expectation_z(self, qubit: int):
         """<sigma_z^(qubit)> = M[2*qubit, 2*qubit+1].
 
@@ -232,9 +248,176 @@ class FreeFermionCircuit:
         """List of <sigma_z^(j)> for j = 0, 1, ..., n_qubits - 1."""
         return [self.expectation_z(j) for j in range(self.n_qubits)]
 
+    def expectation_z_product(self, qubits):
+        """Multi-qubit Pauli-Z product expectation via Wick's theorem.
+
+        Returns <Z_{q_1} Z_{q_2} ... Z_{q_m}> for a fermionic Gaussian state.
+
+        Derivation. Each Z_q = -i c_{2q} c_{2q+1} (with the Jordan-Wigner
+        convention of this module). For distinct qubits q_1 < q_2 < ... < q_m
+        the Pauli-Z product is
+
+            Z_{q_1} ... Z_{q_m} = (-i)^m c_{2q_1} c_{2q_1+1} c_{2q_2} c_{2q_2+1} ... c_{2q_m} c_{2q_m+1}
+
+        Gaussian Wick (Isserlis for fermions) gives
+            <c_{i_1} ... c_{i_{2m}}> = i^m * Pf(M_sub)
+        where M_sub is the 2m x 2m antisymmetric submatrix on those indices.
+        Combining, the factors (-i)^m and i^m multiply to 1; the Pauli-Z product
+        expectation is exactly the Pfaffian of M_sub.
+
+        Single qubit (m=1) reduces to <Z_q> = M[2q, 2q+1] = expectation_z(q).
+
+        Args:
+            qubits: iterable of qubit indices (must be distinct; 0-indexed).
+
+        Returns:
+            Pf(M_sub) — the Pauli-Z product expectation value.
+        """
+        from .holant import pfaffian
+        qubits_list = list(qubits)
+        if not qubits_list:
+            return 1  # empty product = identity expectation
+        if len(set(qubits_list)) != len(qubits_list):
+            raise ValueError(f"qubits must be distinct; got {qubits_list}")
+        for q in qubits_list:
+            if q < 0 or q >= self.n_qubits:
+                raise ValueError(f"qubit {q} out of range [0, {self.n_qubits - 1}]")
+        # Sort the qubits so the Pfaffian sign is unambiguous.
+        qubits_sorted = sorted(qubits_list)
+        indices = []
+        for q in qubits_sorted:
+            indices.extend([2 * q, 2 * q + 1])
+        M_sub = self._M[indices, indices]
+        return pfaffian(M_sub)
+
+    def expectation_majorana_product(self, indices):
+        """General Majorana product expectation via Wick's theorem.
+
+        Returns <c_{i_1} c_{i_2} ... c_{i_k}> for a fermionic Gaussian state.
+
+        Wick / Isserlis identity for fermions:
+            - For k odd: returns 0.
+            - For k = 2m even: returns i^m * Pf(M_sub) where M_sub is the
+              2m x 2m antisymmetric submatrix of the covariance on the given
+              Majorana indices (in the user-supplied order).
+
+        Args:
+            indices: sequence of Majorana indices (0-indexed; 0 <= i < 2n).
+                Must be distinct.
+
+        Returns:
+            <c_{i_1} ... c_{i_k}> — the Majorana product expectation.
+        """
+        from .holant import pfaffian
+        from sympy import I as sympy_I
+        idx = list(indices)
+        if not idx:
+            return 1
+        k = len(idx)
+        if k % 2 == 1:
+            return 0
+        if len(set(idx)) != k:
+            raise ValueError(f"indices must be distinct; got {idx}")
+        for i in idx:
+            if i < 0 or i >= self.n_majorana:
+                raise ValueError(f"Majorana index {i} out of range [0, {self.n_majorana - 1}]")
+        M_sub = self._M[idx, idx]
+        m = k // 2
+        return (sympy_I ** m) * pfaffian(M_sub)
+
 
 # ---------------------------------------------------------------------------
 # Canonical matchgate Majorana rotations
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Conversion: 2-qubit matchgate unitary U -> 4x4 Majorana orthogonal R
+# ---------------------------------------------------------------------------
+
+def _local_majorana_matrices():
+    """The four 4x4 Hermitian matrices c_0, c_1, c_2, c_3 representing the
+    Majorana operators on the local 2-qubit Hilbert space, in the Jordan-Wigner
+    convention used throughout this module.
+
+    Returns: a list [c_0, c_1, c_2, c_3] of 4x4 sympy Matrices.
+    """
+    from sympy import I as sympy_I
+    II = Matrix([[1, 0], [0, 1]])
+    X  = Matrix([[0, 1], [1, 0]])
+    Y  = Matrix([[0, -sympy_I], [sympy_I, 0]])
+    Z  = Matrix([[1, 0], [0, -1]])
+    # Kronecker product convention: qubit 0 is the LEFT factor.
+    def kron(A, B):
+        m, n = A.shape
+        p, q = B.shape
+        out = Matrix.zeros(m * p, n * q)
+        for i in range(m):
+            for j in range(n):
+                for k in range(p):
+                    for l in range(q):
+                        out[i * p + k, j * q + l] = A[i, j] * B[k, l]
+        return out
+    c0 = kron(X, II)        # X_0 I_1
+    c1 = kron(Y, II)        # Y_0 I_1
+    c2 = kron(Z, X)         # Z_0 X_1
+    c3 = kron(Z, Y)         # Z_0 Y_1
+    return [c0, c1, c2, c3]
+
+
+def unitary_to_majorana_rotation(U) -> Matrix:
+    """Convert a 4x4 matchgate unitary U into the corresponding 4x4 orthogonal
+    Majorana rotation R acting on the local 2-qubit Majoranas (c_0, c_1, c_2, c_3).
+
+    The map is defined by U c_i U^dagger = sum_j R_{ji} c_j; equivalently
+
+        R[j, i] = (1/4) tr( c_j @ U @ c_i @ U^dagger )
+
+    using the trace orthogonality of the Majoranas (tr(c_i c_j) = 4 delta_{ij}
+    on the local 2-qubit Hilbert space).
+
+    This lets the user write `circuit.apply_matchgate(U, (q1, q2))` with U
+    as a 4x4 unitary directly, instead of constructing the Majorana rotation
+    matrix R by hand.
+
+    Args:
+        U: a 4x4 unitary (matchgate) matrix.
+
+    Returns:
+        R: a 4x4 real orthogonal matrix.
+
+    Raises:
+        ValueError: if U is not 4x4 or fails the matchgate condition.
+    """
+    from sympy import I as sympy_I, simplify, re
+
+    if not isinstance(U, Matrix):
+        U = Matrix(U)
+    if U.shape != (4, 4):
+        raise ValueError(f"U must be 4x4, got {U.shape}")
+    if not is_matchgate_unitary(U):
+        raise ValueError(
+            "U does not satisfy the matchgate condition (block structure + "
+            "determinant equality). Use is_matchgate_unitary(U) to check."
+        )
+
+    c = _local_majorana_matrices()
+    U_dag = U.H
+
+    R = Matrix.zeros(4, 4)
+    for i in range(4):
+        UciUdag = U * c[i] * U_dag
+        for j in range(4):
+            trace = (c[j] * UciUdag).trace()
+            entry = trace / 4
+            # The trace is real for matchgate U (the result is an orthogonal R);
+            # extract the real part and simplify.
+            entry_simplified = simplify(re(entry))
+            R[j, i] = entry_simplified
+    return R
+
+
+# ---------------------------------------------------------------------------
+# Canonical Majorana rotations (still exported for direct use)
 # ---------------------------------------------------------------------------
 
 def majorana_rotation_z_left(theta) -> Matrix:

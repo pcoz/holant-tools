@@ -682,6 +682,7 @@ from holant_tools.free_fermion import (
     majorana_rotation_z_right,
     majorana_rotation_xx,
     majorana_rotation_yy,
+    unitary_to_majorana_rotation,
 )
 
 
@@ -845,6 +846,97 @@ def test_is_matchgate_unitary_rejects_unequal_determinants():
     print("  test_is_matchgate_unitary_rejects_unequal_determinants: OK")
 
 
+def test_unitary_to_majorana_rotation_xx():
+    """U_XX(pi/3) -> R via unitary_to_majorana_rotation == majorana_rotation_xx(pi/3)."""
+    from sympy import I as sympy_I, cos, sin, pi, simplify, Matrix
+    theta = pi / 3
+    c, s = cos(theta / 2), sin(theta / 2)
+    U = Matrix([
+        [c, 0, 0, -sympy_I * s],
+        [0, c, -sympy_I * s, 0],
+        [0, -sympy_I * s, c, 0],
+        [-sympy_I * s, 0, 0, c],
+    ])
+    R = simplify(unitary_to_majorana_rotation(U))
+    assert simplify(R - majorana_rotation_xx(theta)) == Matrix.zeros(4, 4)
+    print("  test_unitary_to_majorana_rotation_xx: OK")
+
+
+def test_unitary_to_majorana_rotation_yy():
+    """U_YY(pi/3) -> R via formula == majorana_rotation_yy(pi/3)."""
+    from sympy import I as sympy_I, cos, sin, pi, simplify, Matrix
+    theta = pi / 3
+    c, s = cos(theta / 2), sin(theta / 2)
+    U = Matrix([
+        [c, 0, 0, sympy_I * s],
+        [0, c, -sympy_I * s, 0],
+        [0, -sympy_I * s, c, 0],
+        [sympy_I * s, 0, 0, c],
+    ])
+    R = simplify(unitary_to_majorana_rotation(U))
+    assert simplify(R - majorana_rotation_yy(theta)) == Matrix.zeros(4, 4)
+    print("  test_unitary_to_majorana_rotation_yy: OK")
+
+
+def test_apply_matchgate_convenience():
+    """apply_matchgate(U) is equivalent to apply_majorana_rotation(R) where R = U->R(U)."""
+    from sympy import I as sympy_I, cos, sin, pi, simplify
+    theta = pi / 4
+    c, s = cos(theta / 2), sin(theta / 2)
+    U = Matrix([
+        [c, 0, 0, -sympy_I * s],
+        [0, c, -sympy_I * s, 0],
+        [0, -sympy_I * s, c, 0],
+        [-sympy_I * s, 0, 0, c],
+    ])
+    ff_a = FreeFermionCircuit(2)
+    ff_a.apply_matchgate(U, (0, 1))
+    ff_b = FreeFermionCircuit(2)
+    ff_b.apply_majorana_rotation(majorana_rotation_xx(theta), (0, 1))
+    diff = simplify(ff_a.covariance - ff_b.covariance)
+    assert diff == Matrix.zeros(4, 4)
+    print("  test_apply_matchgate_convenience: OK")
+
+
+def test_expectation_z_product_two_qubits():
+    """<Z_0 Z_1> on a 2-qubit XX rotation matches state-vector simulation."""
+    from sympy import pi, simplify
+    import numpy as np
+    import scipy.linalg
+
+    ff = FreeFermionCircuit(2)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 5), (0, 1))
+    z01 = float(simplify(ff.expectation_z_product([0, 1])).evalf())
+
+    X = np.array([[0, 1], [1, 0]], dtype=complex)
+    Z = np.array([[1, 0], [0, -1]], dtype=complex)
+    I2 = np.eye(2, dtype=complex)
+    theta_val = float(pi.evalf() / 5)
+    U = scipy.linalg.expm(-1j * theta_val / 2 * np.kron(X, X))
+    psi = U @ np.array([1, 0, 0, 0], dtype=complex)
+    sv_z01 = float(np.real(np.vdot(psi, np.kron(Z, Z) @ psi)))
+    assert abs(z01 - sv_z01) < 1e-10
+    print(f"  test_expectation_z_product_two_qubits: OK (FF=SV={z01:.6f})")
+
+
+def test_expectation_z_product_empty_returns_one():
+    """The empty Pauli-Z product (identity observable) has expectation 1."""
+    ff = FreeFermionCircuit(3)
+    assert ff.expectation_z_product([]) == 1
+    print("  test_expectation_z_product_empty_returns_one: OK")
+
+
+def test_expectation_majorana_product_odd_is_zero():
+    """An odd-length Majorana product has zero expectation in a Gaussian state."""
+    ff = FreeFermionCircuit(2)
+    # Apply some rotations to get a non-trivial state.
+    from sympy import pi
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 5), (0, 1))
+    # Odd-length product: 3 indices
+    assert ff.expectation_majorana_product([0, 1, 2]) == 0
+    print("  test_expectation_majorana_product_odd_is_zero: OK")
+
+
 def test_xx_against_state_vector():
     """XX(theta) on a 2-qubit vacuum: <Z> agrees with state-vector simulation."""
     import math
@@ -949,7 +1041,14 @@ def run_all():
     test_is_matchgate_unitary_rejects_nonmatchgate()
     test_is_matchgate_unitary_rejects_unequal_determinants()
     test_xx_against_state_vector()
-    print("All v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion tests pass.")
+    print(" Free-fermion v0.1.3 (U->R + Wick's theorem):")
+    test_unitary_to_majorana_rotation_xx()
+    test_unitary_to_majorana_rotation_yy()
+    test_apply_matchgate_convenience()
+    test_expectation_z_product_two_qubits()
+    test_expectation_z_product_empty_returns_one()
+    test_expectation_majorana_product_odd_is_zero()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3).")
 
 
 if __name__ == "__main__":

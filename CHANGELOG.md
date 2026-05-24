@@ -2,6 +2,44 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.3] — 2026-05-24
+
+Fourth release of the same day; extends the free-fermion simulator with the ergonomic API and physics-grade observables.
+
+### Added — unitary-to-Majorana-rotation conversion
+
+- **`unitary_to_majorana_rotation(U)`** — converts a $4 \times 4$ matchgate unitary $U$ to the corresponding $4 \times 4$ orthogonal Majorana rotation $R$. Formula: $R_{ji} = (1/4) \mathrm{tr}(c_j U c_i U^\dagger)$ using the Hilbert-Schmidt orthogonality of the local 2-qubit Majoranas. Verified against the canonical rotations `majorana_rotation_xx/yy/z_left` to exact symbolic agreement.
+
+- **`FreeFermionCircuit.apply_matchgate(U, qubit_pair)`** — convenience method that accepts a $4 \times 4$ unitary directly (internally converts to $R$ via `unitary_to_majorana_rotation`). Users no longer need to construct Majorana rotation matrices by hand.
+
+### Added — multi-qubit Pauli-Z expectations via Wick's theorem
+
+- **`FreeFermionCircuit.expectation_z_product(qubits)`** — multi-qubit Pauli-Z product $\langle Z_{q_1} Z_{q_2} \cdots Z_{q_m} \rangle$ via the Pfaffian of the $2m \times 2m$ covariance submatrix. The cancellation of $i^m$ (from Wick) and $(-i)^m$ (from $Z = -i c_{2q} c_{2q+1}$) makes the formula clean: $\langle Z_{q_1} \cdots Z_{q_m} \rangle = \mathrm{Pf}(M_{\rm sub})$. Verified against state-vector simulation for all 10 subsets of a 4-qubit XX/YY circuit, exact agreement.
+
+- **`FreeFermionCircuit.expectation_majorana_product(indices)`** — general Majorana product $\langle c_{i_1} \cdots c_{i_k} \rangle = i^{k/2} \mathrm{Pf}(M_{\rm sub})$ for even $k$, zero for odd $k$.
+
+### Added — Ising chain dynamics worked example
+
+- **`examples/04-matchgate-quantum-circuits/ising_chain_dynamics.py`** — Trotterised time-evolution of the 1D transverse-field Ising model $H = -J \sum X_j X_{j+1} - h \sum Z_j$ via Majorana rotations.
+
+  Part 1: at $n = 4$ qubits, $J = h = 1$ (critical point), 10 Trotter steps. Magnetisation $M_z(t)$ tracked at each step. Free-fermion matches state-vector exact within $3.3 \times 10^{-16}$ (machine precision).
+
+  Part 2: scaling to $n = 30$ qubits in ~2 seconds. State-vector simulation at $n = 30$ would need $2^{30} \approx 10^9$ amplitudes (~16 GB at double precision); free-fermion uses $60 \times 60$ matrices.
+
+### Tests
+
+- 6 new tests for `unitary_to_majorana_rotation`, `apply_matchgate`, Pauli-Z products, Majorana product, and the odd-product-zero identity. **66 tests total**, all passing.
+
+### Roadmap update
+
+The v0.1.3 release closes the most-asked-for usability gaps in the free-fermion simulator: users can now write `circuit.apply_matchgate(U)` with a 4×4 unitary and compute arbitrary Pauli-Z product expectations.
+
+Still deferred for v0.1.4+:
+- Non-adjacent matchgate gates with Jordan-Wigner string handling.
+- Generalised observables (Pauli-X / Pauli-Y products, fermionic correlators).
+- General initial states beyond the vacuum.
+- XY model and Heisenberg-XXZ dynamics demos.
+
 ## [0.1.2] — 2026-05-24
 
 Third release of the same day; ships the **free-fermion / matchgate quantum-circuit simulator** kernel.

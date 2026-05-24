@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 from .signatures import (
     Signature,
@@ -130,6 +130,7 @@ from .kasteleyn import (
 from .free_fermion import (
     FreeFermionCircuit,
     is_matchgate_unitary,
+    unitary_to_majorana_rotation,
 )
 from . import examples
 
@@ -216,6 +217,7 @@ __all__ = [
     # v0.1.2-alpha (free-fermion / matchgate quantum simulation)
     "FreeFermionCircuit",
     "is_matchgate_unitary",
+    "unitary_to_majorana_rotation",
     # Examples module
     "examples",
 ]
