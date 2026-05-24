@@ -926,6 +926,91 @@ def test_expectation_z_product_empty_returns_one():
     print("  test_expectation_z_product_empty_returns_one: OK")
 
 
+def test_non_adjacent_majorana_rotation():
+    """apply_majorana_rotation_at_indices on non-adjacent Majorana indices preserves antisymmetry."""
+    from sympy import simplify, Matrix
+    ff = FreeFermionCircuit(4)
+    R = majorana_rotation_xx(sympify("pi/4"))  # arbitrary 4x4 orthogonal
+    # Apply to non-adjacent Majoranas: indices 0, 1, 4, 5 (qubits 0 and 2).
+    ff.apply_majorana_rotation_at_indices(R, [0, 1, 4, 5])
+    M = ff.covariance
+    # Antisymmetry preserved
+    assert simplify(M + M.T) == Matrix.zeros(*M.shape)
+    print("  test_non_adjacent_majorana_rotation: OK")
+
+
+def test_pauli_string_z_only():
+    """Pauli string with only Z's reproduces expectation_z_product."""
+    from sympy import pi, simplify
+    ff = FreeFermionCircuit(3)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 5), (0, 1))
+    ff.apply_majorana_rotation(majorana_rotation_yy(pi / 7), (1, 2))
+    v1 = simplify(ff.expectation_pauli_string({0: 'Z', 1: 'Z', 2: 'Z'}))
+    v2 = simplify(ff.expectation_z_product([0, 1, 2]))
+    assert simplify(v1 - v2) == 0
+    print("  test_pauli_string_z_only: OK")
+
+
+def test_pauli_string_x_correlator_against_state_vector():
+    """<X_0 X_2> via Pauli string matches state-vector simulation."""
+    from sympy import pi, simplify
+    import numpy as np
+    import scipy.linalg
+    ff = FreeFermionCircuit(3)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 5), (0, 1))
+    ff.apply_majorana_rotation(majorana_rotation_yy(pi / 7), (1, 2))
+    ff_val = complex(simplify(ff.expectation_pauli_string({0: 'X', 2: 'X'})).evalf())
+    # State-vector
+    X = np.array([[0, 1], [1, 0]], dtype=complex)
+    Y = np.array([[0, -1j], [1j, 0]], dtype=complex)
+    I2 = np.eye(2, dtype=complex)
+    theta_xx = float(pi.evalf() / 5)
+    theta_yy = float(pi.evalf() / 7)
+    U_xx = scipy.linalg.expm(-1j * theta_xx / 2 * np.kron(X, X))
+    U_yy = scipy.linalg.expm(-1j * theta_yy / 2 * np.kron(Y, Y))
+    G1 = np.kron(U_xx, I2)
+    G2 = np.kron(I2, U_yy)
+    psi = G2 @ G1 @ np.array([1, 0, 0, 0, 0, 0, 0, 0], dtype=complex)
+    obs = np.kron(np.kron(X, I2), X)
+    sv_val = complex(np.vdot(psi, obs @ psi))
+    assert abs(ff_val - sv_val) < 1e-10
+    print(f"  test_pauli_string_x_correlator_against_state_vector: OK (val = {ff_val.real:.6f})")
+
+
+def test_pauli_string_mixed_xyz():
+    """<X_0 Y_1 Z_2>: non-trivial mixed string with JW handling."""
+    from sympy import pi, simplify
+    import numpy as np
+    import scipy.linalg
+    ff = FreeFermionCircuit(3)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 5), (0, 1))
+    ff.apply_majorana_rotation(majorana_rotation_yy(pi / 7), (1, 2))
+    ff_val = complex(simplify(ff.expectation_pauli_string({0: 'X', 1: 'Y', 2: 'Z'})).evalf())
+    # State-vector
+    X = np.array([[0, 1], [1, 0]], dtype=complex)
+    Y = np.array([[0, -1j], [1j, 0]], dtype=complex)
+    Z = np.array([[1, 0], [0, -1]], dtype=complex)
+    I2 = np.eye(2, dtype=complex)
+    theta_xx = float(pi.evalf() / 5)
+    theta_yy = float(pi.evalf() / 7)
+    U_xx = scipy.linalg.expm(-1j * theta_xx / 2 * np.kron(X, X))
+    U_yy = scipy.linalg.expm(-1j * theta_yy / 2 * np.kron(Y, Y))
+    G1 = np.kron(U_xx, I2)
+    G2 = np.kron(I2, U_yy)
+    psi = G2 @ G1 @ np.array([1, 0, 0, 0, 0, 0, 0, 0], dtype=complex)
+    obs = np.kron(np.kron(X, Y), Z)
+    sv_val = complex(np.vdot(psi, obs @ psi))
+    assert abs(ff_val - sv_val) < 1e-10
+    print(f"  test_pauli_string_mixed_xyz: OK (val = {ff_val.real:.6f})")
+
+
+def test_pauli_string_empty_returns_one():
+    """Empty Pauli string is the identity observable, expectation 1."""
+    ff = FreeFermionCircuit(3)
+    assert ff.expectation_pauli_string({}) == 1
+    print("  test_pauli_string_empty_returns_one: OK")
+
+
 def test_expectation_majorana_product_odd_is_zero():
     """An odd-length Majorana product has zero expectation in a Gaussian state."""
     ff = FreeFermionCircuit(2)
@@ -1047,8 +1132,13 @@ def run_all():
     test_apply_matchgate_convenience()
     test_expectation_z_product_two_qubits()
     test_expectation_z_product_empty_returns_one()
+    test_non_adjacent_majorana_rotation()
+    test_pauli_string_z_only()
+    test_pauli_string_x_correlator_against_state_vector()
+    test_pauli_string_mixed_xyz()
+    test_pauli_string_empty_returns_one()
     test_expectation_majorana_product_odd_is_zero()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3).")
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4).")
 
 
 if __name__ == "__main__":

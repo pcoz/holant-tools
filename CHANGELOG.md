@@ -2,6 +2,46 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.4] — 2026-05-24
+
+Fifth release of the same day; closes the v0.1.3 deferred-features list (non-adjacent gates, Pauli-X/Y observables) and replaces the recursive factorial-time Pfaffian with an O(n³) algorithm so the observables actually scale.
+
+### Added — non-adjacent matchgate gates
+
+- **`FreeFermionCircuit.apply_majorana_rotation(R, qubit_pair)`** now accepts non-adjacent qubit pairs. The $4 \times 4$ orthogonal $R$ is applied to the four Majoranas $(c_{2q_1}, c_{2q_1+1}, c_{2q_2}, c_{2q_2+1})$ regardless of whether $q_1$ and $q_2$ are adjacent. This is a fermionic Gaussian operation on those four modes — it does **not** correspond to the same 2-qubit unitary as in the adjacent case, because the intermediate Jordan-Wigner string is absorbed into the Majorana representation.
+
+- **`FreeFermionCircuit.apply_majorana_rotation_at_indices(R, indices)`** — apply a $k \times k$ orthogonal rotation to an arbitrary list of Majorana indices, for advanced users who want full control.
+
+### Added — general Pauli-string observables (X, Y, Z mixed)
+
+- **`FreeFermionCircuit.expectation_pauli_string(pauli_dict)`** — expectation value $\langle P_{q_1} \cdots P_{q_m} \rangle$ for an arbitrary Pauli string (each $P_{q_i} \in \{X, Y, Z\}$), computed via Jordan-Wigner expansion to a Majorana product and then Wick's theorem on the covariance matrix. Closes the most-asked-for v0.1.3 deferred feature.
+
+  Verified against state-vector simulation on 12 Pauli strings (single Z/X/Y, two-qubit X-X / Y-Y / X-Y / X-Z, three-qubit mixed) — exact agreement to machine precision.
+
+### Changed — O(n³) Pfaffian
+
+- **`pfaffian(M)`** in `holant_tools.holant` now uses the Parlett-Reid skew-symmetric LDLT decomposition: reduce $M$ to skew-block-tridiagonal form by simultaneous row + column operations; the Pfaffian is the product of the super-diagonal $2 \times 2$ block entries times a sign from any row/column swaps. Previously the recursive first-row expansion gave $O((2k - 1)!!)$ factorial complexity, which made the v0.1.4 Pauli-string observables hang at $n \geq 16$. The new algorithm makes $\langle X_0 X_{19} \rangle$ on a 20-qubit Trotterised chain run in ~3 seconds.
+
+  Behaviour is unchanged: same signature, same return type, accepts both symbolic and numeric matrices. Matches the recursive formula to machine precision on all existing tests.
+
+### Added — X-X correlator worked example
+
+- **`examples/04-matchgate-quantum-circuits/xx_correlator.py`** — the canonical phase-structure probe of a transverse-field Ising chain. Computes $\langle X_0 X_r \rangle$ at the final time of a Trotterised time evolution, for $r = 1, \ldots, n - 1$. Verified vs state-vector at $n = 4$ to $2 \times 10^{-17}$ (machine precision); scales to $n = 20$ in ~3 seconds where the state-vector simulation would need $2^{20}$ amplitudes plus exponential observable-matrix construction.
+
+### Tests
+
+- 5 new tests: `test_non_adjacent_majorana_rotation`, `test_pauli_string_z_only`, `test_pauli_string_x_correlator_against_state_vector`, `test_pauli_string_mixed_xyz`, `test_pauli_string_empty_returns_one`. **71 tests total**, all passing.
+
+### Roadmap update
+
+The v0.1.x line now ships a usable free-fermion / matchgate quantum-circuit simulator with all standard Pauli observables and arbitrary 2-qubit gate placement.
+
+Still deferred for v0.2+:
+- Number-conserving fermionic Gaussian states and general initial states beyond the vacuum.
+- Fermionic correlators (Majorana 2-point functions, occupation numbers).
+- Dissipative / open-system fermionic Gaussian evolution.
+- XY model and Heisenberg-XXZ dynamics demos.
+
 ## [0.1.3] — 2026-05-24
 
 Fourth release of the same day; extends the free-fermion simulator with the ergonomic API and physics-grade observables.

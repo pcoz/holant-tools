@@ -164,59 +164,80 @@ class FreeFermionCircuit:
         return M
 
     def apply_majorana_rotation(self, R, qubit_pair: Tuple[int, int]):
-        """Apply a 4x4 orthogonal Majorana rotation R to qubits (q1, q2).
+        """Apply a 4x4 orthogonal Majorana rotation R to a pair of qubits.
 
-        The qubits must be adjacent: qubit_pair = (j, j+1) for some j in
-        [0, n_qubits - 2] (0-indexed).
+        Acts on the four Majorana operators c_{2q1}, c_{2q1+1}, c_{2q2}, c_{2q2+1}
+        in that order. For ADJACENT qubits (q2 == q1 + 1), this is the standard
+        matchgate-gate action on the local 4-Majorana subspace. For NON-ADJACENT
+        qubits (q2 > q1 + 1), this corresponds to a *fermionic* Gaussian operation
+        on the c-operators directly -- which is matchgate-simulable in the
+        covariance-matrix sense but is NOT the same as a 4x4 quantum unitary on
+        the (q1, q2) 2-qubit subspace (the difference is the Jordan-Wigner string
+        on intermediate qubits).
 
-        R acts on the four Majorana operators c_{2j}, c_{2j+1}, c_{2j+2},
-        c_{2j+3} (0-indexed). The covariance matrix updates as
-        M -> R_full @ M @ R_full.T where R_full is R extended to the full
-        2n x 2n space (identity on other Majorana indices).
+        The covariance matrix updates as M -> R_full @ M @ R_full.T where R_full
+        is R extended to the full 2n x 2n space (identity on other Majorana
+        indices).
 
         Args:
-            R: a 4x4 orthogonal matrix (sympy Matrix or convertible).
-            qubit_pair: (q1, q2) with q2 == q1 + 1.
+            R: a 4x4 orthogonal matrix.
+            qubit_pair: (q1, q2) with q1 < q2 and both in [0, n_qubits - 1].
 
         Raises:
-            ValueError: if R is not 4x4 or qubits are not adjacent.
+            ValueError: if R is not 4x4 or qubit indices are out of range.
+        """
+        q1, q2 = qubit_pair
+        if q1 < 0 or q2 >= self.n_qubits:
+            raise ValueError(f"qubit indices ({q1}, {q2}) out of range [0, {self.n_qubits - 1}]")
+        if q1 >= q2:
+            raise ValueError(f"need q1 < q2; got ({q1}, {q2})")
+        indices = [2 * q1, 2 * q1 + 1, 2 * q2, 2 * q2 + 1]
+        self.apply_majorana_rotation_at_indices(R, indices)
+
+    def apply_majorana_rotation_at_indices(self, R, indices):
+        """Apply a 4x4 orthogonal R to four arbitrary Majorana indices.
+
+        This is the most general matchgate-on-the-covariance-matrix primitive.
+        The caller supplies four distinct Majorana indices (in [0, 2n-1]) and a
+        4x4 orthogonal R; M is updated as M -> R_full M R_full.T where R_full
+        acts as R on rows/cols at `indices` and identity elsewhere.
+
+        Use this when you want fine-grained control over which Majoranas the
+        rotation touches (e.g., applying a fermionic two-mode squeeze on
+        non-adjacent qubits' Majoranas).
+
+        Args:
+            R: a 4x4 orthogonal matrix.
+            indices: sequence of 4 distinct Majorana indices in [0, 2n-1].
+
+        Raises:
+            ValueError: if R isn't 4x4 or indices invalid.
         """
         if not isinstance(R, Matrix):
             R = Matrix(R)
         if R.shape != (4, 4):
             raise ValueError(f"R must be 4x4, got {R.shape}")
-        q1, q2 = qubit_pair
-        if q2 != q1 + 1:
-            raise ValueError(
-                f"qubits must be adjacent: got ({q1}, {q2}); v0.1.2 supports only nearest-neighbor matchgate gates"
-            )
-        if q1 < 0 or q2 >= self.n_qubits:
-            raise ValueError(f"qubit indices ({q1}, {q2}) out of range [0, {self.n_qubits - 1}]")
+        idx = list(indices)
+        if len(idx) != 4:
+            raise ValueError(f"indices must have length 4; got {len(idx)}")
+        if len(set(idx)) != 4:
+            raise ValueError(f"indices must be distinct; got {idx}")
+        for i in idx:
+            if i < 0 or i >= self.n_majorana:
+                raise ValueError(
+                    f"Majorana index {i} out of range [0, {self.n_majorana - 1}]"
+                )
 
-        # The four Majorana indices affected: 2*q1, 2*q1+1, 2*q2, 2*q2+1.
-        idx = [2 * q1, 2 * q1 + 1, 2 * q2, 2 * q2 + 1]
-
-        # Update M in-place: only the rows/cols at idx change non-trivially.
-        # M -> R_full M R_full^T. The relevant block manipulation:
-        # For the 4 rows at idx, replace with R @ M[idx, :].
-        # For the 4 cols at idx, replace with M[:, idx] @ R^T.
-        # Equivalent: a 4x4 block + the 4x(n-4) off-diagonal block update.
-
-        # Step 1: M' = M; transform rows at idx.
-        # M'[idx, :] = R @ M[idx, :]
+        # Update M: rows at idx, then cols at idx.
         M = self._M
         new_rows = R * M[idx, :]
-        for i, gi in enumerate(idx):
+        for i_local, gi in enumerate(idx):
             for j in range(self.n_majorana):
-                M[gi, j] = new_rows[i, j]
-
-        # Step 2: transform cols at idx (now M' has new rows; apply R^T from right on cols).
-        # M''[:, idx] = M'[:, idx] @ R^T
+                M[gi, j] = new_rows[i_local, j]
         new_cols = M[:, idx] * R.T
-        for j_idx, gj in enumerate(idx):
+        for j_local, gj in enumerate(idx):
             for i in range(self.n_majorana):
-                M[i, gj] = new_cols[i, j_idx]
-
+                M[i, gj] = new_cols[i, j_local]
         self._M = M
 
     def apply_matchgate(self, U, qubit_pair: Tuple[int, int]):
@@ -290,6 +311,128 @@ class FreeFermionCircuit:
         M_sub = self._M[indices, indices]
         return pfaffian(M_sub)
 
+    def expectation_pauli_string(self, pauli_string):
+        """Expectation of a general Pauli string via JW + Wick's theorem.
+
+        For a Pauli string of the form P = sigma_{q_1, P_1} sigma_{q_2, P_2} ...
+        sigma_{q_k, P_k} with P_i in {'X', 'Y', 'Z'} on distinct qubits q_i,
+        compute <P> exactly via the Jordan-Wigner expansion of P as a signed
+        product of Majoranas, then apply Wick's theorem on the resulting
+        Majorana product (cf. expectation_majorana_product).
+
+        Implementation: convert the Pauli string to a list of Majorana indices
+        plus a sign / phase, accounting for the Jordan-Wigner Z-strings
+        (Z-strings cancel pairwise on intermediate qubits).
+
+        Args:
+            pauli_string: dict {qubit_index: 'X' | 'Y' | 'Z'} on distinct qubits.
+
+        Returns:
+            <P> -- the Pauli string expectation value.
+
+        Example:
+            >>> ff.expectation_pauli_string({0: 'X', 2: 'X'})    # <X_0 X_2>
+            >>> ff.expectation_pauli_string({0: 'X', 1: 'Y'})    # <X_0 Y_1>
+            >>> ff.expectation_pauli_string({1: 'Z'})            # <Z_1>
+        """
+        from sympy import I as sympy_I
+        from .holant import pfaffian
+        if not pauli_string:
+            return 1
+        # Build the Majorana representation. For each (qubit, P) in sorted order
+        # by qubit, P expands as:
+        #   Z_q = -i c_{2q} c_{2q+1}    (no JW string)
+        #   X_q = JW(<q) c_{2q}          (JW string = Z_0 Z_1 ... Z_{q-1})
+        #   Y_q = JW(<q) c_{2q+1}        (same JW string)
+        # where JW(<q) = Z_0 Z_1 ... Z_{q-1}, each Z_j = -i c_{2j} c_{2j+1}.
+        #
+        # The JW strings cancel pairwise when multiple Paulis hit different qubits:
+        # for each PAIR of X/Y operators on qubits q1 < q2, the JW strings up to
+        # q1 cancel each other (each Z_j appears twice in the combined product),
+        # and the JW string between q1 and q2 contributes Z_{q1+1} ... Z_{q2-1}.
+        #
+        # Cleanest computation: just expand the product of Pauli-string operators
+        # in terms of Majoranas symbolically, simplifying Z_j^2 = 1 cancellations.
+
+        # Sort by qubit index for canonical handling.
+        items = sorted(pauli_string.items())
+        # Verify all qubits valid.
+        for q, P in items:
+            if q < 0 or q >= self.n_qubits:
+                raise ValueError(f"qubit {q} out of range [0, {self.n_qubits - 1}]")
+            if P not in ('X', 'Y', 'Z'):
+                raise ValueError(f"Pauli must be X, Y, or Z; got {P!r} at qubit {q}")
+
+        # For each (q, P), record the Majorana index that the LOCAL operator contributes,
+        # plus whether a JW string is needed for the operator.
+        # We track the multiset of Majoranas + an overall phase.
+        #
+        # For Z_q: the operator IS -i c_{2q} c_{2q+1}. Contributes 2 majoranas
+        #   (2q, 2q+1) and a phase factor -i.
+        # For X_q: contributes JW(<q) c_{2q}. The JW string is Z_0...Z_{q-1} =
+        #   (-i)^q c_0 c_1 c_2 c_3 ... c_{2q-2} c_{2q-1}.
+        # For Y_q: similarly JW(<q) c_{2q+1}.
+        #
+        # To handle JW-string cancellations cleanly: we collect all Majoranas
+        # in order with appropriate phase factors, then for each pair of duplicate
+        # Majoranas use c_i^2 = 1 to cancel them (with sign tracking from
+        # anticommuting them through other Majoranas).
+
+        # Strategy: build the Pauli operator as a list of (sign_phase, Majorana_index)
+        # tuples, then reorder + cancel pairs.
+        majoranas = []   # list of Majorana indices, in the ORDER the operator factors them
+        phase = 1        # current overall phase factor (powers of i)
+        for q, P in items:
+            # The JW string up to q: -i^q * c_0 c_1 ... c_{2q-1}
+            if P in ('X', 'Y'):
+                # JW string
+                for j in range(q):
+                    majoranas.append(2 * j)
+                    majoranas.append(2 * j + 1)
+                phase *= sympy_I ** q * (-1) ** q   # Z_0...Z_{q-1} = (-i)^q product
+                # Local operator
+                if P == 'X':
+                    majoranas.append(2 * q)
+                else:  # Y
+                    majoranas.append(2 * q + 1)
+            elif P == 'Z':
+                # Z_q = -i c_{2q} c_{2q+1}, no JW string
+                phase *= -sympy_I
+                majoranas.append(2 * q)
+                majoranas.append(2 * q + 1)
+
+        # Now we have a phase * (c_{i_1} c_{i_2} ... c_{i_K}). The indices may
+        # repeat (from JW-string cancellations). Reduce duplicates using c_i^2 = 1
+        # and anticommutation c_i c_j = -c_j c_i for i != j.
+        #
+        # We move all occurrences to be adjacent by counting swaps mod 2; each
+        # adjacent pair (c_i c_i) reduces to 1.
+        #
+        # Implementation: walk through the list left-to-right, and for each
+        # element, count how many later occurrences exist; pairwise cancellation
+        # uses parity of swaps.
+        reduced_majoranas, parity = _reduce_majorana_word(majoranas)
+        if parity:
+            phase = -phase
+
+        # Now reduced_majoranas is a list of distinct Majorana indices (in some order).
+        # Apply Wick's theorem.
+        k = len(reduced_majoranas)
+        if k == 0:
+            return phase   # phase * identity expectation
+        if k % 2 == 1:
+            return 0
+        # Permute reduced_majoranas to ascending order, tracking parity for the Pfaffian.
+        sorted_idx = sorted(reduced_majoranas)
+        # Count inversions between the order we have and ascending.
+        perm = [reduced_majoranas.index(x) for x in sorted_idx]
+        # Actually use the simple parity-of-permutation calculation.
+        perm_parity = _permutation_parity(reduced_majoranas, sorted_idx)
+        sign = (-1) ** perm_parity
+        M_sub = self._M[sorted_idx, sorted_idx]
+        m = k // 2
+        return phase * sign * (sympy_I ** m) * pfaffian(M_sub)
+
     def expectation_majorana_product(self, indices):
         """General Majorana product expectation via Wick's theorem.
 
@@ -333,6 +476,56 @@ class FreeFermionCircuit:
 # ---------------------------------------------------------------------------
 # Conversion: 2-qubit matchgate unitary U -> 4x4 Majorana orthogonal R
 # ---------------------------------------------------------------------------
+
+def _reduce_majorana_word(word):
+    """Reduce a word of Majorana indices using c_i^2 = 1 and c_i c_j = -c_j c_i.
+
+    Walks left-to-right; for each index, if it appears later in the word, swap
+    pairs to bring the duplicate adjacent (each swap flips parity), then cancel.
+
+    Returns (reduced_word, parity_flips) where reduced_word has distinct indices
+    in the order they appear after reduction, and parity_flips is the
+    accumulated swap count mod 2.
+    """
+    word = list(word)
+    parity = 0
+    i = 0
+    while i < len(word):
+        x = word[i]
+        # Find the next occurrence of x.
+        j = None
+        for k in range(i + 1, len(word)):
+            if word[k] == x:
+                j = k
+                break
+        if j is None:
+            i += 1
+            continue
+        # We have word[i] = word[j] = x. Bring word[j] adjacent to word[i] by
+        # swapping it left past (j - i - 1) elements, each swap flips parity.
+        parity ^= (j - i - 1) & 1
+        # Now word[i] = x, word[i+1] = x, cancel them.
+        del word[j]
+        del word[i]
+        # Continue from position i (don't advance), since the word changed.
+    return word, parity
+
+
+def _permutation_parity(source, target):
+    """Compute the parity of the permutation that sorts `source` into `target` order.
+
+    Both lists must contain the same elements; `target` is the sorted order.
+    Returns 0 (even) or 1 (odd).
+    """
+    src = list(source)
+    parity = 0
+    for i, x in enumerate(target):
+        j = src.index(x, i)
+        if j != i:
+            src[i], src[j] = src[j], src[i]
+            parity ^= 1
+    return parity
+
 
 def _local_majorana_matrices():
     """The four 4x4 Hermitian matrices c_0, c_1, c_2, c_3 representing the

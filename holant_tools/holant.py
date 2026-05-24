@@ -16,7 +16,7 @@ indexed by spin structure theta. v0.3-alpha takes the M_theta as input
 (deferring automatic Kasteleyn-orientation construction to v0.3-beta) and
 implements the evaluation:
 
-    pfaffian(M)                  -- recursive symbolic Pfaffian via first-row expansion
+    pfaffian(M)                  -- O(n^3) skew-LDLT Pfaffian (Parlett-Reid)
     arf_invariant_genus_1(theta) -- Arf for the four spin structures on the torus
     holant_genus_g(matrices, g)  -- Galluccio-Loebl signed sum
 
@@ -40,16 +40,17 @@ def pfaffian(M):
 
         Pf(M)^2 = det(M)
 
-    with a definite sign convention. We compute it via the recursive
-    first-row expansion (Galbiati-Maffioli):
+    with a definite sign convention. Computed via the Parlett-Reid skew-symmetric
+    LDLT decomposition in O(n^3): reduce M to skew-block-tridiagonal form via
+    simultaneous row + column operations; Pfaffian is the product of the
+    super-diagonal 2x2 blocks' (2i, 2i+1) entries times a sign from row/col swaps.
 
-        Pf(M) = sum_{j=1}^{2n-1} (-1)^{j+1} M[0, j] * Pf(M with rows/cols 0, j removed)
-
-    Indices here are 0-based. The matrix must have even dimension and be
-    antisymmetric (we check the latter via `simplify` on M + M.T being zero).
+    For small matrices (n <= 4) the recursive Galbiati-Maffioli formula
+    Pf(M) = sum_{j=1}^{2n-1} (-1)^{j+1} M[0, j] * Pf(M with rows/cols 0, j removed)
+    is also correct and is used as a fallback / clarity reference.
 
     Args:
-        M: a sympy Matrix.
+        M: a sympy Matrix (numerical or symbolic).
 
     Returns:
         sympy expression for Pf(M).
@@ -67,16 +68,46 @@ def pfaffian(M):
     if n == 2:
         return M[0, 1]
 
-    # Recursive expansion along row 0.
-    result = S.Zero
-    for j in range(1, n):
-        if M[0, j] == 0:
-            continue
-        # Remove rows/cols 0 and j.
-        keep = [i for i in range(n) if i != 0 and i != j]
-        minor = M[keep, keep]
-        sign = (-1) ** (j + 1)
-        result += sign * M[0, j] * pfaffian(minor)
+    # For small matrices, use the recursive formula directly (it's a single
+    # expansion for n=4 -- 3 terms -- and faster than setting up the LDLT pivoting).
+    if n == 4:
+        return (
+            M[0, 1] * M[2, 3]
+            - M[0, 2] * M[1, 3]
+            + M[0, 3] * M[1, 2]
+        )
+
+    # Parlett-Reid: simultaneous row + column operations on a working copy.
+    A = Matrix(M)
+    sign = S.One
+    for i in range(0, n - 1, 2):
+        # Pivot: A[i+1, i]. If zero, search for a non-zero entry in column i
+        # below row i, then swap rows and cols to bring it to position (i+1, i).
+        if A[i + 1, i] == 0:
+            pivot = None
+            for j in range(i + 2, n):
+                if A[j, i] != 0:
+                    pivot = j
+                    break
+            if pivot is None:
+                return S.Zero
+            A.row_swap(i + 1, pivot)
+            A.col_swap(i + 1, pivot)
+            sign = -sign
+        # Eliminate A[j, i] for j > i+1 by row op (and col op to maintain antisymmetry).
+        for j in range(i + 2, n):
+            if A[j, i] != 0:
+                ratio = A[j, i] / A[i + 1, i]
+                # Row j -= ratio * row (i+1)
+                for k in range(n):
+                    A[j, k] = A[j, k] - ratio * A[i + 1, k]
+                # Col j -= ratio * col (i+1)
+                for k in range(n):
+                    A[k, j] = A[k, j] - ratio * A[k, i + 1]
+    # Pfaffian is sign * product of super-diagonal entries of 2x2 blocks.
+    result = sign
+    for i in range(0, n, 2):
+        result = result * A[i, i + 1]
     return result
 
 
