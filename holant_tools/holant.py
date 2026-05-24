@@ -237,3 +237,80 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int):
 def holant_planar(M):
     """Convenience: Holant for a planar (genus 0) matchgrid is just Pf(M)."""
     return pfaffian(M)
+
+
+# ---------------------------------------------------------------------------
+# Sum-of-Pfaffians evaluator for bounded-matchgate-rank Holant networks
+# ---------------------------------------------------------------------------
+#
+# Setup. A Holant network with signatures sigma_v at each vertex v. If
+# every sigma_v decomposes as
+#
+#     sigma_v = sum_{j=1}^{r_v} lambda_{v, j} * sigma_{v, j}^{mg}
+#
+# where each sigma_{v, j}^{mg} is matchgate-realisable, then by
+# multilinearity of the Holant in the per-vertex signatures:
+#
+#     Holant(Omega)
+#       = sum_{(j_1, ..., j_V)} (prod_v lambda_{v, j_v}) * Holant(Omega_{j_1, ..., j_V})
+#
+# where Omega_{j_1, ..., j_V} is the matchgate network from selecting
+# component j_v at vertex v. Each summand is computable via either
+# holant_planar (genus 0) or holant_genus_g (genus g). Total cost:
+# (prod_v r_v) * (1 for planar; 4^g for genus g) Pfaffians.
+#
+# Together with matchgate_rank, these are the building blocks for Holant
+# evaluation of configurations whose per-vertex signatures are not
+# individually matchgate-realisable but are bounded sums of matchgate
+# components. See Bravyi 2008's "matchgate rank" for fermionic states for
+# the direct analogue.
+
+
+def holant_sum_of_pfaffians(terms):
+    """Weighted sum of Pfaffians of antisymmetric matrices.
+
+        sum_i coefficient_i * Pf(matrix_i)
+
+    Intended for evaluating a Holant whose per-vertex signatures are
+    matchgate-rank-r_v decompositions: one term per choice (j_1, ..., j_V)
+    of matchgate components, coefficient prod_v lambda_{v, j_v},
+    matrix the Kasteleyn-oriented antisymmetric matrix of the resulting
+    planar matchgate network.
+
+    Args:
+        terms: iterable of (coefficient, matrix) pairs. Coefficient is
+            any sympy expression. Matrix is a sympy Matrix (or array-like
+            convertible by sympy.Matrix), antisymmetric, even-dimensional.
+
+    Returns:
+        sympy expression for the weighted Pfaffian sum.
+    """
+    total = S.Zero
+    for coeff, M in terms:
+        total = total + sympify(coeff) * pfaffian(M)
+    return total
+
+
+def holant_sum_of_genus_g(terms, genus):
+    """Weighted sum of genus-g Galluccio-Loebl Holants.
+
+        sum_i coefficient_i * holant_genus_g(matrices_i, genus)
+
+    Combines bounded matchgate rank (the per-vertex decomposition) with
+    bounded genus (the spin-structure sum). Total cost is
+    sum_i 2^{2g} Pfaffians = |terms| * 4^g Pfaffians.
+
+    Args:
+        terms: iterable of (coefficient, matrices_dict) pairs, where each
+            matrices_dict maps spin structures (tuples of 2g bits) to
+            their Kasteleyn-oriented antisymmetric matrices -- the
+            standard input format of holant_genus_g.
+        genus: genus g of the surface (same for every term).
+
+    Returns:
+        sympy expression for the weighted Galluccio-Loebl-summed Holant.
+    """
+    total = S.Zero
+    for coeff, matrices in terms:
+        total = total + sympify(coeff) * holant_genus_g(matrices, genus)
+    return total

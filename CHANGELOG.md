@@ -2,6 +2,76 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.5] — 2026-05-24
+
+Sixth release of the same day. Introduces four **structural-fingerprint techniques** that extend the polynomial-time matchgate / holographic-algorithm route beyond the planar-matchgate corner of v0.1.4. The techniques each address a practically important scheduling case that example 06 could not previously reach.
+
+### Added — Technique 1: Hankel-rank matchgate-rank decomposition
+
+- **`matchgate_rank(sigma)`** in `holant_tools.matchgate_rank` — compute the matchgate rank of an arbitrary symmetric signature in $O(n^3)$ via the Hankel-matrix rank. By Kronecker's theorem on linear recurrences, the Hankel rank equals the order of the minimal recurrence the signature satisfies; each matchgate (Form-1) component contributes at most 2 to that order, giving `matchgate_rank = ceil(hankel_rank / 2)`.
+
+  The function returns a `MatchgateRankResult` with `rank`, `hankel_rank`, `order`, and the minimal `recurrence` (annihilator) as a witness. The recurrence's characteristic polynomial can be factored to obtain explicit Form-1 component decompositions.
+
+  **Practical value for scheduling**: capacity-$k$ constraints (`AT_MOST_k_n`, `EXACT_k_n`) at arity $\geq 4$ have matchgate rank 2 — *one* coordinate-step outside the matchgate corner. With this technique, those constraints are *characterised* (not declared intractable) and become evaluable via Technique 2 below.
+
+- **`hankel_matrix(values, k=None)`** — utility that builds the Hankel matrix of a sequence at a chosen window size.
+
+### Added — Technique 2: Sum-of-Pfaffians Holant evaluator for bounded-rank inputs
+
+- **`holant_sum_of_pfaffians(terms)`** and **`holant_sum_of_genus_g(terms, genus)`** in `holant_tools.holant` — weighted Pfaffian-sum evaluators for Holant networks whose per-vertex signatures decompose into bounded sums of matchgate components.
+
+  By multilinearity of the Holant in per-vertex signatures, if every $\sigma_v$ decomposes as $\sum_j \lambda_{v,j} \sigma_{v,j}^{mg}$, then $\mathrm{Holant}(\Omega)$ is the weighted sum of Pfaffians of all $\prod_v r_v$ term-networks. Cost: $\prod_v r_v$ Pfaffians (or $\prod_v r_v \cdot 4^g$ for genus $g$).
+
+  **Practical value for scheduling**: a configuration with $V$ rank-2 capacity constraints has cost $2^V \cdot \mathrm{poly}(n)$. For HPC instances where capacity constraints are bounded by $O(\log n)$ (typical), this is polynomial. Capacity-$k$ for general $k$ contributes $\lceil k/2 \rceil$ per such constraint.
+
+### Added — Technique 3: Field-extension distance as output coordinate
+
+- **`field_extension_distance(signatures, primes_to_try, include_algebraic_closure)`** in `holant_tools.srp_solver` — promote the Cai-Lu §5.1 mod-$p$ phenomenon from solver parameter to output coordinate. Iterates $\overline{\mathbf{Q}}$ (if requested) then ascending primes, returning the *first* feasible field as a `FieldExtensionDistanceResult`.
+
+  Reproduces the canonical mod-7 result exactly: `field_extension_distance({EQ_2, OR_3})` gives `distance=7`, witness `(u, v) = (2, 3)` over $\mathbf{F}_7$.
+
+  **Practical value for scheduling**: modular / round-robin / periodic scheduling structure that produces mod-$p$ feasibility (rather than $\overline{\mathbf{Q}}$ feasibility) is now identified automatically — counting modulo $p$ then becomes a single Pfaffian-time call.
+
+### Added — Technique 4: Sub-signature projection coverage
+
+- **`signature_coverage(sig)`** and **`configuration_coverage(sigs)`** in `holant_tools.coverage` — compute the fraction of $(n_0, n_1)$ restriction patterns that are individually matchgate-realisable. Returns per-pattern results plus aggregate min/mean/max coverage statistics.
+
+  **Practical value for scheduling**: real instances are *built compositionally* — uniform bulk with a few exceptional constraints. Coverage quantifies this split. A signature with coverage close to 1 admits a hybrid algorithm (brute-force the $h$ exceptions at cost $2^h$, SRP-Pfaffian the realisable bulk).
+
+  Empirical demonstration: the Cai-Lu §5.2 `NON_REALIZABLE_EXAMPLE` (arity 6, globally non-realisable) has coverage 23/28 = 0.821 — globally non-realisable yet "matchgate almost everywhere" with 5 structured exceptions.
+
+### Added — Worked example demonstrating the wider scheduling scope
+
+- **`examples/07-structural-fingerprint/four_coordinate_fingerprint.py`** — end-to-end demonstration of all four techniques on HPC-scheduling-flavoured signatures. Five parts:
+
+  1. **Technique 1**: structural-fingerprint table over a primitive library (`EXACT_k_n`, `AT_MOST_k_n`, `OR_n`, `EQ_n`, `PARITY_n`, `NAE_n`). Headline signal: matchgate-rank jump from 1 to 2 at arity 4 for capacity/threshold constraints.
+  2. **Technique 1 in depth**: explicit Form-1 component decomposition of $\sigma_w = 1 + 2^w + 3^w + 4^w$ (arity 7). Recovers the minimal recurrence, factors the characteristic polynomial $(r-1)(r-2)(r-3)(r-4)$, pairs roots into matchgate components, solves the Vandermonde system for coefficients.
+  3. **Technique 2**: sum-of-Pfaffians multilinearity verified symbolically with $\alpha \cdot \mathrm{Pf}(M_1) + \beta \cdot \mathrm{Pf}(M_2)$.
+  4. **Technique 3**: Cai-Lu §5.1 mod-7 reference, exact reproduction.
+  5. **Technique 4**: sub-signature coverage on `NON_REALIZABLE_EXAMPLE` showing the "matchgate almost everywhere" signal.
+
+  Concludes with a `VALUE` panel listing five practical scheduling cases now reachable via the v0.1.5 techniques (capacity-$k$ via Technique 1+2, modular structure via Technique 3, bulk-with-exceptions via Technique 4, non-planar bounded genus via existing v0.3-alpha).
+
+### Composite cost factorisation
+
+For a Holant configuration with matchgate ranks $\{r_v\}$, genus $g$, field-extension distance $p$, and coverage $c$:
+
+$$T \leq \left(\prod_v r_v\right) \cdot 4^g \cdot O(p^d) \cdot 2^{(1-c) V} \cdot \mathrm{poly}(n)$$
+
+Each factor a structured penalty over the planar-matchgate base case ($r = 1$, $g = 0$, $p = \mathrm{char}\ 0$, $c = 1$, giving $\mathrm{poly}(n)$). Polynomial when each coordinate is bounded — which is the structural-bound hypothesis for natural scheduling families built compositionally from a small library of constraint primitives.
+
+### Tests
+
+- 13 new tests in `tests/test_holant_tools.py` covering the four techniques, the explicit decomposition, and the demo's headline claims. All previous tests pass.
+
+### Honest gaps
+
+- **Single-chart limitation**. The v0.2 SRP solver uses one chart of the basis manifold $\mathcal{M}$; some configurations report `exceeds_max` for field-extension distance because their realising basis is outside the chart. The matchgate-rank and coverage coordinates do not depend on basis manifold charts and are unaffected.
+
+- **Per-signature coverage**. Coverage is computed per signature, not per network. Network-level coverage (respecting shared variables) is a follow-up.
+
+- **Underdetermined decomposition**. For short signatures (arity $\leq 5$), the explicit Form-1 decomposition may be non-unique; the rank is still correct as a lower bound, and longer signatures yield unique decompositions (illustrated in example 07 Part 2).
+
 ## [0.1.4] — 2026-05-24
 
 Fifth release of the same day; closes the v0.1.3 deferred-features list (non-adjacent gates, Pauli-X/Y observables) and replaces the recursive factorial-time Pfaffian with an O(n³) algorithm so the observables actually scale.

@@ -22,7 +22,11 @@ from holant_tools.realizability import (
     V,
 )
 from holant_tools.intersection import intersect_subvarieties
-from holant_tools.srp_solver import srp_solve
+from holant_tools.srp_solver import (
+    srp_solve,
+    FieldExtensionDistanceResult,
+    field_extension_distance,
+)
 from holant_tools.holant import (
     pfaffian,
     arf_invariant,
@@ -30,6 +34,20 @@ from holant_tools.holant import (
     spin_structures_genus,
     holant_genus_g,
     holant_planar,
+    holant_sum_of_pfaffians,
+    holant_sum_of_genus_g,
+)
+from holant_tools.matchgate_rank import (
+    MatchgateRankResult,
+    hankel_matrix,
+    matchgate_rank,
+)
+from holant_tools.coverage import (
+    SignatureCoverageResult,
+    ConfigurationCoverageResult,
+    enumerate_restrictions,
+    signature_coverage,
+    configuration_coverage,
 )
 from holant_tools.non_symmetric import (
     NonSymmetricSignature,
@@ -1049,6 +1067,139 @@ def test_xx_against_state_vector():
     print(f"  test_xx_against_state_vector: OK (FF agrees with SV)")
 
 
+# ---------------------------------------------------------------------------
+# v0.1.5 -- structural-fingerprint coordinates (matchgate rank, sum-of-Pf,
+#           field-extension distance, sub-signature coverage)
+# ---------------------------------------------------------------------------
+
+
+def test_v015_matchgate_rank_two_root():
+    """sigma_w = 2^w + 3^w: rank 1, order-2 recurrence with char poly r^2 - 5r + 6."""
+    sig = Signature(values=(2, 5, 13, 35, 97))
+    mr = matchgate_rank(sig)
+    assert mr.rank == 1, f"expected 1, got {mr.rank}"
+    assert mr.hankel_rank == 2
+    assert mr.recurrence == (6, -5, 1)
+    print(f"  test_v015_matchgate_rank_two_root: OK ({mr})")
+
+
+def test_v015_matchgate_rank_four_root():
+    """1 + 2^w + 3^w + 4^w at arity 4: matchgate rank 2 (Hankel rank 3)."""
+    sig = Signature(values=(4, 10, 30, 100, 354))
+    mr = matchgate_rank(sig)
+    assert mr.rank == 2, f"expected 2, got {mr.rank}"
+    assert mr.hankel_rank == 3
+    print(f"  test_v015_matchgate_rank_four_root: OK ({mr})")
+
+
+def test_v015_matchgate_rank_capacity_constraints():
+    """AT_MOST_2_3 -> rank 1; AT_MOST_2_4 -> rank 2. The arity-4 jump."""
+    am_2_3 = Signature(values=(1, 1, 1, 0), name="AT_MOST_2_3")
+    am_2_4 = Signature(values=(1, 1, 1, 0, 0), name="AT_MOST_2_4")
+    r_2_3 = matchgate_rank(am_2_3).rank
+    r_2_4 = matchgate_rank(am_2_4).rank
+    assert r_2_3 == 1 and r_2_4 == 2
+    print(f"  test_v015_matchgate_rank_capacity_constraints: OK "
+          f"(AT_MOST_2_3 rank 1, AT_MOST_2_4 rank 2)")
+
+
+def test_v015_sum_of_pfaffians_linearity():
+    """alpha*Pf(M1) + beta*Pf(M2) == holant_sum_of_pfaffians([(alpha, M1), (beta, M2)])."""
+    a, b, c, d = sympify("a"), sympify("b"), sympify("c"), sympify("d")
+    M1 = Matrix([[0, a, 0, 0], [-a, 0, b, 0], [0, -b, 0, 1], [0, 0, -1, 0]])
+    M2 = Matrix([[0, c, d, 0], [-c, 0, 0, 1], [-d, 0, 0, 1], [0, -1, -1, 0]])
+    direct = 2 * pfaffian(M1) + 3 * pfaffian(M2)
+    via = holant_sum_of_pfaffians([(2, M1), (3, M2)])
+    from sympy import simplify
+    assert simplify(direct - via) == 0
+    print(f"  test_v015_sum_of_pfaffians_linearity: OK")
+
+
+def test_v015_sum_of_pfaffians_empty():
+    """Empty term list evaluates to 0."""
+    assert holant_sum_of_pfaffians([]) == 0
+    print(f"  test_v015_sum_of_pfaffians_empty: OK")
+
+
+def test_v015_sum_of_genus_g_zero_reduces_to_planar():
+    """At genus 0, sum-of-genus-g equals sum-of-pfaffians on the single-key dicts."""
+    a, b = sympify("a"), sympify("b")
+    M1 = Matrix([[0, a, 0, 0], [-a, 0, 1, 0], [0, -1, 0, b], [0, 0, -b, 0]])
+    M2 = Matrix([[0, 1, a, 0], [-1, 0, 0, b], [-a, 0, 0, 1], [0, -b, -1, 0]])
+    terms_g0 = [(2, {(): M1}), (3, {(): M2})]
+    via_genus_g = holant_sum_of_genus_g(terms_g0, genus=0)
+    via_pfaff = holant_sum_of_pfaffians([(2, M1), (3, M2)])
+    from sympy import simplify
+    assert simplify(via_genus_g - via_pfaff) == 0
+    print(f"  test_v015_sum_of_genus_g_zero_reduces_to_planar: OK")
+
+
+def test_v015_field_extension_distance_mod_7():
+    """Cai-Lu sec 5.1: distance = 7 with witness (u, v) = (2, 3) over F_7."""
+    sigs = [examples.EQUALITY_2_REC, examples.OR_k_GEN(3)]
+    result = field_extension_distance(sigs)
+    assert result.distance == 7
+    assert result.min_feasible_field == "F_7"
+    assert result.status == "feasible_in_F_p"
+    print(f"  test_v015_field_extension_distance_mod_7: OK ({result})")
+
+
+def test_v015_field_extension_distance_feasible_in_q_bar():
+    """A simple matchgate-realisable single-signature problem has distance 0."""
+    result = field_extension_distance([examples.EQUALITY_2_REC])
+    assert result.distance == 0
+    assert result.min_feasible_field == "Q-bar"
+    print(f"  test_v015_field_extension_distance_feasible_in_q_bar: OK")
+
+
+def test_v015_field_extension_distance_skips_higher_primes():
+    """The function stops at the first feasible prime."""
+    sigs = [examples.EQUALITY_2_REC, examples.OR_k_GEN(3)]
+    result = field_extension_distance(sigs, primes_to_try=[2, 3, 5, 7, 11, 13])
+    assert result.primes_tried == [2, 3, 5, 7]
+    print(f"  test_v015_field_extension_distance_skips_higher_primes: OK")
+
+
+def test_v015_signature_coverage_fully_realisable():
+    """EQ_2 has coverage 1.0."""
+    result = signature_coverage(examples.EQUALITY_2_REC)
+    assert result.coverage == 1.0
+    print(f"  test_v015_signature_coverage_fully_realisable: OK")
+
+
+def test_v015_signature_coverage_non_realisable_example():
+    """NON_REALIZABLE_EXAMPLE has coverage 23/28 = 0.821."""
+    result = signature_coverage(examples.NON_REALIZABLE_EXAMPLE)
+    expected = 23 / 28
+    assert abs(result.coverage - expected) < 1e-9
+    print(f"  test_v015_signature_coverage_non_realisable_example: OK "
+          f"coverage={result.coverage:.4f}")
+
+
+def test_v015_enumerate_restrictions_count():
+    """Arity-n sig has (n+1)(n+2)/2 restriction patterns."""
+    sig = Signature(values=(1, 2, 3, 4))
+    restrictions = enumerate_restrictions(sig)
+    assert len(restrictions) == 10  # (3+1)(3+2)/2 = 10
+    print(f"  test_v015_enumerate_restrictions_count: OK")
+
+
+def test_v015_demo_runs_and_signals_match():
+    """Smoke test that the example 07 demo's core claims hold."""
+    from sympy import Symbol, solve
+    # The Part-2 decomposition: 1 + 2^w + 3^w + 4^w at arity 7 -> rank 2, four roots {1,2,3,4}
+    vals = tuple(sum(k**w for k in range(1, 5)) for w in range(8))
+    sig = Signature(values=vals)
+    mr = matchgate_rank(sig)
+    assert mr.rank == 2
+    assert mr.hankel_rank == 4
+    r = Symbol("r")
+    char = sum(mr.recurrence[i] * r**i for i in range(len(mr.recurrence)))
+    roots = solve(char, r)
+    assert set(roots) == {1, 2, 3, 4}
+    print(f"  test_v015_demo_runs_and_signals_match: OK")
+
+
 def run_all():
     print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion smoke tests:")
     print(" v0.1:")
@@ -1138,7 +1289,21 @@ def run_all():
     test_pauli_string_mixed_xyz()
     test_pauli_string_empty_returns_one()
     test_expectation_majorana_product_odd_is_zero()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4).")
+    print(" v0.1.5 -- structural-fingerprint coordinates:")
+    test_v015_matchgate_rank_two_root()
+    test_v015_matchgate_rank_four_root()
+    test_v015_matchgate_rank_capacity_constraints()
+    test_v015_sum_of_pfaffians_linearity()
+    test_v015_sum_of_pfaffians_empty()
+    test_v015_sum_of_genus_g_zero_reduces_to_planar()
+    test_v015_field_extension_distance_mod_7()
+    test_v015_field_extension_distance_feasible_in_q_bar()
+    test_v015_field_extension_distance_skips_higher_primes()
+    test_v015_signature_coverage_fully_realisable()
+    test_v015_signature_coverage_non_realisable_example()
+    test_v015_enumerate_restrictions_count()
+    test_v015_demo_runs_and_signals_match()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5).")
 
 
 if __name__ == "__main__":

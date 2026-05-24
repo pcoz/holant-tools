@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 
 from .signatures import (
     Signature,
@@ -104,6 +104,8 @@ from .intersection import (
 from .srp_solver import (
     SRPResult,
     srp_solve,
+    FieldExtensionDistanceResult,
+    field_extension_distance,
 )
 from .holant import (
     pfaffian,
@@ -112,6 +114,20 @@ from .holant import (
     spin_structures_genus,
     holant_genus_g,
     holant_planar,
+    holant_sum_of_pfaffians,
+    holant_sum_of_genus_g,
+)
+from .matchgate_rank import (
+    MatchgateRankResult,
+    hankel_matrix,
+    matchgate_rank,
+)
+from .coverage import (
+    SignatureCoverageResult,
+    ConfigurationCoverageResult,
+    enumerate_restrictions,
+    signature_coverage,
+    configuration_coverage,
 )
 from .non_symmetric import (
     NonSymmetricSignature,
@@ -218,6 +234,19 @@ __all__ = [
     "FreeFermionCircuit",
     "is_matchgate_unitary",
     "unitary_to_majorana_rotation",
+    # v0.1.5 (structural-fingerprint coordinates against the matchgate world)
+    "MatchgateRankResult",
+    "hankel_matrix",
+    "matchgate_rank",
+    "holant_sum_of_pfaffians",
+    "holant_sum_of_genus_g",
+    "FieldExtensionDistanceResult",
+    "field_extension_distance",
+    "SignatureCoverageResult",
+    "ConfigurationCoverageResult",
+    "enumerate_restrictions",
+    "signature_coverage",
+    "configuration_coverage",
     # Examples module
     "examples",
 ]
