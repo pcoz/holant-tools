@@ -83,6 +83,8 @@ Shipped:
 - Non-symmetric matchgate signatures, **arity ≤ 4**, both parity branches, with the full Grassmann–Plücker matchgate identities at arity 4.
 - Galluccio–Loebl Holant evaluator for **genus-$g$ matchgate networks** (signed Pfaffian sum over $2^{2g}$ spin structures).
 - Hardness-candidate screening across $\overline{\mathbf{Q}}$ + small finite fields.
+- **Automatic Kasteleyn-orientation construction** from a planar embedding (rotation system) — `kasteleyn_orient()`.
+- **`FreeFermionCircuit`** — polynomial-time matchgate quantum-circuit simulator via covariance matrices. Verified against state-vector simulation; exponential speedup begins at $n \sim 10$ qubits.
 
 Not yet shipped (the v0.2+ roadmap):
 

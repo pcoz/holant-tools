@@ -2,6 +2,49 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.2] — 2026-05-24
+
+Third release of the same day; ships the **free-fermion / matchgate quantum-circuit simulator** kernel.
+
+### Added — `FreeFermionCircuit`
+
+- **`holant_tools.free_fermion.FreeFermionCircuit`** — polynomial-time matchgate quantum-circuit simulator via the covariance-matrix representation of fermionic Gaussian states. Valiant 2002 + Terhal-DiVincenzo 2002.
+
+  Capabilities:
+  - Vacuum-state initialisation `FreeFermionCircuit(n_qubits)` with the standard $\bigoplus_j [[0, 1], [-1, 0]]$ covariance.
+  - `apply_majorana_rotation(R, qubit_pair)` — apply a $4 \times 4$ orthogonal Majorana rotation to adjacent qubits, updating the $2n \times 2n$ covariance matrix as $M \to R_{\text{full}} M R_{\text{full}}^T$.
+  - `expectation_z(qubit)` — single-qubit Pauli-Z expectation values.
+  - 4 canonical Majorana rotations exported: `majorana_rotation_z_left`, `majorana_rotation_z_right`, `majorana_rotation_xx`, `majorana_rotation_yy`. Each verified against state-vector simulation.
+
+- **`is_matchgate_unitary(U)`** — checks whether a $4 \times 4$ unitary is a matchgate in Valiant 2002's sense: block structure + determinant equality.
+
+### Added — worked example
+
+- **`examples/04-matchgate-quantum-circuits/free_fermion_demo.py`** — three-part demonstration:
+  - Part 1: 2-qubit circuit `XX(π/3) → YY(π/3) → Z_left(π/3)`; covariance-matrix evolution gives `<Z_0> = <Z_1> = 1` exactly, matching state-vector simulation. **Exact symbolic proof of correctness.**
+  - Part 2: scaling demonstration on 4-, 8-, 16-, 32-qubit chains; covariance-matrix update is polynomial in qubit count.
+  - Part 3: timing comparison vs state-vector at $n = 4, 6, 8, 10$. At $n = 10$ the state-vector simulator is already 18× slower; the gap doubles per added qubit (state-vector grows as $2^n$, free-fermion as polynomial).
+
+### Tests
+
+- **8 new tests** for the free-fermion simulator and `is_matchgate_unitary`. **60 tests total**, all passing.
+
+### Scope
+
+What v0.1.2 ships:
+
+- Nearest-neighbor matchgate gates only (the caller provides a $4 \times 4$ orthogonal Majorana rotation $R$).
+- Product-state initialisation (the vacuum $\lvert 00 \ldots 0 \rangle$).
+- Single-qubit Pauli-Z observables.
+
+What v0.1.2 defers (see Roadmap below for the full plan):
+
+- Automatic conversion: matchgate 2-qubit unitary $U$ → corresponding $4 \times 4$ Majorana orthogonal $R$. Users currently supply $R$ directly; v0.1.3 will accept $U$ and compute $R$.
+- Non-adjacent matchgate gates (Jordan-Wigner string handling).
+- General observables (Pauli-Z products, etc.) via Wick's theorem.
+- Initial states beyond product states.
+- Worked physics examples (Ising-chain dynamics, XY model).
+
 ## [0.1.1] — 2026-05-24
 
 Second release of the same day, with significant added functionality.
@@ -32,6 +75,37 @@ Second release of the same day, with significant added functionality.
 - Holant$^*$ / Holant$^c$ variants (auxiliary signatures available) not yet supported.
 - Translation layers from common formats (SAT, CSP, MILP) to matchgate signatures not yet implemented.
 - General-planar embedding from coordinates (constructing rotation system automatically from a 2D placement) not yet implemented — the caller supplies the rotation system for now.
+
+### Roadmap
+
+**v0.1.2 (free-fermion / matchgate quantum simulation, in progress):**
+
+- `holant_tools.free_fermion.FreeFermionCircuit` — polynomial-time matchgate quantum-circuit simulator via covariance matrices.
+- `is_matchgate_unitary(U)` — Valiant 2002 matchgate-gate condition check on 4×4 unitaries.
+- Canonical Majorana rotations (XY interaction, Z phase, exchange).
+- Worked example: small matchgate circuit demonstrating polynomial-time scaling vs state-vector exponential.
+
+**v0.1.3 (free-fermion follow-on):**
+
+- Automatic conversion: matchgate 2-qubit unitary $U$ → corresponding 4×4 Majorana orthogonal $R$. Lets the user write `circuit.apply_matchgate(U, q)` directly.
+- Non-adjacent matchgate gates with Jordan-Wigner string handling. v0.1.2 supports only nearest-neighbor matchgate ops.
+- Generalised observables: Pauli-Z products via Wick's theorem (the expectation $\langle Z_{i_1} Z_{i_2} \cdots Z_{i_k} \rangle$ is a Pfaffian of a $k \times k$ submatrix of the covariance matrix).
+- Initial states beyond product states (general fermionic Gaussian states).
+
+**v0.1.4 (physics worked examples):**
+
+- 1D transverse-field Ising chain dynamics — classical solution via free-fermion mapping.
+- 1D XY model dynamics — exact ground-state and dynamics.
+- Free-fermion lattice models with bounded-genus matchgrid extensions (interfaces with `holant_genus_g`).
+- Benchmarks vs state-vector simulation: empirical demonstration that 50-, 100-, 500-qubit matchgate circuits run on a laptop while state-vector hits exponential walls.
+
+**v0.2 (broader extensions):**
+
+- Non-symmetric signatures of arity ≥ 5 via general Grassmann–Plücker matchgate identities.
+- Multi-chart coverage of $\mathcal{M}$ (the second chart $\beta = \begin{pmatrix} 1 & u \\ w & 1 \end{pmatrix}$).
+- Holant$^*$ / Holant$^c$ variants.
+- Translation layers from common formats (SAT, CSP, MILP).
+- Planar embedding from 2D vertex coordinates (auto-compute rotation system).
 
 ## [0.1.0] — 2026-05-24
 

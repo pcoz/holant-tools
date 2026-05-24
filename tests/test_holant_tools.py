@@ -675,6 +675,14 @@ def test_hardness_modulus_only_realisability():
 
 
 from holant_tools.kasteleyn import kasteleyn_orient
+from holant_tools.free_fermion import (
+    FreeFermionCircuit,
+    is_matchgate_unitary,
+    majorana_rotation_z_left,
+    majorana_rotation_z_right,
+    majorana_rotation_xx,
+    majorana_rotation_yy,
+)
 
 
 def test_kasteleyn_c4():
@@ -744,8 +752,128 @@ def test_kasteleyn_inconsistent_rotation_raises():
     print("  test_kasteleyn_inconsistent_rotation_raises: OK")
 
 
+# ---------------------------------------------------------------------------
+# Free-fermion / matchgate quantum simulator tests (v0.1.2-alpha)
+# ---------------------------------------------------------------------------
+
+
+def test_vacuum_expectation_z_is_one():
+    """The vacuum |00...0> has <Z_j> = 1 for every qubit."""
+    for n in [1, 2, 3, 5]:
+        ff = FreeFermionCircuit(n)
+        for j in range(n):
+            assert ff.expectation_z(j) == 1
+    print("  test_vacuum_expectation_z_is_one: OK (n in {1, 2, 3, 5})")
+
+
+def test_z_rotations_dont_change_z_expectation():
+    """A Z-rotation on a qubit commutes with Pauli-Z; <Z> unchanged."""
+    from sympy import pi
+    ff = FreeFermionCircuit(2)
+    ff.apply_majorana_rotation(majorana_rotation_z_left(pi / 4), (0, 1))
+    assert ff.expectation_z(0) == 1
+    assert ff.expectation_z(1) == 1
+    ff.apply_majorana_rotation(majorana_rotation_z_right(pi / 3), (0, 1))
+    assert ff.expectation_z(0) == 1
+    assert ff.expectation_z(1) == 1
+    print("  test_z_rotations_dont_change_z_expectation: OK")
+
+
+def test_xx_yy_compose_to_identity_on_z():
+    """XX(theta) followed by YY(theta) leaves <Z_0> = <Z_1> = 1 on the vacuum.
+
+    Analytical check: XX(theta) YY(theta) is identity on the |00>-|11> subspace
+    (the two rotations cancel on that subspace because XX = +sigma_x there while
+    YY = -sigma_x). The vacuum |00> is in that subspace, so it returns to itself
+    up to a global phase. Pauli-Z expectations are unchanged.
+    """
+    from sympy import pi, simplify
+    ff = FreeFermionCircuit(2)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 3), (0, 1))
+    ff.apply_majorana_rotation(majorana_rotation_yy(pi / 3), (0, 1))
+    assert simplify(ff.expectation_z(0) - 1) == 0
+    assert simplify(ff.expectation_z(1) - 1) == 0
+    print(f"  test_xx_yy_compose_to_identity_on_z: OK")
+
+
+def test_xx_pi_over_2_makes_z_zero():
+    """XX(pi/2) on |00> produces a maximally entangled state; marginals are mixed.
+
+    State after XX(pi/2) |00> = (|00> - i|11>)/sqrt(2). Reduced density on each
+    qubit is I/2, so <Z_0> = <Z_1> = 0.
+    """
+    from sympy import pi
+    ff = FreeFermionCircuit(2)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 2), (0, 1))
+    assert ff.expectation_z(0) == 0
+    assert ff.expectation_z(1) == 0
+    print("  test_xx_pi_over_2_makes_z_zero: OK")
+
+
+def test_is_matchgate_unitary_identity():
+    """The 4x4 identity is a matchgate unitary (a=d=e=h=1, b=c=f=g=0; both dets = 1)."""
+    from sympy import eye
+    I4 = eye(4)
+    assert is_matchgate_unitary(I4)
+    print("  test_is_matchgate_unitary_identity: OK")
+
+
+def test_is_matchgate_unitary_rejects_nonmatchgate():
+    """A 4x4 unitary with non-zero entries outside the matchgate pattern is rejected."""
+    from sympy import Matrix
+    # CNOT in standard ordering: a permutation that does NOT have the matchgate block form.
+    CNOT = Matrix([
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 0, 1],
+        [0, 0, 1, 0],
+    ])
+    assert not is_matchgate_unitary(CNOT)
+    print("  test_is_matchgate_unitary_rejects_nonmatchgate: OK")
+
+
+def test_is_matchgate_unitary_rejects_unequal_determinants():
+    """Block structure correct but determinants unequal => rejected."""
+    from sympy import Matrix
+    U = Matrix([
+        [2, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+    ])
+    assert not is_matchgate_unitary(U)
+    print("  test_is_matchgate_unitary_rejects_unequal_determinants: OK")
+
+
+def test_xx_against_state_vector():
+    """XX(theta) on a 2-qubit vacuum: <Z> agrees with state-vector simulation."""
+    import math
+    import numpy as np
+    import scipy.linalg
+    from sympy import pi
+
+    theta_val = float(pi.evalf() / 5)
+    ff = FreeFermionCircuit(2)
+    ff.apply_majorana_rotation(majorana_rotation_xx(pi / 5), (0, 1))
+
+    X = np.array([[0, 1], [1, 0]], dtype=complex)
+    Z = np.array([[1, 0], [0, -1]], dtype=complex)
+    I2 = np.eye(2, dtype=complex)
+    XX = np.kron(X, X)
+    U = scipy.linalg.expm(-1j * theta_val / 2 * XX)
+    psi = U @ np.array([1, 0, 0, 0], dtype=complex)
+    sv_z0 = float(np.real(np.vdot(psi, np.kron(Z, I2) @ psi)))
+    sv_z1 = float(np.real(np.vdot(psi, np.kron(I2, Z) @ psi)))
+
+    ff_z0 = float(ff.expectation_z(0).evalf())
+    ff_z1 = float(ff.expectation_z(1).evalf())
+    assert abs(ff_z0 - sv_z0) < 1e-10
+    assert abs(ff_z1 - sv_z1) < 1e-10
+    print(f"  test_xx_against_state_vector: OK (FF agrees with SV)")
+
+
 def run_all():
-    print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn smoke tests:")
+    print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion smoke tests:")
     print(" v0.1:")
     test_eq_2_realizable()
     test_or_3_realizable()
@@ -812,7 +940,16 @@ def run_all():
     test_kasteleyn_bipartite_6cycle()
     test_kasteleyn_skew_symmetric()
     test_kasteleyn_inconsistent_rotation_raises()
-    print("All v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn tests pass.")
+    print(" Free-fermion / matchgate quantum simulation (v0.1.2-alpha):")
+    test_vacuum_expectation_z_is_one()
+    test_z_rotations_dont_change_z_expectation()
+    test_xx_yy_compose_to_identity_on_z()
+    test_xx_pi_over_2_makes_z_zero()
+    test_is_matchgate_unitary_identity()
+    test_is_matchgate_unitary_rejects_nonmatchgate()
+    test_is_matchgate_unitary_rejects_unequal_determinants()
+    test_xx_against_state_vector()
+    print("All v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion tests pass.")
 
 
 if __name__ == "__main__":
