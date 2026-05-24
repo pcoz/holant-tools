@@ -1,0 +1,4 @@
+[
+  {"values": [1, 0, 1], "kind": "recognizer", "name": "EQ_2"},
+  {"values": [1, 1, 1, 0, 1, 0, 1], "kind": "recognizer", "name": "non-realizable"}
+]
