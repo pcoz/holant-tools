@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 
 from .signatures import (
     Signature,
@@ -128,6 +128,15 @@ from .coverage import (
     enumerate_restrictions,
     signature_coverage,
     configuration_coverage,
+)
+from .scheduling import (
+    Job,
+    Machine,
+    SchedulingInstance,
+    CompiledInstance,
+    InstanceCoordinates,
+    compile_to_holant,
+    instance_coordinates,
 )
 from .non_symmetric import (
     NonSymmetricSignature,
@@ -247,6 +256,14 @@ __all__ = [
     "enumerate_restrictions",
     "signature_coverage",
     "configuration_coverage",
+    # v0.1.6 (scheduling adapter: instance -> Holant configuration -> 4 coordinates)
+    "Job",
+    "Machine",
+    "SchedulingInstance",
+    "CompiledInstance",
+    "InstanceCoordinates",
+    "compile_to_holant",
+    "instance_coordinates",
     # Examples module
     "examples",
 ]

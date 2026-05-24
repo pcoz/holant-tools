@@ -2,6 +2,56 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.6] — 2026-05-24
+
+Seventh release of the same day. Introduces a **scheduling adapter** that compiles scheduling-instance descriptions (jobs, machines, capacities) to Holant configurations and lifts the v0.1.5 four-coordinate apparatus to instance-level structural analysis.
+
+### Added — `holant_tools.scheduling` (new module)
+
+The scoped first cut covers the **bipartite-assignment-with-capacity** family:
+
+- **`Job(name, processors, walltime, priority, deadline)`** — schedulable job dataclass.
+- **`Machine(name, capacity)`** — compute-resource dataclass.
+- **`SchedulingInstance(jobs, machines, precedence, exclusions, name)`** — instance description, with validation (unique job/machine names).
+- **`compile_to_holant(instance)`** — produces a `CompiledInstance` with per-job `EXACT_1` signatures and per-machine `AT_MOST_capacity` signatures, on a flat `x[job, machine]` variable layout. Returns the signature/variable-index pairs plus compilation notes flagging which constraints became rank-2.
+- **`instance_coordinates(instance)`** — lifts the v0.1.5 four coordinates to instance level. Returns an `InstanceCoordinates` with per-signature matchgate ranks, the aggregate `max_rank`, the `product_rank_bound` (= the sum-of-Pfaffians term count), the configuration coverage, and the field-extension distance.
+
+The data model also records `precedence` (DAG edges) and `exclusions` (machine-sharing prohibitions), but these are not yet compiled to Holant — flagged in compilation notes so the gap is visible.
+
+### Empirical highlight from `examples/08-scheduling-adapter/instance_fingerprint.py`
+
+The structural-bound scan: for the bipartite-assignment-with-capacity-2 family at fixed machines `[cap-1, cap-2, cap-2]`, vary jobs $N = 3, 4, \ldots, 9$:
+
+| $N$ | Vars | Distinct sigs | max_rank | prod_rank_bound | Coverage mean |
+|---|---|---|---|---|---|
+| 3 | 9 | 3 | 1 | 1 | 1.0000 |
+| 4 | 12 | 3 | 2 | 4 | 0.9778 |
+| 5 | 15 | 3 | 2 | 4 | 0.9683 |
+| 6 | 18 | 3 | 2 | 4 | 0.9643 |
+| 7 | 21 | 3 | 2 | 4 | 0.9630 |
+| 8 | 24 | 3 | 2 | 4 | 0.9630 |
+| 9 | 27 | 3 | 2 | 4 | 0.9636 |
+
+**The structural-bound hypothesis holds empirically for this family**: `max_rank` stays at 2 and `product_rank_bound` stays at $2^2 = 4$ as $N$ grows. Sum-of-Pfaffians evaluation cost is therefore $4 \cdot \mathrm{poly}(NM)$ — polynomial — independent of $N$, in contrast to the $2^{NM}$ direct-enumeration cost.
+
+### What v0.1.6 makes possible
+
+The adapter is **step 2 of the empirical-validation plan** sketched in `examples/07-structural-fingerprint/README.md`. Specifically, it makes the following follow-up projects scoped and operational:
+
+- **Step 3**: run `instance_coordinates` across 100+ real instances from a public workload archive (Parallel Workloads Archive: SDSC SP2, ANL Intrepid). Parser layers from SLURM job traces / AMPL / MiniZinc / ILP to `SchedulingInstance` are the engineering glue.
+- **Step 4**: either confirm bounded coordinates on a real family (publishable structural result + poly-time algorithm) or identify the coordinate that blows up (also publishable: refine the encoding).
+- **Step 5**: head-to-head benchmarks against CP-SAT counting mode, SLURM exact-counting, Gurobi.
+
+### Tests
+
+- 5 new tests in `tests/test_holant_tools.py` covering basic compilation, the matchgate-rank jump, the product-rank bound, the structural-bound scan (max_rank constant across $N = 4..7$), and input validation.
+
+### Honest scope
+
+- **Family**: bipartite-assignment-with-capacity. Precedence and exclusions are recorded but not yet compiled (each is a focused engineering extension).
+- **Not a SLURM / AMPL / MiniZinc parser**. Those layers take `SchedulingInstance` as the intermediate representation.
+- **Field-extension distance** commonly reports `exceeds_max` for EXACT_1 + AT_MOST_$k$ configurations due to the v0.2 single-chart limitation. Matchgate-rank and coverage are chart-independent and reliable.
+
 ## [0.1.5] — 2026-05-24
 
 Sixth release of the same day. Introduces four **structural-fingerprint techniques** that extend the polynomial-time matchgate / holographic-algorithm route beyond the planar-matchgate corner of v0.1.4. The techniques each address a practically important scheduling case that example 06 could not previously reach.

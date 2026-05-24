@@ -1184,6 +1184,92 @@ def test_v015_enumerate_restrictions_count():
     print(f"  test_v015_enumerate_restrictions_count: OK")
 
 
+# ---------------------------------------------------------------------------
+# v0.1.6 -- scheduling adapter (instance -> Holant -> 4 coordinates)
+# ---------------------------------------------------------------------------
+
+
+def test_v016_scheduling_instance_basic_compilation():
+    """SchedulingInstance compiles to expected number of variables and signatures."""
+    from holant_tools.scheduling import Job, Machine, SchedulingInstance, compile_to_holant
+    jobs = [Job(f"J{i+1}") for i in range(3)]
+    machines = [Machine("M1", capacity=1), Machine("M2", capacity=2)]
+    inst = SchedulingInstance(jobs=jobs, machines=machines, name="test")
+    compiled = compile_to_holant(inst)
+    # 3 jobs * 2 machines = 6 variables; 3 per-job + 2 per-machine = 5 signature uses
+    assert compiled.num_variables == 6
+    assert len(compiled.signatures) == 5
+    # Distinct signatures: EXACT_1_2 (the per-job arity-2 EXACT_1), AT_MOST_1_3, AT_MOST_2_3.
+    distinct_names = [s.name for s in compiled.distinct_signatures]
+    assert "EXACT_1_2" in distinct_names
+    print(f"  test_v016_scheduling_instance_basic_compilation: OK "
+          f"(V={compiled.num_variables}, sigs={len(compiled.signatures)})")
+
+
+def test_v016_instance_coordinates_max_rank_jump():
+    """At N>=4 with capacity-2 machine, max_rank should be 2."""
+    from holant_tools.scheduling import Job, Machine, SchedulingInstance, instance_coordinates
+    jobs = [Job(f"J{i+1}") for i in range(5)]
+    machines = [Machine("M1", capacity=1), Machine("M2", capacity=2)]
+    inst = SchedulingInstance(jobs=jobs, machines=machines, name="5j-cap2")
+    coords = instance_coordinates(inst)
+    assert coords.max_rank == 2, f"expected 2, got {coords.max_rank}"
+    print(f"  test_v016_instance_coordinates_max_rank_jump: OK "
+          f"(max_rank={coords.max_rank}, prod_rank<={coords.product_rank_bound})")
+
+
+def test_v016_instance_coordinates_product_rank_bound():
+    """Product-rank bound = 2^(number of cap>=2 machines on >=4 jobs)."""
+    from holant_tools.scheduling import Job, Machine, SchedulingInstance, instance_coordinates
+    jobs = [Job(f"J{i+1}") for i in range(5)]
+    machines = [
+        Machine("M1", capacity=1),  # rank 1
+        Machine("M2", capacity=2),  # rank 2 on 5 jobs
+        Machine("M3", capacity=2),  # rank 2 on 5 jobs
+    ]
+    inst = SchedulingInstance(jobs=jobs, machines=machines, name="2-cap2")
+    coords = instance_coordinates(inst)
+    # 5 per-job EXACT_1 (rank 1) + 1 cap-1 (rank 1) + 2 cap-2 (rank 2) = 2^2 = 4
+    assert coords.product_rank_bound == 4, f"expected 4, got {coords.product_rank_bound}"
+    print(f"  test_v016_instance_coordinates_product_rank_bound: OK "
+          f"(prod_rank={coords.product_rank_bound})")
+
+
+def test_v016_scaling_scan_keeps_max_rank_constant():
+    """The structural-bound hypothesis: max_rank stays constant as N grows."""
+    from holant_tools.scheduling import Job, Machine, SchedulingInstance, instance_coordinates
+    ranks_observed = []
+    for n_jobs in range(4, 8):  # arity >= 4 to keep AT_MOST_2 in rank-2 regime
+        jobs = [Job(f"J{i+1}") for i in range(n_jobs)]
+        machines = [
+            Machine("M1", capacity=1),
+            Machine("M2", capacity=2),
+        ]
+        inst = SchedulingInstance(jobs=jobs, machines=machines)
+        coords = instance_coordinates(inst)
+        ranks_observed.append(coords.max_rank)
+    # max_rank should be 2 throughout (one cap-2 machine on >=4 jobs)
+    assert all(r == 2 for r in ranks_observed), f"max_rank not constant: {ranks_observed}"
+    print(f"  test_v016_scaling_scan_keeps_max_rank_constant: OK "
+          f"(max_rank constant at 2 across N=4..7)")
+
+
+def test_v016_scheduling_instance_rejects_duplicate_names():
+    """SchedulingInstance enforces unique job names and unique machine names."""
+    from holant_tools.scheduling import Job, Machine, SchedulingInstance
+    try:
+        SchedulingInstance(jobs=[Job("J1"), Job("J1")], machines=[Machine("M1")])
+        assert False, "expected ValueError on duplicate job names"
+    except ValueError:
+        pass
+    try:
+        SchedulingInstance(jobs=[Job("J1")], machines=[Machine("M1"), Machine("M1")])
+        assert False, "expected ValueError on duplicate machine names"
+    except ValueError:
+        pass
+    print(f"  test_v016_scheduling_instance_rejects_duplicate_names: OK")
+
+
 def test_v015_demo_runs_and_signals_match():
     """Smoke test that the example 07 demo's core claims hold."""
     from sympy import Symbol, solve
@@ -1303,7 +1389,13 @@ def run_all():
     test_v015_signature_coverage_non_realisable_example()
     test_v015_enumerate_restrictions_count()
     test_v015_demo_runs_and_signals_match()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5).")
+    print(" v0.1.6 -- scheduling adapter:")
+    test_v016_scheduling_instance_basic_compilation()
+    test_v016_instance_coordinates_max_rank_jump()
+    test_v016_instance_coordinates_product_rank_bound()
+    test_v016_scaling_scan_keeps_max_rank_constant()
+    test_v016_scheduling_instance_rejects_duplicate_names()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6).")
 
 
 if __name__ == "__main__":
