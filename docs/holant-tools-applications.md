@@ -18,9 +18,9 @@ The single most direct application. **Counting CSPs (#CSP)** and their structure
 
 The canonical literature instances are walked through in detail:
 
-- **`cai_lu_5_1_mod7_3cnf.json`** — $\#_7\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$, Cai–Lu §5.1. SRP feasible over $\mathbf{F}_7$ with witness $(u, v) = (2, 3)$; infeasible over $\overline{\mathbf{Q}}$. The mod-7 specificity falls out of the algorithm via the constraint $(1+v)^3 = 1$.
-- **`cai_lu_5_2_vertex_cover.json`** — $\#_7\mathrm{Pl}\text{-}k/2\text{-}\mathrm{Bip}\text{-}\mathrm{VC}$ for $k = 3$, Cai–Lu §5.2. Counting vertex covers of $(k, 2)$-regular bipartite planar graphs mod 7.
-- **`pl_3_nae_sat.json`** — $\#\mathrm{Pl}\text{-}3\text{-}\mathrm{NAE}\text{-}\mathrm{SAT}$, Cai–Lu §6.1. Feasible over $\overline{\mathbf{Q}}$ itself with witness $(u, v) = (1, -1)$.
+- **`cai_lu_5_1_mod7_3cnf.json`** — #_7 Pl-Rtw-Mon-3CNF, Cai–Lu §5.1. SRP feasible over $\mathbf{F}_7$ with witness $(u, v) = (2, 3)$; infeasible over $\overline{\mathbf{Q}}$. The mod-7 specificity falls out of the algorithm via the constraint $(1+v)^3 = 1$.
+- **`cai_lu_5_2_vertex_cover.json`** — #_7 Pl-k/2-Bip-VC for $k = 3$, Cai–Lu §5.2. Counting vertex covers of $(k, 2)$-regular bipartite planar graphs mod 7.
+- **`pl_3_nae_sat.json`** — #Pl-3-NAE-SAT, Cai–Lu §6.1. Feasible over $\overline{\mathbf{Q}}$ itself with witness $(u, v) = (1, -1)$.
 
 Each example is a JSON file of matchgate signatures; running `holant solve <file>.json` (optionally with `--modulus p`) returns the verdict and witness basis.
 
@@ -163,7 +163,7 @@ A **statistical-mechanics frontend** that takes a lattice + interaction specific
 
 ## 5. Counting perfect matchings on graphs
 
-The originating problem of the Pfaffian-of-skew-matrix construction. Counting perfect matchings is $\#\mathsf{P}$-complete in general (Valiant 1979 — this is what the permanent's $\#\mathsf{P}$-completeness establishes); but for **planar graphs** it is in $\mathsf{P}$ via FKT, and for **bounded-genus graphs** it is in $\mathsf{P}$ via Galluccio–Loebl.
+The originating problem of the Pfaffian-of-skew-matrix construction. Counting perfect matchings is #P-complete in general (Valiant 1979 — this is what the permanent's #P-completeness establishes); but for **planar graphs** it is in $\mathsf{P}$ via FKT, and for **bounded-genus graphs** it is in $\mathsf{P}$ via Galluccio–Loebl.
 
 ### Worked example
 
@@ -177,7 +177,7 @@ The input is the matrix family (one matrix per spin structure for genus ≥ 1). 
 
 ### Honestly out of scope
 
-Non-planar / unbounded-genus graphs without matchgate structure. General perfect-matching enumeration is $\#\mathsf{P}$-complete and tools like `sage`'s graph library use Ryser-formula-style algorithms with exponential worst-case complexity.
+Non-planar / unbounded-genus graphs without matchgate structure. General perfect-matching enumeration is #P-complete and tools like `sage`'s graph library use Ryser-formula-style algorithms with exponential worst-case complexity.
 
 ---
 
@@ -220,7 +220,7 @@ A meta-application: when designing a counting problem (for a benchmark, a comple
 
 ### Worked example
 
-The Cai–Lu §5.2 vertex-cover example in [`../examples/01-counting-csps/cai_lu_5_2_vertex_cover.json`](../examples/01-counting-csps/cai_lu_5_2_vertex_cover.json) is the historical archetype: designing a counting problem ($\#_7\mathrm{Pl}\text{-}k/2\text{-}\mathrm{Bip}\text{-}\mathrm{VC}$) and using the matchgate framework to demonstrate it admits a polynomial-time route.
+The Cai–Lu §5.2 vertex-cover example in [`../examples/01-counting-csps/cai_lu_5_2_vertex_cover.json`](../examples/01-counting-csps/cai_lu_5_2_vertex_cover.json) is the historical archetype: designing a counting problem (#_7 Pl-k/2-Bip-VC) and using the matchgate framework to demonstrate it admits a polynomial-time route.
 
 ### Shipped now
 
@@ -228,7 +228,7 @@ The full SRP decision procedure for symmetric matchgate signatures of any arity,
 
 ### Honestly out of scope
 
-Predicting hardness for problems outside the matchgate corner. The tool can flag "this is a hardness candidate" via `holant hardness` ([examples/02-hardness-screening/](../examples/02-hardness-screening/)) but does not prove $\#\mathsf{P}$-hardness; that requires gadget-reduction proofs by domain experts.
+Predicting hardness for problems outside the matchgate corner. The tool can flag "this is a hardness candidate" via `holant hardness` ([examples/02-hardness-screening/](../examples/02-hardness-screening/)) but does not prove #P-hardness; that requires gadget-reduction proofs by domain experts.
 
 ---
 
@@ -282,7 +282,7 @@ A specific deployment of the routing layer. Researchers designing new counting C
 
 1. **Necessary, not sufficient** for hardness. A "hardness candidate" verdict means the polynomial-time matchgate route is unavailable; other tractability mechanisms (Markov–Shi bounded-treewidth, planar reductions, ad-hoc) may still apply.
 2. **Single chart of $\mathcal{M}$.** A realising basis could exist outside the implementation's chart. False positives are possible. v0.2 will add multi-chart coverage.
-3. **Screening, not a proof.** Actual $\#\mathsf{P}$-hardness proofs require gadget reductions (Cai–Xia and successors); the creative mathematical content of those proofs is not automatable.
+3. **Screening, not a proof.** Actual #P-hardness proofs require gadget reductions (Cai–Xia and successors); the creative mathematical content of those proofs is not automatable.
 
 The most appropriate use is as a first-pass screen: *"worth investigating further as hardness-side"* vs *"almost certainly polynomial-time via the matchgate route."*
 
@@ -377,11 +377,11 @@ A specific structural case worth calling out: **TSP and Hamiltonian-cycle proble
 | Counting perfect matchings | **Yes** (FKT, $O(n^3)$) |
 | Counting 2-factors (every vertex degree 2) | **Yes** (matchgate signature = exact-2 at each vertex) |
 | Hamiltonian-cycle decision | **No** — NP-complete on planar (Garey-Johnson 1976) |
-| Counting Hamiltonian cycles | **No** — $\#\mathsf{P}$-complete on planar bipartite (Liskiewicz-Ogihara-Toda 2003) |
+| Counting Hamiltonian cycles | **No** — #P-complete on planar bipartite (Liskiewicz-Ogihara-Toda 2003) |
 | TSP optimisation | **No** — NP-hard on planar |
 | TSP approximation (Christofides etc.) | **No** — unrelated machinery |
 
-The structural reason: matchgate signatures encode **vertex-local constraints** ("degree exactly $k$ at this vertex", "at most one of these inputs is on", etc.). A Hamiltonian cycle is a 2-factor that is additionally a **single connected cycle** — and the "single connected" condition is a **global topological constraint** that no local signature can express. You can count 2-factors in polynomial time on planar graphs via the matchgate route; you cannot isolate the single-cycle ones polynomially, and the gap is exactly the $\#\mathsf{P}$-hardness of Hamiltonian counting.
+The structural reason: matchgate signatures encode **vertex-local constraints** ("degree exactly $k$ at this vertex", "at most one of these inputs is on", etc.). A Hamiltonian cycle is a 2-factor that is additionally a **single connected cycle** — and the "single connected" condition is a **global topological constraint** that no local signature can express. You can count 2-factors in polynomial time on planar graphs via the matchgate route; you cannot isolate the single-cycle ones polynomially, and the gap is exactly the #P-hardness of Hamiltonian counting.
 
 Indirect connections (none make TSP polynomial):
 
@@ -397,11 +397,113 @@ The tool is a tractability *recognition* for a specific algebraic corner. Where 
 
 ---
 
+## 9. Scheduling and the structural-fingerprint coordinates (v0.1.5–9)
+
+This section documents the v0.1.5–9 line of work — the **four-coordinate structural-fingerprint apparatus** for measuring how-far-from-matchgate any signature configuration is, applied to HPC batch scheduling on real Parallel Workloads Archive traces.
+
+### The four coordinates
+
+For any Holant configuration $\{\sigma_1, \ldots, \sigma_k\}$, four computable coordinates quantify deviation from the planar-matchgate base case:
+
+- **Matchgate rank** $r$ — minimum number of matchgate components needed to express $\sigma$ as a linear sum. Implemented via Hankel-rank decomposition: $r = \lceil H(\sigma) / 2 \rceil$.
+- **Genus-correction distance** $g$ — already in v0.3-alpha via the Galluccio–Loebl evaluator (`holant_genus_g`). Cost factor $4^g$.
+- **Field-extension distance** $p$ — minimum prime over which SRP becomes feasible. Reproduces the Cai–Lu mod-$p$ phenomenon as a single output coordinate.
+- **Sub-signature coverage** $c$ — fraction of restrictions that are individually matchgate-realisable. Quantifies "matchgate almost everywhere with structured exceptions."
+
+Holant evaluation cost factorises as
+
+$$T \leq \left(\prod_v r_v\right) \cdot 4^g \cdot O(p^d) \cdot 2^{(1-c)V} \cdot \mathrm{poly}(n).$$
+
+Polynomial whenever all four coordinates are bounded.
+
+### Empirical findings on real PWA archives
+
+We applied the apparatus to two real workloads from the Parallel Workloads Archive ([cs.huji.ac.il/labs/parallel/workload/](https://www.cs.huji.ac.il/labs/parallel/workload/)) plus a 200-job synthetic HPC-flavoured trace, across a systematic (window × partition) sweep:
+
+| Archive | Jobs | System | Span | Cells | Rank pattern observed |
+|---|---|---|---|---|---|
+| Synthetic | 200 | 128 procs | 50 min | 84 | max rank 17 |
+| KTH-SP2 (real) | 28,476 | 100 procs | 333 days | 72 | max rank 26 |
+| HPC2N (real) | 202,871 | 240 procs | 1264 days | 49 partial | max rank 31 |
+
+**The structural finding**: under the v0.1.6 *bipartite-assignment-with-capacity* compilation, per-machine matchgate rank equals $\lceil k/2 \rceil + 1$ where $k$ = capacity per machine. The rank depends *only* on the encoding's partition strategy, *not* on the workload's size or shape. Verified to the digit across three independent workloads, three different system sizes, and a 1000× range in workload size.
+
+### The time-slot refinement (v0.1.9)
+
+The diagnosis suggested a refinement direction: replace the single `AT_MOST_k` capacity signature with $k$ separate per-slot `AT_MOST_1` signatures. Each machine of capacity $c$ unfolds into $c$ slots. Under the **time-slot encoding** (`compile_to_holant_time_slot`):
+
+- Per job: `EXACT_1` across all slots. Rank 1.
+- Per slot: `AT_MOST_1` across all jobs. Rank 1.
+
+**Every signature is matchgate rank 1 regardless of capacity.** Product_rank_bound = 1 for any instance.
+
+Empirically demonstrated on real PWA archives:
+
+| Archive | Cell | bipartite-capacity prod_rank | time-slot prod_rank | Reduction |
+|---|---|---|---|---|
+| KTH-SP2 | 24h P=25 cap=4 | $8.5 \times 10^{11}$ | **1** | 12 orders |
+| HPC2N | 5d P=60 cap=4 | $4.2 \times 10^{28}$ | **1** | **28 orders** |
+
+The HPC2N P=60 case moves from $\sim 10^{40}$ ops (computationally impossible) to $\sim 10^{13}$ ops (minutes on a workstation). This is the headline empirical result of the v0.1.x line.
+
+### What this unlocks (the application list)
+
+The time-slot encoding makes **exact polynomial-time counting** available for a class of #P-hard problems that current solvers handle only approximately or by timing out. Eight concrete application domains:
+
+1. **Network reliability of critical infrastructure** (power grid, telecom, supply chain) under correlated failures. Bounded-treewidth + bounded-capacity grids admit polynomial exact reliability calculation. Safety-critical contexts demand exact, not sampled, answers.
+
+2. **Probabilistic logic programming with constraint structure** (ProbLog, PRISM, ProbCog). Currently uses weighted #SAT (exponential). Bounded-coordinate sub-classes become polynomial. Exact Bayesian inference in larger graphical models than current methods reach.
+
+3. **Industrial schedule counting / shift verification** (hospital rostering, transit dispatch, factory line-staffing). CP-SAT model counting times out past ~50 employees; sampling gives error bars only. The four-coordinate framework + time-slot gives exact counting in polynomial time for bounded-coordinate rostering instances.
+
+4. **Exact partition functions of statistical mechanics models on real lattices** (Ising, Potts, q-state on planar / bounded-genus / bounded-treewidth lattices). Polynomial for planar Ising via FKT alone; bounded-genus + sum-of-Pfaffians + time-slot refinements push this to genuinely larger systems.
+
+5. **Quantum supremacy verification** (matchgate / free-fermion-decomposable circuits and rank-bounded extensions). 53-qubit Sycamore-era verification took weeks on supercomputers; bounded-rank extensions become tractable for larger N. Already implemented in `FreeFermionCircuit` from v0.1.2-alpha.
+
+6. **Formal-methods exact model counting**. SAT-based bounded model checking + exact counting is exponential in state-space encoding. Protocols with bounded constraint structure become exact-countable. Safety-critical verification.
+
+7. **Computational biology exact sequence/tree counting**. Phylogenetic trees compatible with character data under structural constraints. MCMC currently; exact intractable past ~30 taxa. Bounded-coordinate (treewidth-bounded character matrices) becomes polynomial-time exact.
+
+8. **Reliability / risk in finance / insurance**. Joint default probabilities under correlated structures. Currently copula models with Monte Carlo. Bounded matchgate-rank correlation structures admit exact joint probabilities in polynomial time.
+
+### Diagnostic layer above industrial schedulers
+
+The framework operates as a **structural diagnostic layer** above CP-SAT, Gurobi, SLURM — not as a replacement. Six concrete roles for the diagnostic layer:
+
+1. **Encoding-selection presolve**. Measure matchgate-rank under candidate encodings; pick the rank-1 one *before* passing to the solver. Milliseconds of preflight; hours of saved downstream solve time. The v0.1.9 bipartite-vs-time-slot comparison is exactly this kind of diagnosis.
+
+2. **Rank-explosive pattern rewriting**. Detect high-rank patterns (single `AT_MOST_50` on 200 vars) and auto-rewrite to rank-1 equivalents. Same solver, better-structured input.
+
+3. **Coverage-driven decomposition**. High coverage = "matchgate almost everywhere with structured exceptions." Decompose: Pfaffian counter for the bulk + brute-force for the exceptions + combine.
+
+4. **Counting layer that doesn't exist today** — the strongest claim. CP-SAT optimises; it doesn't count solutions in polynomial time. Sum-of-Pfaffians on rank-1 encodings does. Verification, robustness, probabilistic queries — genuinely new capability the existing stack lacks.
+
+5. **Schedule verification + neighbourhood enumeration**. Given a candidate schedule from CP-SAT, verify it in Pfaffian time and count the size of its valid-schedule neighbourhood. CP-SAT cannot.
+
+6. **Complexity-aware solver budgeting**. Especially valuable in **cloud / data-centre meta-scheduling**: a fleet running thousands of scheduling solves daily can allocate CPU budget proportional to the structural complexity coordinate. Avoid both wasting CPU on easy problems and timing out on hard ones.
+
+### Honest precondition
+
+**Bounded-coordinate structure is the requirement** — and not every #P-hard problem has it. The empirical pattern from the SWF / KTH-SP2 / HPC2N scans:
+
+- Encoding 1 (naive): rank explodes with problem size → no benefit.
+- Encoding 2 (refined, like time-slot): rank stays at 1 → 28-orders-of-magnitude benefit.
+
+**The diagnostic layer's job is to find Encoding 2** for a given problem. When it exists, the benefit is the kind of number we observed empirically.
+
+### See also
+
+- [`examples/07-structural-fingerprint/`](../examples/07-structural-fingerprint/) — the four coordinates demonstrated on a scheduling primitive library.
+- [`examples/08-scheduling-adapter/`](../examples/08-scheduling-adapter/) — instance-level coordinate computation via `SchedulingInstance`.
+- [`examples/09-swf-parser/`](../examples/09-swf-parser/) — empirical scan on real PWA archives, with the time-slot encoding comparison.
+
+---
+
 ## Citation
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability. v0.1 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.1.9 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 

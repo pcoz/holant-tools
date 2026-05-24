@@ -555,7 +555,7 @@ Initial public release.
 - Symbolic Pfaffian via recursive first-row expansion.
 
 ### Hardness recognition
-- **Hardness-candidate screening** across the algebraic closure of $\mathbf{Q}$ + small finite fields (default primes 2, 3, 5, 7, 11, 13). Flags families that fall outside the matchgate-realisable locus on every tried field as candidates for $\#\mathsf{P}$-hardness, with explicit caveats (necessary not sufficient; single-chart limitation; not a hardness proof).
+- **Hardness-candidate screening** across the algebraic closure of $\mathbf{Q}$ + small finite fields (default primes 2, 3, 5, 7, 11, 13). Flags families that fall outside the matchgate-realisable locus on every tried field as candidates for #P-hardness, with explicit caveats (necessary not sufficient; single-chart limitation; not a hardness proof).
 
 ### CLI
 - `holant signature` — individual realizability check.
@@ -564,7 +564,7 @@ Initial public release.
 - `holant hardness` — hardness-candidate screen.
 
 ### Verification
-- Cai–Lu 2011 §5.1's $\#_7\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ reproduced from independent first principles (parity-pullback derivation, not via Cai–Lu Lemmas 4.1–4.12). Witness basis $(u, v) = (2, 3)$ over $\mathbf{F}_7$.
+- Cai–Lu 2011 §5.1's #_7 Pl-Rtw-Mon-3CNF reproduced from independent first principles (parity-pullback derivation, not via Cai–Lu Lemmas 4.1–4.12). Witness basis $(u, v) = (2, 3)$ over $\mathbf{F}_7$.
 - 47 unit tests across signatures, realizability, Form classification, subvariety construction, intersection, Pfaffian, Arf invariants, Holant evaluator, non-symmetric pullback, matchgate identities (both parity branches), hardness recognition.
 
 ### Documentation
@@ -582,4 +582,4 @@ Initial public release.
 
 ### Permanently out of scope
 - The full Holant dichotomy classification (decades of work by the Cai–Lu–Xia–Guo–Williams community).
-- $\#\mathsf{P}$-hardness *proofs*. The tool can flag hardness *candidates* (necessary condition) but cannot prove hardness — gadget reductions are creative mathematical work outside an automatable scope.
+- #P-hardness *proofs*. The tool can flag hardness *candidates* (necessary condition) but cannot prove hardness — gadget reductions are creative mathematical work outside an automatable scope.

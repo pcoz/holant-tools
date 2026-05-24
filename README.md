@@ -16,7 +16,7 @@ Requires Python ≥ 3.9 and `sympy`.
 
 ## 30-second example: Cai–Lu §5.1 reproduced
 
-The canonical published example is `#_7 Pl-Rtw-Mon-3CNF` — a $\#\mathsf{P}$-complete counting problem that is tractable mod 7. Two signatures: `EQ_2 = [1, 0, 1]` (recognizer, arity 2) and `OR_3 = [0, 1, 1, 1]` (generator, arity 3).
+The canonical published example is `#_7 Pl-Rtw-Mon-3CNF` — a #P-complete counting problem that is tractable mod 7. Two signatures: `EQ_2 = [1, 0, 1]` (recognizer, arity 2) and `OR_3 = [0, 1, 1, 1]` (generator, arity 3).
 
 ```bash
 $ holant solve examples/01-counting-csps/cai_lu_5_1_mod7_3cnf.json --modulus 7
@@ -26,7 +26,7 @@ SRP: FEASIBLE
   solved over F_7 (tried 1 branch combination(s))
 ```
 
-The same problem is infeasible over the algebraic closure of $\mathbf{Q}$ (no rational/algebraic basis works) — the mod-7 specificity is the "$\#_7$" in the problem name, and it falls out of the algorithm.
+The same problem is infeasible over the algebraic closure of $\mathbf{Q}$ (no rational/algebraic basis works) — the mod-7 specificity is the "#_7" in the problem name, and it falls out of the algorithm.
 
 Programmatic API:
 
@@ -49,7 +49,7 @@ Given a list of matchgate signatures, the tool answers:
 - Is this set of constraints jointly realizable on some basis? (Cai–Lu's Simultaneous Realizability Problem; polynomial-time decidable per their 2011 Theorem 4.1.)
 - If yes, what is the basis? (Provides the witness.)
 - Over which field — algebraic closure of $\mathbf{Q}$, or a specific finite field $\mathbf{F}_p$?
-- Is this a candidate for $\#\mathsf{P}$-hardness? (Screening: if no realising basis exists across $\overline{\mathbf{Q}}$ + multiple small primes, the matchgate / holographic-algorithm route is unavailable — a necessary condition for hardness in the Cai–Lu–Xia dichotomy framework.)
+- Is this a candidate for #P-hardness? (Screening: if no realising basis exists across $\overline{\mathbf{Q}}$ + multiple small primes, the matchgate / holographic-algorithm route is unavailable — a necessary condition for hardness in the Cai–Lu–Xia dichotomy framework.)
 
 ## CLI
 
@@ -73,26 +73,52 @@ JSON input format (`sigs.json`):
 - `kind`: `"recognizer"` or `"generator"`.
 - `name`: optional display string.
 
-See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing.
+See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan.
 
-## Scope (v0.1)
+## Scope (v0.1.9 — current)
 
-Shipped:
+### Decision procedures (the v0.1.x baseline)
 
 - Symmetric matchgate signatures, **any arity**. Cai–Lu Theorem 2.5 (necessary) + Theorem 4.1 (sufficient, polynomial-time SRP).
-- Non-symmetric matchgate signatures, **arity ≤ 4**, both parity branches, with the full Grassmann–Plücker matchgate identities at arity 4.
+- Non-symmetric matchgate signatures, **arity ≤ 4**, both parity branches, with the full Grassmann–Plücker matchgate identities.
 - Galluccio–Loebl Holant evaluator for **genus-$g$ matchgate networks** (signed Pfaffian sum over $2^{2g}$ spin structures).
 - Hardness-candidate screening across $\overline{\mathbf{Q}}$ + small finite fields.
 - **Automatic Kasteleyn-orientation construction** from a planar embedding (rotation system) — `kasteleyn_orient()`.
-- **`FreeFermionCircuit`** — polynomial-time matchgate quantum-circuit simulator via covariance matrices. Verified against state-vector simulation; exponential speedup begins at $n \sim 10$ qubits.
 
-Not yet shipped (the v0.2+ roadmap):
+### Quantum simulation (v0.1.2–4)
+
+- **`FreeFermionCircuit`** — polynomial-time matchgate quantum-circuit simulator via covariance matrices. Verified against state-vector simulation; exponential speedup begins at $n \sim 10$ qubits.
+- Non-adjacent matchgate gates, Pauli-string observables (X / Y / Z mixed), O(n³) Pfaffian via Parlett–Reid skew-LDLT.
+
+### Structural-fingerprint coordinates (v0.1.5)
+
+Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
+
+- **Matchgate rank** — `matchgate_rank(sig)`. Hankel-rank-based; $O(n^3)$.
+- **Sum-of-Pfaffians evaluator** — `holant_sum_of_pfaffians`, `holant_sum_of_genus_g`. Multilinear in per-vertex signatures.
+- **Field-extension distance** — `field_extension_distance(sigs)`. Promotes Cai–Lu's mod-$p$ phenomenon from solver parameter to output coordinate.
+- **Sub-signature coverage** — `signature_coverage`, `configuration_coverage`. Quantifies "matchgate almost everywhere with structured exceptions."
+
+### Scheduling adapter + SWF parser (v0.1.6–8)
+
+- **`SchedulingInstance`** + **`compile_to_holant`** — turn (jobs, machines, capacities) into Holant configurations.
+- **`instance_coordinates`** — lift the four coordinates to instance level.
+- **SWF parser** — `parse_swf` handles Parallel Workloads Archive `.swf` / `.swf.gz` files transparently.
+- **Empirical scan tooling** — `examples/09-swf-parser/scan_archive.py` runs systematic (window × partition) sweeps on real archives. Verified on KTH-SP2 (28k jobs) and HPC2N (203k jobs).
+
+### Time-slot encoding (v0.1.9)
+
+- **`compile_to_holant_time_slot`** — refinement encoding for capacity-bounded scheduling. Collapses matchgate rank from $\lceil c/2 \rceil + 1$ to 1, at the cost of $N \cdot M \cdot C$ variables instead of $N \cdot M$.
+- Empirically demonstrated **28-orders-of-magnitude reduction in evaluation cost** on the HPC2N P=60 cell.
+
+### Not yet shipped (the v0.2+ roadmap)
 
 - Non-symmetric arity ≥ 5.
 - Multi-chart coverage of the basis manifold $\mathcal{M}$ (currently a single open chart $u \ne v$).
 - Holant$^*$ / Holant$^c$ variants (auxiliary signatures available).
-- Translation layers from SAT / CSP / MILP common formats.
-- Automatic Kasteleyn-orientation construction from rotation-system input.
+- Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
+- **Tropical Holant** — counting → optimisation via $(\min, +)$ semiring. Promotes the framework from exact-count to exact-optimise on bounded-coordinate problems.
+- **Precedence-DAG and exclusion-pair compilation** in the scheduling adapter.
 
 ## Why is this useful?
 
@@ -154,10 +180,9 @@ git clone https://github.com/pcoz/holant-tools.git
 cd holant-tools
 pip install -e .
 python tests/test_holant_tools.py
-# All v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness tests pass.
 ```
 
-47 tests across all subsystems.
+101 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding).
 
 ## License
 

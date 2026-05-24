@@ -6,9 +6,9 @@ Worked examples of counting constraint satisfaction problems that admit holograp
 
 | File | Problem | Source |
 |---|---|---|
-| `cai_lu_5_1_mod7_3cnf.json` | $\#_7 \mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ | Cai-Lu 2011 §5.1 |
-| `cai_lu_5_2_vertex_cover.json` | $\#_7 \mathrm{Pl}\text{-}k/2\text{-}\mathrm{Bip}\text{-}\mathrm{VC}$ ($k=3$) | Cai-Lu 2011 §5.2 |
-| `pl_3_nae_sat.json` | $\#\mathrm{Pl}\text{-}3\text{-}\mathrm{NAE}\text{-}\mathrm{SAT}$ | Cai-Lu 2011 §6.1 |
+| `cai_lu_5_1_mod7_3cnf.json` | #_7 Pl-Rtw-Mon-3CNF | Cai-Lu 2011 §5.1 |
+| `cai_lu_5_2_vertex_cover.json` | #_7 Pl-k/2-Bip-VC ($k=3$) | Cai-Lu 2011 §5.2 |
+| `pl_3_nae_sat.json` | #Pl-3-NAE-SAT | Cai-Lu 2011 §6.1 |
 | `eq_2_alone.json` | Single signature (tutorial) | — |
 | `eq_4_arity_4.json` | EQ on 4 inputs (arity-4 path) | — |
 
@@ -30,11 +30,11 @@ $ holant solve examples/01-counting-csps/cai_lu_5_1_mod7_3cnf.json
 SRP: INFEASIBLE
 ```
 
-The mod-7 specificity is the "$\#_7$" in the problem name — it falls out of the algorithm, not a configuration choice. The condition $(1+v)^3 = 1$ on the even-parity branch requires $1+v$ to be a primitive cube root of unity, which exists in $\mathbf{F}_p$ iff $p \mid 2^3 - 1 = 7$.
+The mod-7 specificity is the "#_7" in the problem name — it falls out of the algorithm, not a configuration choice. The condition $(1+v)^3 = 1$ on the even-parity branch requires $1+v$ to be a primitive cube root of unity, which exists in $\mathbf{F}_p$ iff $p \mid 2^3 - 1 = 7$.
 
 ## 2. `cai_lu_5_2_vertex_cover.json` — vertex cover counting
 
-Cai-Lu 2011 §5.2 establishes $\#_7\mathrm{Pl}\text{-}k/2\text{-}\mathrm{Bip}\text{-}\mathrm{VC}$ for $k = 3$: counting vertex covers of $(k, 2)$-regular bipartite planar graphs modulo $2^k - 1 = 7$.
+Cai-Lu 2011 §5.2 establishes #_7 Pl-k/2-Bip-VC for $k = 3$: counting vertex covers of $(k, 2)$-regular bipartite planar graphs modulo $2^k - 1 = 7$.
 
 Signatures: $\mathrm{VC}_2 = [2, 1, 1]$ (recognizer, the vertex-cover predicate for degree-2 vertices), $\mathrm{OR}_3 = [0, 1, 1, 1]$ (generator, "this vertex is in the cover or not, but we need coverage").
 
@@ -48,7 +48,7 @@ This family is matchgate-realisable on a wider range of fields than `#_7 3-CNF` 
 
 ## 3. `pl_3_nae_sat.json` — Not-All-Equal 3-SAT (planar)
 
-Cai-Lu 2011 §6.1 discusses $\#\mathrm{Pl}\text{-}3\text{-}\mathrm{NAE}\text{-}\mathrm{SAT}$: counting satisfying assignments to planar 3-NAE-SAT formulae (where each clause is satisfied iff its three literals are **not all equal**).
+Cai-Lu 2011 §6.1 discusses #Pl-3-NAE-SAT: counting satisfying assignments to planar 3-NAE-SAT formulae (where each clause is satisfied iff its three literals are **not all equal**).
 
 Signatures: $\mathrm{NAE}_3 = [0, 1, 1, 0]$ (clause side — the NAE constraint on 3 variables), $\mathrm{EQ}_3 = [1, 0, 0, 1]$ (variable side — equality on the 3 occurrences of each variable in a read-thrice instance).
 
@@ -58,7 +58,7 @@ SRP: FEASIBLE
   Witness basis: u = 1, v = -1
 ```
 
-This one is feasible **over $\overline{\mathbf{Q}}$** itself — no finite-field magic needed. The witness $(u, v) = (1, -1)$ gives a basis in standard rational coordinates, which then yields the polynomial-time holographic algorithm for $\#\mathrm{Pl}\text{-}3\text{-}\mathrm{NAE}\text{-}\mathrm{SAT}$.
+This one is feasible **over $\overline{\mathbf{Q}}$** itself — no finite-field magic needed. The witness $(u, v) = (1, -1)$ gives a basis in standard rational coordinates, which then yields the polynomial-time holographic algorithm for #Pl-3-NAE-SAT.
 
 ## 4. `eq_2_alone.json` — single signature (tutorial)
 

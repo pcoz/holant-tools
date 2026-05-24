@@ -1,6 +1,6 @@
 # Hardness-candidate screening
 
-Worked examples of using `holant hardness` to screen signature families for matchgate-tractability across multiple fields. A "hardness candidate" is a family where no tried field admits a realising basis — *a necessary but not sufficient condition* for $\#\mathsf{P}$-hardness in the Cai-Lu-Xia dichotomy framework.
+Worked examples of using `holant hardness` to screen signature families for matchgate-tractability across multiple fields. A "hardness candidate" is a family where no tried field admits a realising basis — *a necessary but not sufficient condition* for #P-hardness in the Cai-Lu-Xia dichotomy framework.
 
 ## Files
 
@@ -32,7 +32,7 @@ This is a screen result that confirms: the polynomial-time holographic-algorithm
 
 ## 2. `matchgate_realisable_mod7_only.json` — the Cai-Lu §5.1 family
 
-$\mathrm{EQ}_2 + \mathrm{OR}_3$ — the canonical $\#_7 \mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ instance. The SRP is feasible **only** over $\mathbf{F}_7$ in the default prime list.
+$\mathrm{EQ}_2 + \mathrm{OR}_3$ — the canonical #_7 Pl-Rtw-Mon-3CNF instance. The SRP is feasible **only** over $\mathbf{F}_7$ in the default prime list.
 
 ```bash
 $ holant hardness examples/02-hardness-screening/matchgate_realisable_mod7_only.json
@@ -78,7 +78,7 @@ Three caveats on the hardness verdict, documented in the CLI output:
 
 1. **Necessary, not sufficient.** A "hardness candidate" verdict means the polynomial-time *matchgate* route is unavailable. Other tractability mechanisms (Markov-Shi bounded-treewidth, planar reductions, ad-hoc) may still apply.
 2. **Single chart of $\mathcal{M}$.** A realising basis could lie outside the implementation's chart. False positives are possible. v0.2 will add multi-chart support.
-3. **Screening, not a proof.** Real $\#\mathsf{P}$-hardness proofs require gadget reductions (Cai-Xia and successors). The screen identifies *candidates worth investigating further*; it does not establish hardness.
+3. **Screening, not a proof.** Real #P-hardness proofs require gadget reductions (Cai-Xia and successors). The screen identifies *candidates worth investigating further*; it does not establish hardness.
 
 ## More
 

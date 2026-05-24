@@ -7,6 +7,9 @@
 | File | What it demonstrates |
 |---|---|
 | `matchgate_gate_simulability_check.py` | Two cases: a non-symmetric arity-4 signature that satisfies the matchgate identity (matchgate-realisable, gate is classically simulable) and a perturbation that violates it (not matchgate-realisable in standard basis). |
+| `free_fermion_demo.py` *(v0.1.2)* | Hands-on tour of `FreeFermionCircuit`: vacuum-state initialisation, Majorana rotations (`majorana_rotation_xx/yy/z_left/z_right`), per-qubit `expectation_z`, agreement with state-vector simulation. |
+| `ising_chain_dynamics.py` *(v0.1.3)* | Trotterised time-evolution of the 1D transverse-field Ising model. Part 1: $n=4$ at the critical point $J=h=1$, magnetisation tracked across 10 Trotter steps, agreement with state-vector to machine precision. Part 2: scaling to $n=30$ qubits in ~2 seconds (state-vector would need 16 GB). |
+| `xx_correlator.py` *(v0.1.4)* | The canonical X-X correlator $\langle X_0 X_r\rangle$ in a transverse-field Ising chain, computed via Jordan-Wigner expansion + Wick's theorem on the covariance matrix. Verified against state-vector at $n=4$ (machine precision); scales to $n=20$ in ~3 seconds via the O(n³) Pfaffian. |
 
 ## Background
 

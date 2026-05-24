@@ -6,19 +6,27 @@ Worked examples for `holant-tools`, organised by application area. Each subfolde
 
 | # | Subfolder | Topic | Best read after |
 |---|---|---|---|
-| 1 | [`01-counting-csps/`](01-counting-csps/) | Counting CSPs ($\#_7$Pl-Rtw-Mon-3CNF, vertex cover, NAE-SAT) | top-level [README.md](../README.md) |
+| 1 | [`01-counting-csps/`](01-counting-csps/) | Counting CSPs (#_7 Pl-Rtw-Mon-3CNF, vertex cover, NAE-SAT) | top-level [README.md](../README.md) |
 | 2 | [`02-hardness-screening/`](02-hardness-screening/) | Hardness-candidate screening across multiple fields | §1 |
-| 3 | [`03-perfect-matchings/`](03-perfect-matchings/) | FKT theorem (planar) + Galluccio-Loebl Holant evaluator (genus-1) | §1 |
-| 4 | [`04-matchgate-quantum-circuits/`](04-matchgate-quantum-circuits/) | Matchgate quantum gates + simulability check | §1, §3 |
+| 3 | [`03-perfect-matchings/`](03-perfect-matchings/) | FKT theorem (planar) + Galluccio–Loebl Holant evaluator (genus-1) | §1 |
+| 4 | [`04-matchgate-quantum-circuits/`](04-matchgate-quantum-circuits/) | Matchgate quantum gates, free-fermion simulator, Pauli-string observables, X-X correlator | §1, §3 |
 | 5 | [`05-portfolio-routing/`](05-portfolio-routing/) | Routing layer pattern: try matchgate route first, fall back | §1, §2 |
+| 6 | [`06-scheduling-assignment-counting/`](06-scheduling-assignment-counting/) | Bipartite assignment counting via FKT — the matchgate corner for scheduling | §1, §3 |
+| 7 | [`07-structural-fingerprint/`](07-structural-fingerprint/) | The v0.1.5 four-coordinate apparatus: matchgate rank, sum-of-Pfaffians, field-extension distance, sub-signature coverage | §1, §6 |
+| 8 | [`08-scheduling-adapter/`](08-scheduling-adapter/) | `SchedulingInstance` → Holant configuration → instance-level coordinates | §6, §7 |
+| 9 | [`09-swf-parser/`](09-swf-parser/) | Parallel Workloads Archive scan: empirical results on KTH-SP2 + HPC2N; the 28-orders-of-magnitude time-slot win | §6, §7, §8 |
 
 ## Reading order
 
-If you have 5 minutes: just run the 30-second example in the top-level [README.md](../README.md) — that's Cai-Lu §5.1 in five lines.
+If you have 5 minutes: just run the 30-second example in the top-level [README.md](../README.md) — that's Cai–Lu §5.1 in five lines.
 
-If you have 30 minutes: walk through `01-counting-csps/` first (the canonical Cai-Lu §§5.1, 5.2, 6.1 examples) to see what the tool decides on the canonical literature instances. Then `02-hardness-screening/` to see the hardness-candidate framing.
+If you have 30 minutes: walk through `01-counting-csps/` first (the canonical Cai–Lu §§5.1, 5.2, 6.1 examples) to see what the tool decides on the canonical literature instances. Then `02-hardness-screening/` to see the hardness-candidate framing.
 
-If you have an hour: continue with `03-perfect-matchings/` (FKT + Galluccio-Loebl in code) to see the Pfaffian-based evaluation step that follows a successful SRP decision. Then `05-portfolio-routing/` to see how everything composes into a routing layer.
+If you have an hour: continue with `03-perfect-matchings/` (FKT + Galluccio–Loebl in code) to see the Pfaffian-based evaluation step that follows a successful SRP decision. Then `05-portfolio-routing/` to see how everything composes into a routing layer.
+
+If you care about **scheduling specifically**: walk the **06 → 07 → 08 → 09** thread. Example 06 establishes the matchgate corner for bipartite assignment (capacity 1, planar). Example 07 introduces the four structural-fingerprint coordinates that quantify deviation from that corner. Example 08 lifts those coordinates to instance level via a `SchedulingInstance` adapter. Example 09 applies the apparatus to **real Parallel Workloads Archive traces** (KTH-SP2, HPC2N) and demonstrates the v0.1.9 time-slot encoding's 28-orders-of-magnitude reduction in evaluation cost. This thread is the headline empirical content of the package.
+
+If you care about **quantum simulation**: example 04 covers the free-fermion / matchgate quantum-circuit simulator with full Pauli-string observables and a Trotterised transverse-field Ising chain X-X correlator demo at $n = 20$ qubits.
 
 If you have specific applied interests: jump to the relevant section of [holant-tools-applications.md](../docs/holant-tools-applications.md):
 
@@ -30,6 +38,7 @@ If you have specific applied interests: jump to the relevant section of [holant-
 - combinatorial enumeration → §6
 - tractable CSP design → §7
 - algorithm portfolios → §8
+- scheduling and the structural-fingerprint coordinates → §9 *(v0.1.9 addition)*
 
 ## JSON input format
 

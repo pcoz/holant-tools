@@ -1,12 +1,12 @@
 # Matchgate-Holant tractability: the SRP decision procedure
 
-**`holant-tools` v0.1 — companion paper to the implementation.**
+**`holant-tools` v0.1.9 — companion paper to the implementation.**
 
 *Author: Edward Chalk (sapientronic.ai). Released under the holant-tools license; see `LICENSE`.*
 
 ## Abstract
 
-We describe the polynomial-time decision procedure implemented in `holant-tools` for the Simultaneous Realizability Problem (SRP) of Cai–Lu 2011 [CL11], extended to non-symmetric matchgate signatures of arity ≤ 4 via the Grassmann–Plücker matchgate identities (Valiant 2008 [Val08] Propositions 6.1–6.3). The procedure decides, given a finite collection of matchgate signatures, whether a common basis $\beta$ exists in the basis manifold $\mathcal{M} = \mathrm{GL}_2/\!\sim$ on which all signatures are simultaneously realizable. Where such a basis exists, a polynomial-time holographic algorithm for the associated $\mathrm{Holant}$ problem follows constructively via Valiant's Holant Theorem and the Fisher–Kasteleyn–Temperley reduction. The implementation reproduces Cai–Lu's $\#_7\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ mod-7 result from independent first principles via a *parity-pullback* construction in a chart of $\mathcal{M}$, and ships a Galluccio–Loebl genus-$g$ Holant evaluator for matchgate networks on closed orientable surfaces.
+We describe the polynomial-time decision procedure implemented in `holant-tools` for the Simultaneous Realizability Problem (SRP) of Cai–Lu 2011 [CL11], extended to non-symmetric matchgate signatures of arity ≤ 4 via the Grassmann–Plücker matchgate identities (Valiant 2008 [Val08] Propositions 6.1–6.3). The procedure decides, given a finite collection of matchgate signatures, whether a common basis $\beta$ exists in the basis manifold $\mathcal{M} = \mathrm{GL}_2/\!\sim$ on which all signatures are simultaneously realizable. Where such a basis exists, a polynomial-time holographic algorithm for the associated $\mathrm{Holant}$ problem follows constructively via Valiant's Holant Theorem and the Fisher–Kasteleyn–Temperley reduction. The implementation reproduces Cai–Lu's #_7 Pl-Rtw-Mon-3CNF mod-7 result from independent first principles via a *parity-pullback* construction in a chart of $\mathcal{M}$, and ships a Galluccio–Loebl genus-$g$ Holant evaluator for matchgate networks on closed orientable surfaces.
 
 ## 1. Setup
 
@@ -117,7 +117,7 @@ For arity ≥ 5, multiple independent matchgate identities arise; their full enu
 
 ## 7. Worked example: Cai–Lu §5.1 reproduced
 
-The canonical published example is $\#_7\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ — counting modulo 7 the satisfying assignments to planar, read-twice, monotone 3-CNF formulae. Cai–Lu show this is polynomial-time, via a holographic reduction with two signatures: the recognizer $\mathrm{EQ}_2 = [1, 0, 1]$ for the variable side and the generator $\mathrm{OR}_3 = [0, 1, 1, 1]$ for the clause side. The modulus 7 is essential — the same problem is $\#\mathsf{P}$-complete over $\mathbf{Q}$ — and the modulus must divide $2^3 - 1 = 7$.
+The canonical published example is #_7 Pl-Rtw-Mon-3CNF — counting modulo 7 the satisfying assignments to planar, read-twice, monotone 3-CNF formulae. Cai–Lu show this is polynomial-time, via a holographic reduction with two signatures: the recognizer $\mathrm{EQ}_2 = [1, 0, 1]$ for the variable side and the generator $\mathrm{OR}_3 = [0, 1, 1, 1]$ for the clause side. The modulus 7 is essential — the same problem is #P-complete over $\mathbf{Q}$ — and the modulus must divide $2^3 - 1 = 7$.
 
 In `holant-tools`:
 
@@ -155,12 +155,12 @@ The evaluator takes Kasteleyn-oriented matrices as input; automatic construction
 
 ## 9. Hardness-candidate recognition
 
-A natural by-product of the SRP solver is hardness-candidate recognition. If a signature family is *not* matchgate-realisable on any chart and any reasonable field choice, the polynomial-time matchgate / holographic-algorithm route is unavailable for it — a necessary (not sufficient) condition for the family to be $\#\mathsf{P}$-hard in the Cai–Lu–Xia dichotomy framework.
+A natural by-product of the SRP solver is hardness-candidate recognition. If a signature family is *not* matchgate-realisable on any chart and any reasonable field choice, the polynomial-time matchgate / holographic-algorithm route is unavailable for it — a necessary (not sufficient) condition for the family to be #P-hard in the Cai–Lu–Xia dichotomy framework.
 
 `holant_tools.hardness.hardness_candidate` screens a signature family by running `srp_solve` over $\overline{\mathbf{Q}}$ and a list of small finite fields (default: 2, 3, 5, 7, 11, 13). The verdict:
 
 - **Matchgate-realisable** — at least one tried field admits a witness basis. The polynomial-time matchgate route is available.
-- **Hardness candidate** — no tried field admits a witness. The matchgate route is unavailable; further investigation is warranted to determine whether the family is actually $\#\mathsf{P}$-hard, or whether other tractability mechanisms (bounded treewidth, planarity, ad-hoc reductions) apply.
+- **Hardness candidate** — no tried field admits a witness. The matchgate route is unavailable; further investigation is warranted to determine whether the family is actually #P-hard, or whether other tractability mechanisms (bounded treewidth, planarity, ad-hoc reductions) apply.
 - **Short-circuit** — at least one signature individually fails Cai–Lu Theorem 2.5; the family is trivially unrealizable for an uninteresting reason.
 
 Three caveats are documented prominently in the source and CLI output:
@@ -191,7 +191,7 @@ The most appropriate use is as a first-pass screen: *"worth investigating furthe
 **Explicitly out of scope, permanently:**
 
 - The full Holant dichotomy classification. Decades of work by Cai, Lu, Xia, Guo, Williams, and collaborators across many papers; orders of magnitude beyond a single-tool extension.
-- $\#\mathsf{P}$-hardness *proofs*. Gadget-construction creativity, not solver-extension. Hardness *recognition* (screening) is a by-product of the SRP work; hardness *proofs* require human mathematical work.
+- #P-hardness *proofs*. Gadget-construction creativity, not solver-extension. Hardness *recognition* (screening) is a by-product of the SRP work; hardness *proofs* require human mathematical work.
 
 ## References
 
