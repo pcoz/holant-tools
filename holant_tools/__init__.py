@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.6"
+__version__ = "0.1.7"
 
 from .signatures import (
     Signature,
@@ -137,6 +137,15 @@ from .scheduling import (
     InstanceCoordinates,
     compile_to_holant,
     instance_coordinates,
+)
+from .swf import (
+    SWFJob,
+    SWFHeader,
+    SWFWorkload,
+    parse_swf,
+    parse_swf_string,
+    instance_from_window,
+    instance_from_snapshot,
 )
 from .non_symmetric import (
     NonSymmetricSignature,
@@ -264,6 +273,14 @@ __all__ = [
     "InstanceCoordinates",
     "compile_to_holant",
     "instance_coordinates",
+    # v0.1.7 (SWF parser: Parallel Workloads Archive traces -> SchedulingInstance)
+    "SWFJob",
+    "SWFHeader",
+    "SWFWorkload",
+    "parse_swf",
+    "parse_swf_string",
+    "instance_from_window",
+    "instance_from_snapshot",
     # Examples module
     "examples",
 ]

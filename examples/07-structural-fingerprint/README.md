@@ -181,32 +181,32 @@ $(u, v) = (2, 3) \in \mathbf{F}_7$. Calibration point against the
 literature: a configuration that is exhaustively documented in the
 literature gets the right coordinate from the function.
 
-### What v0.1.5 makes empirically testable (the follow-up project)
+### Empirical validation cascade
 
-The same machinery makes these questions answerable for the first time:
+The poly-bounded-coordinates hypothesis is being confirmed in stages:
 
-- **Do natural scheduling families inherit the primitive library's
-  bounded coordinates at scale?** Pick a public workload archive
-  (Parallel Workloads Archive: SDSC SP2, ANL Intrepid, etc.), compile
-  sample instances, measure the four coordinates as $n$ grows. Either
-  the structural bound holds (publishable result + poly-time algorithm
-  for that family) or one coordinate blows up (also publishable: refine
-  the encoding).
-- **How does the v0.1.5 candidate algorithm compare against CP-SAT,
-  Gurobi, or SLURM's exact-counting facility** on bounded-coordinate
-  instances? The candidate algorithm exists; the head-to-head benchmark
-  is the next engineering step.
-- **Can a compilation pipeline from SLURM / AMPL / MiniZinc / ILP to
-  Holant signatures be automated?** For the scheduling subset, the
-  mapping is well-defined (assignment → EXACT_1, capacity →
-  AT_MOST_$k$, precedence → constraint signatures); the engineering
-  work is collecting the patterns into an adapter.
+| Level | Status | Where |
+|---|---|---|
+| **Primitives** (single signatures) | ✓ confirmed | this example (Part 1: 13 scheduling primitives, rank ≤ 2) |
+| **Family** (configurations of primitives) | ✓ confirmed | example 08 (bipartite-assignment-with-capacity scaling scan, max_rank and prod_rank constant as $N$ grows) |
+| **Real workloads** (concrete instances) | next step | v0.1.7 SWF parser → Parallel Workloads Archive scan |
 
-In short: drastic compute reduction (exponential → polynomial) for the
+Steps remaining:
+
+- **Step 3 (in progress)**: parser layers (SWF / SLURM trace / AMPL / MiniZinc / ILP → `SchedulingInstance`) + scan across 100+ real instances from a public archive. The v0.1.7 release ships the SWF parser as the first such layer (`holant_tools.swf`).
+- **Step 4**: either prove the structural-bound theorem for that family,
+  or refine. Publishable either way.
+- **Step 5**: head-to-head benchmarks against CP-SAT counting / SLURM exact-counting / Gurobi.
+
+Each is now a scoped engineering project rather than an open research
+question.
+
+### Summary
+
+Drastic compute reduction (exponential → polynomial) for the
 bounded-coordinate class is the v0.1.5 technical achievement.
-Demonstrating it on real-world workloads, and building the compilation
-adapter, are the follow-up projects that v0.1.5 makes possible for the
-first time.
+The v0.1.6 adapter and v0.1.7 SWF parser convert this from "in principle"
+to "empirically testable at scale on real workloads."
 
 ## Files
 

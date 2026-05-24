@@ -1,0 +1,41 @@
+; SWFVersion: 2.2
+; Computer: synthetic (constructed for holant-tools v0.1.7 demonstration)
+; Installation: holant-tools/examples/09-swf-parser
+; Acknowledge: Standard Workload Format -- Feitelson et al. 2014
+; Information: 20 synthetic jobs over a ~6000-second window on a 64-processor system
+; Conversion: hand-written for v0.1.7 SWF-parser demo. Not a real trace.
+; MaxJobs: 20
+; MaxRecords: 20
+; UnixStartTime: 1700000000
+; TimeZone: 0
+; StartTime: Tue Nov 14 22:13:20 UTC 2023
+; EndTime: Tue Nov 14 23:53:20 UTC 2023
+; MaxNodes: 64
+; MaxProcs: 64
+; MaxRuntime: 7200
+; MaxMemory: 4194304
+; MaxQueues: 4
+; MaxPartitions: 4
+; Note: Status 1 = completed, 0 = failed, 5 = cancelled
+; Note: Preceding Job Number = -1 means no dependency
+;
+;      1     0    10    180    4    -1    256    4   600   -1  1  100   10   1   1   1   -1   -1
+       2    30    20    240    2    -1    128    2   600   -1  1  101   10   1   1   1   -1   -1
+       3    60     0    420    8    -1    512    8   900   -1  1  102   11   2   1   1   -1   -1
+       4   100    50    120    1    -1     64    1   300   -1  1  100   10   1   1   2   -1   -1
+       5   150    30    300    4    -1    256    4   600   -1  1  103   12   3   1   2   -1   -1
+       6   200    80    600    16   -1   1024   16  1200   -1  1  104   13   2   2   3   -1   -1
+       7   300    10    180    2    -1    128    2   600   -1  1  100   10   1   2   1   -1   -1
+       8   500   100    240    8    -1    512    8   600   -1  1  105   14   2   1   3   -1   -1
+       9   700    50    420    4    -1    256    4   900   -1  1  101   10   1   1   2    3   30
+      10   900    20    180    2    -1    128    2   600   -1  1  100   10   1   1   1   -1   -1
+      11  1100    60    600    8    -1    512    8  1200   -1  1  104   13   2   1   3   -1   -1
+      12  1500    30    300    4    -1    256    4   600   -1  1  103   12   3   1   2   -1   -1
+      13  1800   200    120    1    -1     64    1   300   -1  1  102   11   1   2   1   -1   -1
+      14  2200    40    240    2    -1    128    2   600   -1  1  100   10   1   1   1   -1   -1
+      15  2500   100    900    16   -1   1024   16  1800   -1  1  104   13   2   2   3    8   60
+      16  3000    50    180    4    -1    256    4   600   -1  1  101   10   1   1   2   -1   -1
+      17  3400   150    600    8    -1    512    8  1200   -1  1  105   14   2   1   3   -1   -1
+      18  3800    80    360    4    -1    256    4   900   -1  1  103   12   3   1   2   -1   -1
+      19  4200    30    240    2    -1    128    2   600   -1  1  100   10   1   1   1   -1   -1
+      20  4500    20    180    1    -1     64    1   300   -1  1  102   11   1   1   1   -1   -1

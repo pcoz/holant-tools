@@ -1254,6 +1254,113 @@ def test_v016_scaling_scan_keeps_max_rank_constant():
           f"(max_rank constant at 2 across N=4..7)")
 
 
+# ---------------------------------------------------------------------------
+# v0.1.7 -- SWF parser (Standard Workload Format -> SchedulingInstance)
+# ---------------------------------------------------------------------------
+
+
+_SWF_TEXT = """\
+; SWFVersion: 2.2
+; UnixStartTime: 1700000000
+; MaxNodes: 64
+; MaxProcs: 64
+; MaxJobs: 5
+; MaxRuntime: 3600
+; MaxPartitions: 2
+       1     0    10    180    4    -1    256    4   600   -1  1  100   10   1   1   1   -1   -1
+       2    30    20    240    2    -1    128    2   600   -1  1  101   10   1   1   1   -1   -1
+       3    60     0    420    8    -1    512    8   900   -1  1  102   11   2   1   1   -1   -1
+       4   100    50    120    1    -1     64    1   300   -1  1  100   10   1   1   2   -1   -1
+       5   150    30    300    4    -1    256    4   600   -1  1  103   12   1   1   2    3   30
+"""
+
+
+def test_v017_swf_parse_string():
+    """parse_swf_string handles header + 5 jobs correctly."""
+    from holant_tools.swf import parse_swf_string
+    wl = parse_swf_string(_SWF_TEXT, source="test")
+    assert wl.num_jobs == 5
+    assert wl.header.max_procs == 64
+    assert wl.header.max_jobs == 5
+    assert wl.header.unix_start_time == 1700000000
+    # job 5 has a precedence on job 3
+    assert wl.jobs[4].preceding_job_number == 3
+    assert wl.jobs[4].has_dependency
+    print(f"  test_v017_swf_parse_string: OK (5 jobs, max_procs=64)")
+
+
+def test_v017_swf_jobs_active_at():
+    """jobs_active_at returns jobs submitted by t but not completed."""
+    from holant_tools.swf import parse_swf_string
+    wl = parse_swf_string(_SWF_TEXT)
+    # At t=100: job 1 has completed (submit+wait+run = 0+10+180 = 190 -- wait, 190 > 100, so it's still running).
+    # job 1: submit 0, wait 10, run 180 -> completes at 190. Still active at 100.
+    # job 2: submit 30, completes at 30+20+240 = 290. Active at 100.
+    # job 3: submit 60, completes at 60+0+420 = 480. Active at 100.
+    # job 4: submit 100, active at 100.
+    # job 5: submit 150, NOT yet submitted at 100.
+    active = wl.jobs_active_at(100)
+    assert len(active) == 4, f"expected 4 active jobs at t=100, got {len(active)}: {[j.job_number for j in active]}"
+    print(f"  test_v017_swf_jobs_active_at: OK ({len(active)} jobs at t=100)")
+
+
+def test_v017_instance_from_window():
+    """instance_from_window builds a SchedulingInstance with the right job set."""
+    from holant_tools.swf import parse_swf_string, instance_from_window
+    wl = parse_swf_string(_SWF_TEXT)
+    inst = instance_from_window(wl, t_start=0, t_end=100, machine_partitions=2)
+    # submit times 0, 30, 60 fall in [0, 100); 100 is exclusive. So jobs 1, 2, 3 only.
+    assert len(inst.jobs) == 3
+    assert {j.name for j in inst.jobs} == {"J1", "J2", "J3"}
+    # 2 machines from 64 max_procs -> capacity 32 each.
+    assert len(inst.machines) == 2
+    assert all(m.capacity == 32 for m in inst.machines)
+    print(f"  test_v017_instance_from_window: OK (3 jobs, 2 machines of cap 32)")
+
+
+def test_v017_instance_from_window_precedence():
+    """Precedence dependencies within the job set are recorded."""
+    from holant_tools.swf import parse_swf_string, instance_from_window
+    wl = parse_swf_string(_SWF_TEXT)
+    # window including both job 3 and job 5 (which depends on job 3)
+    inst = instance_from_window(wl, t_start=0, t_end=200, machine_partitions=1)
+    assert ("J3", "J5") in inst.precedence, f"expected precedence J3->J5 in {inst.precedence}"
+    print(f"  test_v017_instance_from_window_precedence: OK ({inst.precedence})")
+
+
+def test_v017_instance_from_snapshot_uses_active_jobs():
+    """instance_from_snapshot uses jobs_active_at."""
+    from holant_tools.swf import parse_swf_string, instance_from_snapshot
+    wl = parse_swf_string(_SWF_TEXT)
+    inst = instance_from_snapshot(wl, t=200, machine_partitions=2)
+    # At t=200: job 1 completed (190), jobs 2,3,4,5 active.
+    assert len(inst.jobs) == 4
+    print(f"  test_v017_instance_from_snapshot_uses_active_jobs: OK ({len(inst.jobs)} jobs)")
+
+
+def test_v017_instance_partitioning_handles_uneven_split():
+    """Machine partitioning distributes capacity evenly with remainder to low-index."""
+    from holant_tools.swf import parse_swf_string, instance_from_window
+    wl = parse_swf_string(_SWF_TEXT)
+    inst = instance_from_window(wl, t_start=0, t_end=10000, machine_partitions=3)
+    caps = [m.capacity for m in inst.machines]
+    # 64 / 3 = 21 remainder 1 -> [22, 21, 21]
+    assert caps == [22, 21, 21], f"expected [22, 21, 21], got {caps}"
+    print(f"  test_v017_instance_partitioning_handles_uneven_split: OK (caps={caps})")
+
+
+def test_v017_swf_rejects_short_lines():
+    """A job line with fewer than 18 fields raises a clear error."""
+    from holant_tools.swf import parse_swf_string
+    bad = "; header line\n  1 0 0 0\n"
+    try:
+        parse_swf_string(bad)
+        assert False, "expected ValueError on short line"
+    except ValueError as e:
+        assert "18" in str(e)
+    print(f"  test_v017_swf_rejects_short_lines: OK")
+
+
 def test_v016_scheduling_instance_rejects_duplicate_names():
     """SchedulingInstance enforces unique job names and unique machine names."""
     from holant_tools.scheduling import Job, Machine, SchedulingInstance
@@ -1395,7 +1502,15 @@ def run_all():
     test_v016_instance_coordinates_product_rank_bound()
     test_v016_scaling_scan_keeps_max_rank_constant()
     test_v016_scheduling_instance_rejects_duplicate_names()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6).")
+    print(" v0.1.7 -- SWF parser:")
+    test_v017_swf_parse_string()
+    test_v017_swf_jobs_active_at()
+    test_v017_instance_from_window()
+    test_v017_instance_from_window_precedence()
+    test_v017_instance_from_snapshot_uses_active_jobs()
+    test_v017_instance_partitioning_handles_uneven_split()
+    test_v017_swf_rejects_short_lines()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7).")
 
 
 if __name__ == "__main__":

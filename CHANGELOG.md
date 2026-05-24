@@ -2,6 +2,70 @@
 
 All notable changes to `holant-tools`.
 
+## [0.1.7] — 2026-05-24
+
+Eighth release of the same day. Ships the **SWF (Standard Workload Format) parser** — step 3 of the empirical-validation plan. Parser layers the Parallel Workloads Archive's standard 18-field format onto the v0.1.6 `SchedulingInstance` data model, making real workload traces operationally tractable for the four-coordinate apparatus.
+
+### Added — `holant_tools.swf` (new module)
+
+- **`SWFJob`**, **`SWFHeader`**, **`SWFWorkload`** — dataclasses for the 18-field SWF job records and the archive's `; key: value` header metadata.
+- **`parse_swf(path)`** and **`parse_swf_string(text)`** — file / in-memory parsing. Handles comment lines (`;`), header fields (`UnixStartTime`, `MaxNodes`, `MaxProcs`, `MaxJobs`, `MaxPartitions`, etc.), and the 18-field job record format faithfully.
+- **`instance_from_window(workload, t_start, t_end, machine_partitions, total_capacity_override)`** — extracts a `SchedulingInstance` of jobs submitted in `[t_start, t_end)`. Machine pool derived from the archive's total capacity, partitioned into `machine_partitions` logical machines of approximately equal capacity. Precedence dependencies (SWF field 17) that fall within the job set are recorded in the instance.
+- **`instance_from_snapshot(workload, t, machine_partitions, total_capacity_override)`** — same machinery, applied to jobs *active* (submitted but not completed) at a specific time `t`.
+
+### Empirical demonstration
+
+`examples/09-swf-parser/swf_to_instance.py` parses the bundled `sample.swf` (19 jobs, 64-processor system) and extracts instances three ways:
+
+| Extraction | Vars | max_rank | prod_rank | Coverage mean | Reading |
+|---|---|---|---|---|---|
+| Window [0, 2000), 4 machines × cap 16 | 48 | 1 | 1 | 1.0000 | trivially in matchgate corner (cap > jobs; AT_MOST vacuous) |
+| Window [0, 2000), 8 machines × cap 8 | 96 | 3 | 6561 | 0.8846 | non-trivial rank-3 regime; sum-of-Pfaffians at cost $3^8 \cdot \text{poly}(96)$ |
+| Window [0, 2000), 16 machines × cap 4 | 192 | 3 | 4.3M | 0.8846 | tight capacity; still polynomial vs $2^{192}$ direct |
+
+The demo shows that **abstraction choice (partition count) directly determines which coordinate regime the instance lands in.** This is the operationally important finding for step 3: when extracting from a real archive, partition count is a knob the experimenter controls.
+
+### Bundled sample
+
+- `examples/09-swf-parser/sample.swf` — 19-job synthetic SWF file with one precedence dependency, demonstrating the format. **Not a real trace.** Real archives (SDSC SP2, ANL Intrepid, etc.) are downloaded separately from the Parallel Workloads Archive; each has its own attribution / use policy.
+
+### What v0.1.7 makes possible (step 3 of the empirical-validation plan)
+
+The pipeline is now operational end-to-end:
+
+```
+real SWF archive  →  parse_swf  →  SWFWorkload
+                                       ↓
+                       instance_from_window / instance_from_snapshot
+                                       ↓
+                              SchedulingInstance  (v0.1.6)
+                                       ↓
+                              instance_coordinates
+                                       ↓
+                              four coordinates per instance
+```
+
+Running this across many time windows and partition choices on a real archive (e.g., SDSC SP2's 73k jobs) yields the *empirical distribution* of the four coordinates for that workload family. That distribution IS the structural-bound evidence (step 4 of the plan). The full archive scan is multi-session work; v0.1.7 ships the parser, the demo, and the synthetic sample sufficient to validate the pipeline.
+
+### Compilation note clarified
+
+- Compilation notes from `compile_to_holant` previously said "(likely matchgate rank 2)" for any cap ≥ 2 / arity ≥ 4 machine. v0.1.7 narrows this: vacuously-satisfied capacity constraints (cap ≥ n_jobs) are no longer flagged, and the message reads "(non-trivial; rank > 1 expected)" for genuinely-constraining cases.
+
+### Tests
+
+- 7 new tests covering SWF parsing, header recovery, `jobs_active_at`, `instance_from_window` (+ precedence), `instance_from_snapshot`, uneven partition splits, and error handling on short lines. All previous tests pass.
+
+### Honest scope
+
+- **Parser correctness against the SWF spec, not large-archive performance.** The parser handles the format faithfully on the synthetic sample (and tests verify the 18-field decoding). Performance on real archives (hundreds of thousands of jobs) is not profiled.
+- **Job-set + machine-pool abstraction**, not full cluster reconstruction. A real cluster's state at time $t$ depends on backfill, reservations, priority queues — none of which are in SWF.
+- **Precedence still recorded but not compiled.** Same gap as v0.1.6.
+- **No archive bundled.** Parallel Workloads Archive files are downloaded by the user; each archive has its own attribution / use policy.
+
+### Documentation calibration
+
+- The structural-bound empirical confirmation (max_rank constant as $N$ grows in the bipartite-assignment-with-capacity family) is now framed as a *family-level* result (example 08 README + example 07 README), not just primitive-level. This is an empirical promotion of the hypothesis-validation cascade: primitives → family → real workloads (step 3).
+
 ## [0.1.6] — 2026-05-24
 
 Seventh release of the same day. Introduces a **scheduling adapter** that compiles scheduling-instance descriptions (jobs, machines, capacities) to Holant configurations and lifts the v0.1.5 four-coordinate apparatus to instance-level structural analysis.

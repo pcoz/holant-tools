@@ -265,10 +265,14 @@ def compile_to_holant(instance: SchedulingInstance) -> CompiledInstance:
         col_indices = [j_idx * n_machines + m_idx for j_idx in range(n_jobs)]
         cap_sig = _at_most_k_n(machine.capacity, n_jobs)
         signatures.append((cap_sig, col_indices))
-        if machine.capacity >= 2 and n_jobs >= 4:
+        # Inform the user when the capacity signature is non-trivial.
+        if machine.capacity >= n_jobs:
+            # Vacuously satisfied: every assignment satisfies the bound.
+            pass
+        elif machine.capacity >= 2 and n_jobs >= 4:
             notes.append(
-                f"machine {machine.name!r} capacity {machine.capacity} on {n_jobs} jobs: "
-                f"AT_MOST_{machine.capacity}_{n_jobs} (likely matchgate rank 2)"
+                f"machine {machine.name!r} cap={machine.capacity} on {n_jobs} jobs: "
+                f"AT_MOST_{machine.capacity}_{n_jobs} (non-trivial; rank > 1 expected)"
             )
 
     if instance.precedence:
