@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a7"
+__version__ = "0.2.0a8"
 
 from .semiring import (
     Semiring,
@@ -157,6 +157,9 @@ from .scheduling import (
     MinCostScheduleResult,
     compile_to_holant_time_slot_weighted,
     min_cost_schedule,
+    # v0.2.0a8: polymorphic four-coordinate diagnostic for weighted instances
+    TropicalInstanceCoordinates,
+    tropical_instance_coordinates,
 )
 from .swf import (
     SWFJob,
@@ -302,6 +305,9 @@ __all__ = [
     "MinCostScheduleResult",
     "compile_to_holant_time_slot_weighted",
     "min_cost_schedule",
+    # v0.2.0a8 (polymorphic four-coordinate diagnostic for weighted instances)
+    "TropicalInstanceCoordinates",
+    "tropical_instance_coordinates",
     # v0.1.7 (SWF parser: Parallel Workloads Archive traces -> SchedulingInstance)
     "SWFJob",
     "SWFHeader",

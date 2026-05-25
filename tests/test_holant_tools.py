@@ -2091,6 +2091,99 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a8_tropical_instance_coordinates_rank_1_admissibility():
+    """A binary-capacity instance should have rank-1 admissibility coordinates."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, tropical_instance_coordinates,
+    )
+    jobs = [Job(name=f"J{i}", walltime=10 * (i + 1)) for i in range(3)]
+    machines = [Machine(name=f"M{i}", capacity=2) for i in range(2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="test")
+    def cost_fn(job, machine, slot_idx):
+        return float(job.walltime or 1)
+    tc = tropical_instance_coordinates(instance, cost_fn)
+    # The underlying 0/1 admissibility is rank 1 under time-slot encoding.
+    assert tc.admissibility_rank_1
+    assert tc.admissibility_coords.max_rank == 1
+    assert tc.admissibility_coords.product_rank_bound == 1
+    # n_jobs = 3, n_slots = 4 (2 machines x 2 capacity).
+    assert tc.n_jobs == 3
+    assert tc.n_slots == 4
+    # All finite costs.
+    assert tc.cost_sparsity == 1.0
+    assert tc.n_finite_cost_entries == 12
+    # Polynomial-time optimisation is enabled (Hungarian via the admissibility rank-1 structure).
+    assert tc.polynomial_time_optimisation
+    print("  test_v020a8_tropical_instance_coordinates_rank_1_admissibility: OK")
+
+
+def test_v020a8_tropical_instance_coordinates_concave_cost_rows():
+    """Cost rows that are linear in slot index should have tropical rank 1."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, tropical_instance_coordinates,
+    )
+    jobs = [Job(name=f"J{i}") for i in range(2)]
+    machines = [Machine(name="M0", capacity=3)]  # all slots on one machine: ordering matches
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="single-machine")
+    # Cost = 10*j_idx + slot_idx -- linear in slot_idx for each job
+    def cost_fn(job, machine, slot_idx):
+        j = int(job.name[1:])
+        return 10.0 * j + slot_idx
+    tc = tropical_instance_coordinates(instance, cost_fn)
+    # Each cost row is linear in slot_idx -- tropical rank 1.
+    assert all(r == 1 for r in tc.per_row_tropical_rank), tc.per_row_tropical_rank
+    assert tc.max_row_tropical_rank == 1
+    assert tc.product_row_tropical_rank == 1
+    assert tc.all_cost_rows_concave
+    assert tc.polynomial_time_optimisation
+    print(f"  test_v020a8_tropical_instance_coordinates_concave_cost_rows: OK "
+          f"(per_row_rank={tc.per_row_tropical_rank})")
+
+
+def test_v020a8_tropical_instance_coordinates_non_concave_cost_rows():
+    """Non-concave cost rows -> per_row_rank = inf; optimisation still polynomial via Hungarian."""
+    import math
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, tropical_instance_coordinates,
+    )
+    jobs = [Job(name="J0")]
+    machines = [Machine(name="M0", capacity=4)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="v-shape")
+    # V-shaped cost (non-concave): high at the edges, low in middle
+    def cost_fn(job, machine, slot_idx):
+        return float(abs(slot_idx - 1.5)) ** 2  # 2.25, 0.25, 0.25, 2.25
+    tc = tropical_instance_coordinates(instance, cost_fn)
+    assert tc.per_row_tropical_rank == [math.inf]
+    assert not tc.all_cost_rows_concave
+    # Hungarian doesn't need concavity; still polynomial time.
+    assert tc.polynomial_time_optimisation
+    print("  test_v020a8_tropical_instance_coordinates_non_concave_cost_rows: OK")
+
+
+def test_v020a8_tropical_instance_coordinates_forbidden_edges():
+    """Some (job, slot) pairs forbidden -> sparsity < 1, tropical rank inf."""
+    import math
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, tropical_instance_coordinates,
+    )
+    jobs = [Job(name="J0"), Job(name="J1")]
+    machines = [Machine(name="M0", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="forbidden")
+    def cost_fn(job, machine, slot_idx):
+        # J0 cannot use slot 0
+        if job.name == "J0" and slot_idx == 0:
+            return math.inf
+        return 1.0
+    tc = tropical_instance_coordinates(instance, cost_fn)
+    assert tc.n_finite_cost_entries == 3  # 4 total - 1 forbidden
+    assert tc.cost_sparsity == 0.75
+    # J0's row has an inf, so its tropical rank is inf
+    assert tc.per_row_tropical_rank[0] == math.inf
+    # J1's row is all 1s -- constant, rank 1
+    assert tc.per_row_tropical_rank[1] == 1
+    print("  test_v020a8_tropical_instance_coordinates_forbidden_edges: OK")
+
+
 def test_v020a7_tropical_matchgate_rank_constant():
     """Constant sequence has rank 1 (single horizontal line)."""
     from holant_tools.matchgate_rank import tropical_matchgate_rank
@@ -2612,7 +2705,12 @@ def run_all():
     test_v020a7_tropical_matchgate_rank_with_infinite_entry()
     test_v020a7_tropical_matchgate_rank_edge_cases()
     test_v020a7_tropical_matchgate_rank_decomposition_verifies()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7).")
+    print(" v0.2.0a8 -- tropical_instance_coordinates (polymorphic 4-coord diagnostic):")
+    test_v020a8_tropical_instance_coordinates_rank_1_admissibility()
+    test_v020a8_tropical_instance_coordinates_concave_cost_rows()
+    test_v020a8_tropical_instance_coordinates_non_concave_cost_rows()
+    test_v020a8_tropical_instance_coordinates_forbidden_edges()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8).")
 
 
 if __name__ == "__main__":

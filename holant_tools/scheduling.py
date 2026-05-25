@@ -864,3 +864,172 @@ def min_cost_schedule(
         n_slots=n_slots,
         feasible=True,
     )
+
+
+# ---------------------------------------------------------------------------
+# v0.2.0a8: tropical_instance_coordinates -- polymorphic 4-coordinate apparatus
+# ---------------------------------------------------------------------------
+#
+# The v0.1.5 four-coordinate apparatus (matchgate_rank, sum_of_pfaffians,
+# field_extension_distance, signature_coverage) is wrapped by
+# `instance_coordinates` for a SchedulingInstance.
+#
+# v0.2.0a5 + v0.2.0a7 lifted those coordinates to be polymorphic over semiring
+# (sum_of_pfaffians is polymorphic; matchgate_rank has tropical_matchgate_rank
+# for the finite-valued case). v0.2.0a8 wraps these together with the
+# cost-matrix-side analysis for a weighted SchedulingInstance.
+#
+# What this reports:
+#
+#   1. The underlying 0/1 admissibility coordinates (via the existing
+#      instance_coordinates, standard semiring).
+#   2. Cost-matrix structural properties: dimensions, sparsity (finite vs
+#      +inf entries), per-row tropical matchgate rank.
+#   3. Tractability flags: admissibility_rank_1, all_cost_rows_concave,
+#      polynomial_time_optimisation.
+#
+# The intent: one diagnostic call that tells the user whether a weighted
+# scheduling instance is structurally well-suited for tropical optimisation
+# via the v0.2.0a6 min_cost_schedule pipeline.
+
+
+@dataclass
+class TropicalInstanceCoordinates:
+    """Polymorphic four-coordinate apparatus for a weighted SchedulingInstance.
+
+    Bundles the underlying 0/1 admissibility coordinates (standard
+    semiring) with the cost-matrix-side analysis (tropical semiring).
+
+    Attributes:
+        instance_name: display name from the source SchedulingInstance.
+        admissibility_coords: the standard `InstanceCoordinates` for the
+            underlying 0/1 time-slot compilation.
+        n_jobs: number of jobs in the instance.
+        n_slots: total slot count (= sum of machine capacities).
+        n_finite_cost_entries: number of finite-valued cost entries in
+            the n_jobs x n_slots cost matrix (vs `math.inf` = forbidden).
+        cost_sparsity: fraction of finite cost entries
+            (n_finite_cost_entries / (n_jobs * n_slots)). 1.0 = fully
+            connected bipartite graph; lower = some (job, slot) pairs
+            forbidden.
+        per_row_tropical_rank: list of length n_jobs giving the tropical
+            matchgate rank of each job's cost row (treated as a tropical
+            sequence indexed by global slot index). `math.inf` for
+            non-concave rows or rows containing forbidden (+inf) entries.
+        max_row_tropical_rank: max over per_row_tropical_rank.
+        product_row_tropical_rank: product over per_row_tropical_rank.
+            For tropical sum-of-Pfaffians evaluation, the number of
+            Pfaffian terms is bounded by this product. `math.inf` if any
+            row is non-concave / has forbidden entries.
+        admissibility_rank_1: True iff the underlying 0/1 compilation is
+            rank 1 (max_rank == 1 and product_rank_bound == 1). True for
+            the standard time-slot encoding.
+        all_cost_rows_concave: True iff every cost row is concave-piecewise-
+            linear with no `math.inf` entries (i.e., every per_row_tropical_rank
+            is finite).
+        polynomial_time_optimisation: True iff the v0.2.0a6 `min_cost_schedule`
+            pipeline runs in polynomial time on this instance. (Holds whenever
+            admissibility_rank_1 -- the Hungarian path is O((max(n_jobs,
+            n_slots))^3) regardless of cost-row concavity. The concavity
+            flag matters for the multilinear sum-of-Pfaffians route, which
+            is not the path v0.2.0a6 takes.)
+    """
+
+    instance_name: str
+    admissibility_coords: InstanceCoordinates
+    n_jobs: int
+    n_slots: int
+    n_finite_cost_entries: int
+    cost_sparsity: float
+    per_row_tropical_rank: List[float]
+    max_row_tropical_rank: float
+    product_row_tropical_rank: float
+    admissibility_rank_1: bool
+    all_cost_rows_concave: bool
+    polynomial_time_optimisation: bool
+
+
+def tropical_instance_coordinates(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+    compute_field_distance: bool = False,
+) -> TropicalInstanceCoordinates:
+    """Compute the polymorphic four-coordinate diagnostic for a weighted instance.
+
+    One call that bundles:
+      - The underlying 0/1 admissibility coordinates (standard semiring,
+        via `instance_coordinates(instance, encoding='time-slot')`).
+      - The cost-matrix-side analysis: sparsity, per-row tropical
+        matchgate rank, and aggregate tractability flags.
+
+    Args:
+        instance: a SchedulingInstance.
+        cost_fn: callable (job, machine, slot_index_within_machine) -> cost.
+            Same signature as `compile_to_holant_time_slot_weighted`.
+        compute_field_distance: whether to compute field-extension distance
+            for the underlying 0/1 compilation. False (default) skips it;
+            v0.1.5 default behaviour. Field-extension distance has no
+            tropical analogue (semiring not field).
+
+    Returns:
+        TropicalInstanceCoordinates with the full diagnostic.
+    """
+    # 1. Underlying 0/1 admissibility coords (standard semiring).
+    base_coords = instance_coordinates(
+        instance, encoding="time-slot",
+        compute_field_distance=compute_field_distance,
+    )
+
+    # 2. Weighted compilation + cost-matrix-side analysis.
+    weighted = compile_to_holant_time_slot_weighted(instance, cost_fn)
+    n_jobs = weighted.n_jobs
+    n_slots = weighted.n_slots
+
+    # Sparsity: count finite cost entries.
+    n_finite = 0
+    for row in weighted.cost_matrix:
+        for v in row:
+            if not math.isinf(v):
+                n_finite += 1
+    total = n_jobs * n_slots
+    cost_sparsity = (n_finite / total) if total > 0 else 1.0
+
+    # Per-row tropical matchgate rank.
+    from .matchgate_rank import tropical_matchgate_rank
+    per_row_rank: List[float] = []
+    for row in weighted.cost_matrix:
+        r = tropical_matchgate_rank(row)
+        per_row_rank.append(r.rank)
+
+    if per_row_rank:
+        max_row = max(per_row_rank)
+        product_row: float = 1.0
+        for r in per_row_rank:
+            if math.isinf(r):
+                product_row = math.inf
+                break
+            product_row *= r
+    else:
+        max_row = 0
+        product_row = 1.0
+
+    admissibility_rank_1 = (
+        base_coords.max_rank == 1 and base_coords.product_rank_bound == 1
+    )
+    all_cost_rows_concave = all(not math.isinf(r) for r in per_row_rank)
+    polynomial_time_optimisation = admissibility_rank_1 and total > 0
+
+    return TropicalInstanceCoordinates(
+        instance_name=instance.name,
+        admissibility_coords=base_coords,
+        n_jobs=n_jobs,
+        n_slots=n_slots,
+        n_finite_cost_entries=n_finite,
+        cost_sparsity=cost_sparsity,
+        per_row_tropical_rank=per_row_rank,
+        max_row_tropical_rank=max_row,
+        product_row_tropical_rank=product_row,
+        admissibility_rank_1=admissibility_rank_1,
+        all_cost_rows_concave=all_cost_rows_concave,
+        polynomial_time_optimisation=polynomial_time_optimisation,
+    )

@@ -2,6 +2,58 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a8] — 2026-05-25
+
+**Bundles the polymorphic four-coordinate apparatus into a single diagnostic call.** v0.1.5's `instance_coordinates` reports the standard (counting) coordinates for a `SchedulingInstance`; v0.2.0a8 adds the parallel `tropical_instance_coordinates(instance, cost_fn)` that reports both the underlying 0/1 admissibility coordinates and the cost-matrix-side analysis (sparsity, per-row tropical matchgate rank) in one call.
+
+This is the natural next step in the inner → outer arc: the polymorphic coordinates have been computable component-by-component since v0.2.0a7; now they're bundled into a one-call diagnostic that answers "is this weighted scheduling instance structurally well-suited for tropical optimisation?"
+
+### Added — `holant_tools.scheduling.tropical_instance_coordinates`
+
+```python
+def tropical_instance_coordinates(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+    compute_field_distance: bool = False,
+) -> TropicalInstanceCoordinates
+```
+
+Returns a `TropicalInstanceCoordinates` with:
+
+- **Underlying admissibility (standard semiring)**: `admissibility_coords` (the existing v0.1.5 `InstanceCoordinates` result on the time-slot compilation). Reports the structural-fingerprint coordinates of the 0/1 admissibility structure.
+- **Cost matrix structural properties**:
+  - `n_jobs`, `n_slots`, `n_finite_cost_entries`, `cost_sparsity` (fraction of finite vs `+inf` forbidden entries)
+  - `per_row_tropical_rank` (length n_jobs): tropical matchgate rank of each job's cost row treated as a tropical sequence. `math.inf` for non-concave or `+inf`-bearing rows.
+  - `max_row_tropical_rank`, `product_row_tropical_rank` (aggregates)
+- **Tractability flags**:
+  - `admissibility_rank_1`: True iff the underlying 0/1 compilation is rank 1 (true for the standard time-slot encoding).
+  - `all_cost_rows_concave`: True iff every cost row is concave-piecewise-linear with no `math.inf` entries.
+  - `polynomial_time_optimisation`: True iff `min_cost_schedule` runs in polynomial time on this instance. (Holds whenever `admissibility_rank_1` is True — Hungarian is O(max(n_jobs, n_slots)³) regardless of cost-row concavity.)
+
+### Tests
+
+- 4 new tests covering: rank-1 admissibility detection on the canonical case, concave linear cost rows (per-row rank = 1), non-concave V-shaped cost rows (rank = +inf, polynomial_time_optimisation still True), forbidden-edge handling (sparsity < 1). **154 tests total**, all passing.
+
+### Honest scope
+
+- **The cost-row tropical rank is a structural diagnostic, not a tractability gate.** Cost rows that span machine boundaries are often non-concave (e.g., monotone within each machine but with discontinuities at machine boundaries) — the per-row rank can legitimately be `+inf` while the polynomial-time path (Hungarian) remains available. The diagnostic informs *encoding choices* (which slot ordering produces concave rows?) and *evaluator selection* (when can sum-of-Pfaffians multilinear evaluation apply vs the direct Hungarian path?).
+- **No tropical field-extension distance.** As established in v0.2.0a7, tropical (`min, +`) is a semiring not a field; no analogue exists.
+
+### Where this fits
+
+The polymorphic four-coordinate apparatus is now bundled and one-call-accessible:
+
+| Coordinate | Standard via `instance_coordinates` | Tropical via `tropical_instance_coordinates` |
+|---|---|---|
+| Matchgate rank | per-signature, max, product over 0/1 compilation | per-cost-row, max_row, product_row |
+| Sum-of-Pfaffians | (implicit; matchgate_rank determines cost) | (implicit; tropical_matchgate_rank determines cost) |
+| Field-extension distance | computed if requested | n/a (semiring not field) |
+| Sub-signature coverage | computed over distinct signatures | inherited via admissibility_coords |
+
+The lift completes for three of four coordinates; the fourth has no clean tropical analogue. v0.2.0a8 is the boundary of the inner-most reachable position on the polymorphic structural-fingerprint arc.
+
+Version bumped to 0.2.0a8.
+
 ## [0.2.0a7] — 2026-05-25
 
 Completes the **structural-fingerprint coordinates for tropical evaluation**. v0.1.5 shipped four standard-semiring coordinates (matchgate rank, sum-of-Pfaffians, field-extension distance, sub-signature coverage); v0.2.0a5 lifted sum-of-Pfaffians to polymorphic; this release adds **tropical `matchgate_rank`** — the analogous Hankel-rank-style coordinate for the tropical (min, +) semiring. With it, the four-coordinate apparatus now operates uniformly across counting (standard) and optimisation (tropical) on the weighted-signature class introduced by v0.2.0a6.
