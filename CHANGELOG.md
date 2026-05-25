@@ -2,6 +2,50 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a1] — 2026-05-25
+
+First alpha of the v0.2 line. Ships the **Tropical Holant kernel** — the (δ) direction from the admissibility-geometry roadmap. The same Holant network that counts admissible configurations under the standard (+, ×) semiring now computes the cheapest admissible configuration under the tropical (min, +) semiring: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework.
+
+### Added — `holant_tools.semiring`
+
+- **`Semiring`** dataclass: an algebraic semiring (S, +, *, 0, 1) for Holant evaluation, with explicit `has_additive_inverse` and `has_multiplicative_inverse` flags that drive algorithm dispatch.
+- **`StandardSemiring`** — sympy add/mul, S.Zero, S.One. The v0.1.x default; every existing caller of `pfaffian(M)` keeps the same behaviour.
+- **`TropicalMinPlusSemiring`** — `min`, `+`, `+inf`, `0`. No additive inverse (you cannot un-take a minimum), so the Pfaffian's signed-sum-over-matchings definition collapses to the unsigned min-weight perfect matching.
+
+### Added — polymorphic `pfaffian(M, semiring=...)`
+
+`pfaffian` now accepts an optional `semiring` kwarg defaulting to `StandardSemiring`:
+
+- **Standard path** — existing Parlett–Reid skew-LDLT in O(n³). Behaviour byte-for-byte unchanged; all v0.1.x call sites unaffected.
+- **Tropical path** — recursive enumeration over perfect matchings. Smoke implementation: correct, O((n−1)!!). Polynomial-time replacement (Hungarian / tropical-Plücker) is the v0.2.x kernel deliverable.
+
+The tropical path returns the **minimum weight over perfect matchings** of the input matrix, with `+inf` (= tropical zero) marking absent / forbidden edges. For an odd-dimensional matrix or a matrix with no perfect matching, it returns `+inf`.
+
+### Added — worked example
+
+- **`examples/10-tropical-optimisation/hpc_assignment_min_makespan.py`** — a 5-job 5-machine HPC assignment with a `cost[job, machine]` matrix; `pfaffian(M, semiring=TropicalMinPlusSemiring)` returns the cheapest admissible assignment, verified against brute-force `itertools.permutations` (120 matchings).
+- **`examples/10-tropical-optimisation/README.md`** — the methodological framing (objective primary → admissibility primary, with optimisation as semiring choice), shipped/reachable/out-of-scope panels, references.
+
+### Tests
+
+- 8 new tests covering: semiring dataclass properties (distributivity sanity), backward compatibility of `pfaffian(M)` (positional call equals explicit `semiring=StandardSemiring`), tropical Pfaffian on 2×2 / 4×4 / 6×6 cases, agreement with brute-force `itertools.permutations`, odd-dim returns `+inf`, no-perfect-matching returns `+inf`, sympy Matrix input accepted. **115 tests total**, all passing.
+
+### Docs
+
+- `README.md` — LaTeX `$...$` markup replaced with PyPI-friendly plain text and Unicode (PyPI does not render LaTeX, only GitHub does). Test count updated; new "Tropical Holant kernel (v0.2.0a1)" section in Scope; v0.2+ roadmap reorganised.
+- `docs/holant-tools-theory.md` — new section §10 *Tropical (min, +) Holant: semiring choice for optimisation*. Existing "Scope and roadmap" moved to §11.
+- `docs/holant-tools-applications.md` — new section §10 *Tropical optimisation: argmin via semiring choice*, including the (objective primary → admissibility primary) inversion and the semiring-choice table.
+
+### Honest scope (v0.2.0a1 is an alpha)
+
+- **Smoke implementation, not yet polynomial-time.** O((n−1)!!) enumeration of perfect matchings. Good for n ≤ 8 demonstrations; not industrial.
+- **No tropical `sum_of_pfaffians`** — the v0.1.5 multilinear evaluator is standard-semiring only. A polymorphic version is a v0.2.x follow-on.
+- **No tropical `matchgate_rank`** — the v0.1.5 Hankel-rank-based rank computation is standard-semiring only. Tropical Hankel rank exists (cf. tropical algebraic geometry); implementation is a v0.2.x deliverable.
+- **No weighted-signature scheduling compiler** — `compile_to_holant` / `compile_to_holant_time_slot` emit 0/1-valued signatures, not cost-weighted ones. Composing weighted compilation with tropical evaluation is the v0.2.x deliverable that closes the loop on real PWA traces.
+- **The 28-orders-of-magnitude empirical claim** from v0.1.9 is about *evaluation cost* under the standard semiring; the tropical evaluator's per-Pfaffian cost is currently dominated by enumeration, not the underlying structural advantage. The structural claim transfers; the empirical speedup awaits the polynomial-time kernel.
+
+Version bumped to 0.2.0a1.
+
 ## [0.1.10] — 2026-05-24
 
 Eleventh release of the same day. Closes the v0.1.6 documented gap: **precedence DAG and exclusion-pair constraints are now compiled to Holant**, not just recorded in the `SchedulingInstance` data model. The full set of standard HPC scheduling primitives (assignment, capacity, precedence, exclusion) is now compilable.

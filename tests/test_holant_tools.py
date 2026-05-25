@@ -1600,6 +1600,161 @@ def test_v015_demo_runs_and_signals_match():
     print(f"  test_v015_demo_runs_and_signals_match: OK")
 
 
+# ---------------------------------------------------------------------------
+# v0.2.0a1 -- Tropical Holant kernel: polymorphic Pfaffian + (min, +) semiring
+# ---------------------------------------------------------------------------
+
+
+def test_v020a1_semiring_dataclass_properties():
+    """Basic algebraic flags on the two shipped semirings."""
+    import math
+    from holant_tools.semiring import StandardSemiring, TropicalMinPlusSemiring
+    # Standard: a field (both inverses).
+    assert StandardSemiring.has_additive_inverse is True
+    assert StandardSemiring.has_multiplicative_inverse is True
+    assert StandardSemiring.zero == 0
+    assert StandardSemiring.one == 1
+    # Tropical (min, +): no additive inverse; zero = +inf; one = 0.
+    assert TropicalMinPlusSemiring.has_additive_inverse is False
+    assert TropicalMinPlusSemiring.zero == math.inf
+    assert TropicalMinPlusSemiring.one == 0
+    # Distributivity sanity: a +_T (b *_T c) ... a *_T (b +_T c) = min(a+b, a+c).
+    a, b, c = 5, 2, 7
+    lhs = TropicalMinPlusSemiring.mul(a, TropicalMinPlusSemiring.add(b, c))  # 5 + min(2,7) = 7
+    rhs = TropicalMinPlusSemiring.add(
+        TropicalMinPlusSemiring.mul(a, b), TropicalMinPlusSemiring.mul(a, c)
+    )  # min(5+2, 5+7) = 7
+    assert lhs == rhs == 7
+    print("  test_v020a1_semiring_dataclass_properties: OK")
+
+
+def test_v020a1_pfaffian_backward_compat_unchanged():
+    """The default semiring is StandardSemiring; existing test 4-cycle case unchanged."""
+    M = Matrix([
+        [0, 1, 0, 1],
+        [-1, 0, 1, 0],
+        [0, -1, 0, 1],
+        [-1, 0, -1, 0],
+    ])
+    # Positional (legacy) call must equal explicit StandardSemiring call.
+    from holant_tools.semiring import StandardSemiring
+    assert pfaffian(M) == 2
+    assert pfaffian(M, semiring=StandardSemiring) == 2
+    print("  test_v020a1_pfaffian_backward_compat_unchanged: OK")
+
+
+def test_v020a1_tropical_pfaffian_2x2():
+    """Tropical Pf of a 2x2 = the single off-diagonal weight."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    M = [[math.inf, 7],
+         [7, math.inf]]
+    assert pfaffian(M, semiring=TropicalMinPlusSemiring) == 7
+    print("  test_v020a1_tropical_pfaffian_2x2: OK (TropPf = 7)")
+
+
+def test_v020a1_tropical_pfaffian_4x4_bipartite_assignment():
+    """4x4 K_{2,2} assignment: tropical Pf = min-cost matching.
+
+    Workers w0, w1 (vertices 0, 1); jobs j0, j1 (vertices 2, 3).
+    Cost matrix c[w, j]:
+        c(w0, j0) = 4, c(w0, j1) = 1
+        c(w1, j0) = 2, c(w1, j1) = 3
+    Same-side edges are absent (tropical-zero = +inf).
+    Perfect matchings of K_4:
+        {(0,1), (2,3)}: inf + inf = inf       -- skipped (not in graph)
+        {(0,2), (1,3)}: 4 + 3 = 7              -- assign w0->j0, w1->j1
+        {(0,3), (1,2)}: 1 + 2 = 3              -- assign w0->j1, w1->j0 (optimal)
+    """
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    M = [
+        [INF, INF,   4,   1],  # w0
+        [INF, INF,   2,   3],  # w1
+        [  4,   2, INF, INF],  # j0
+        [  1,   3, INF, INF],  # j1
+    ]
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    assert result == 3, f"expected 3 (optimal w0->j1, w1->j0), got {result}"
+    print(f"  test_v020a1_tropical_pfaffian_4x4_bipartite_assignment: OK (min cost = {result})")
+
+
+def test_v020a1_tropical_pfaffian_6x6_matches_brute_force():
+    """6x6 K_{3,3}: tropical Pf agrees with brute-force itertools enumeration.
+
+    The canonical Hungarian-algorithm-style test: a 3x3 cost matrix encoded
+    into a 6x6 skew weight matrix should produce the optimal assignment cost.
+    """
+    import math
+    import itertools
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    costs = [
+        [7, 5, 9],
+        [3, 8, 4],
+        [6, 2, 7],
+    ]
+    n = 3
+    # Vertices: 0..n-1 workers, n..2n-1 jobs.
+    M = [[INF] * (2 * n) for _ in range(2 * n)]
+    for w in range(n):
+        for j in range(n):
+            M[w][n + j] = costs[w][j]
+            M[n + j][w] = costs[w][j]
+    via_pfaffian = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    brute = min(
+        sum(costs[i][p[i]] for i in range(n))
+        for p in itertools.permutations(range(n))
+    )
+    assert via_pfaffian == brute, f"tropical Pf = {via_pfaffian}, brute = {brute}"
+    print(f"  test_v020a1_tropical_pfaffian_6x6_matches_brute_force: OK (cost = {via_pfaffian})")
+
+
+def test_v020a1_tropical_pfaffian_odd_dim_is_inf():
+    """Odd-dim has no perfect matching; tropical Pf returns +inf (= tropical zero)."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    M = [[math.inf, 1, 2],
+         [1, math.inf, 3],
+         [2, 3, math.inf]]
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    assert result == math.inf
+    print("  test_v020a1_tropical_pfaffian_odd_dim_is_inf: OK")
+
+
+def test_v020a1_tropical_pfaffian_no_perfect_matching_is_inf():
+    """If the graph has no perfect matching, tropical Pf = +inf."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    # 4 vertices, only edges (0,1) and (0,2) -- vertex 3 is isolated.
+    M = [[INF,   5,   3, INF],
+         [  5, INF, INF, INF],
+         [  3, INF, INF, INF],
+         [INF, INF, INF, INF]]
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    assert result == INF
+    print("  test_v020a1_tropical_pfaffian_no_perfect_matching_is_inf: OK")
+
+
+def test_v020a1_tropical_pfaffian_accepts_sympy_matrix():
+    """The tropical path also accepts a sympy Matrix input (uniform API)."""
+    import math
+    from sympy import Matrix as SymMatrix
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    M = SymMatrix([
+        [INF, INF,   4,   1],
+        [INF, INF,   2,   3],
+        [  4,   2, INF, INF],
+        [  1,   3, INF, INF],
+    ])
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    assert result == 3
+    print("  test_v020a1_tropical_pfaffian_accepts_sympy_matrix: OK")
+
+
 def run_all():
     print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion smoke tests:")
     print(" v0.1:")
@@ -1731,7 +1886,16 @@ def run_all():
     test_v0110_exclusion_time_slot_compilation()
     test_v0110_time_slot_preserves_rank_with_precedence_and_exclusion()
     test_v0110_invalid_constraint_endpoints_skipped()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10).")
+    print(" v0.2.0a1 -- Tropical Holant kernel (polymorphic Pfaffian + (min,+) semiring):")
+    test_v020a1_semiring_dataclass_properties()
+    test_v020a1_pfaffian_backward_compat_unchanged()
+    test_v020a1_tropical_pfaffian_2x2()
+    test_v020a1_tropical_pfaffian_4x4_bipartite_assignment()
+    test_v020a1_tropical_pfaffian_6x6_matches_brute_force()
+    test_v020a1_tropical_pfaffian_odd_dim_is_inf()
+    test_v020a1_tropical_pfaffian_no_perfect_matching_is_inf()
+    test_v020a1_tropical_pfaffian_accepts_sympy_matrix()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1).")
 
 
 if __name__ == "__main__":

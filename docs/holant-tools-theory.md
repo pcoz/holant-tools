@@ -171,7 +171,47 @@ Three caveats are documented prominently in the source and CLI output:
 
 The most appropriate use is as a first-pass screen: *"worth investigating further as hardness-side"* vs *"almost certainly polynomial-time via the matchgate route."*
 
-## 10. Scope and roadmap
+## 10. Tropical (min, +) Holant: semiring choice for optimisation
+
+The v0.1.x Holant evaluator is implicitly parameterised over the *standard semiring* — the field of characteristic zero, with addition = arithmetic + and multiplication = arithmetic ×. Under this semiring, Holant evaluation answers **counting** / **weighted-counting** / **partition-function** questions over the admissible set.
+
+A different semiring choice produces a different question over the *same* admissible set. The tropical (min, +) semiring is the cleanest example:
+
+$$
+a \oplus_T b := \min(a, b), \qquad a \otimes_T b := a + b, \qquad 0_T = +\infty, \qquad 1_T = 0.
+$$
+
+Distributivity holds: $a \otimes_T (b \oplus_T c) = a + \min(b, c) = \min(a+b, a+c) = (a \otimes_T b) \oplus_T (a \otimes_T c)$.
+
+Under (min, +), tropical-multiplication *accumulates cost* along a configuration and tropical-addition *picks the cheapest branch*. Holant evaluation over (min, +) therefore computes **argmin over the admissible set — optimisation**.
+
+**Algebraic consequence for the Pfaffian.** The Pfaffian's signed-sum-over-perfect-matchings definition
+
+$$
+\mathrm{Pf}(M) = \sum_{\pi \in \mathrm{PM}} \mathrm{sgn}(\pi) \prod_{(i,j) \in \pi} M_{ij}
+$$
+
+requires additive inverse. The tropical semiring has none (you cannot un-take a minimum), so signs collapse. The "tropical Pfaffian" is the unsigned tropical sum
+
+$$
+\mathrm{TropPf}(M) = \min_{\pi \in \mathrm{PM}} \sum_{(i,j) \in \pi} M_{ij}
+$$
+
+— exactly the **minimum-weight perfect matching**. For bipartite graphs, this is the value computed by the Hungarian algorithm (Kuhn 1955, Munkres 1957); the Hungarian algorithm is the polynomial-time tropical Pfaffian.
+
+**Bounded-coordinate cost factorisation transfers.** The composite cost bound from §10 of `holant-tools-applications.md`,
+$$T \leq \left(\prod_v r_v\right) \cdot 4^g \cdot O(p^d) \cdot 2^{(1-c) V} \cdot \mathrm{poly}(n),$$
+is a structural bound on the *number of Pfaffian evaluations* required by the sum-of-Pfaffians construction. The bound is semiring-agnostic: replace standard-Pfaffian with tropical-Pfaffian, the same factorisation holds for the tropical version, and exact-polynomial-time *optimisation* follows from bounded coordinates under the tropical refinement.
+
+**v0.2.0a1 ships:**
+
+- `holant_tools.semiring.Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring`.
+- `pfaffian(M, semiring=...)` — polymorphic dispatch. Standard path is the v0.1.x Parlett–Reid skew-LDLT (O(n³)); tropical path is a smoke implementation by recursive enumeration over perfect matchings (O((n−1)!!)).
+- Worked example: `examples/10-tropical-optimisation/hpc_assignment_min_makespan.py`.
+
+The smoke implementation is *correct*; it is not yet polynomial-time. The polynomial-time tropical Pfaffian for the planar / bipartite case, polymorphic tropical `sum_of_pfaffians`, and tropical `matchgate_rank` (Hankel-rank over the tropical semiring) are v0.2.x deliverables.
+
+## 11. Scope and roadmap
 
 **v0.1 ships:**
 
@@ -180,13 +220,20 @@ The most appropriate use is as a first-pass screen: *"worth investigating furthe
 - Galluccio–Loebl Holant evaluator for genus-$g$ matchgate networks.
 - Hardness-candidate screening.
 
+**v0.2 partial (shipped):**
+
+- v0.2.0a1: tropical Holant kernel — polymorphic Pfaffian + (min, +) semiring. Smoke implementation.
+
 **v0.2 roadmap (selected):**
 
+- Polynomial-time tropical Pfaffian (Hungarian / tropical Plücker), polymorphic tropical `sum_of_pfaffians`, and tropical `matchgate_rank`. Promotes v0.2.0a1's smoke implementation to industrial use.
+- Weighted-signature scheduling compiler: extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end.
 - Non-symmetric arity ≥ 5 via the full general Grassmann–Plücker framework.
 - Multi-chart $\mathcal{M}$ coverage (the second chart $\beta = \begin{pmatrix} 1 & u \\ w & 1 \end{pmatrix}$ contains the standard basis at $(u, w) = (0, 0)$; needed for full coverage of non-symmetric signatures whose realising basis falls outside the first chart).
 - Holant$^*$ / Holant$^c$ variants — auxiliary signatures available, expanding the problem class.
 - Automatic Kasteleyn-orientation construction from rotation-system + surface-embedding input.
 - Translation layers from SAT / CSP / MILP common formats to Holant signatures — turning the SRP-decision kernel into an actual constraint-system analyzer.
+- Diagnostic-layer integration with CP-SAT / Gurobi / SLURM — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 **Explicitly out of scope, permanently:**
 

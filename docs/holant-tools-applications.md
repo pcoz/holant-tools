@@ -499,11 +499,57 @@ The framework operates as a **structural diagnostic layer** above CP-SAT, Gurobi
 
 ---
 
+## 10. Tropical optimisation: argmin via semiring choice (v0.2.0a1)
+
+The standard scheduling view treats objective as primary and constraints as subordinate: *"find argmin over constraint-satisfying assignments."* The admissibility / Holant framing **inverts** this: the admissible set is primary, and optimisation is a derived secondary operation — a **semiring choice** over that set.
+
+| Semiring | Operation | What the Holant computes |
+|---|---|---|
+| Standard $(+, \times)$ | sum over branches | counting / weighted counting — partition functions, probabilistic inference |
+| Tropical $(\min, +)$ | min over branches | **argmin / minimisation** — optimisation |
+| Tropical $(\max, +)$ | max over branches | argmax / maximum-weight admissible config |
+| Boolean $(\vee, \wedge)$ | existence | feasibility / SAT-style |
+
+The same network that counts admissible configurations under the standard semiring returns the cheapest admissible configuration under (min, +) — without changing the admissibility structure, only the algebra it is evaluated over.
+
+### Worked example — [`../examples/10-tropical-optimisation/`](../examples/10-tropical-optimisation/)
+
+`hpc_assignment_min_makespan.py` builds the skew weight matrix of a 5-job 5-machine bipartite assignment problem and calls `pfaffian(M, semiring=TropicalMinPlusSemiring)`. The result equals the minimum-cost assignment from brute-force enumeration over all 5! = 120 admissible matchings.
+
+### Shipped now (v0.2.0a1)
+
+- `holant_tools.semiring.Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring`.
+- `pfaffian(M, semiring=...)` — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett–Reid skew-LDLT (unchanged behaviour). The tropical path collapses the signed Pfaffian sum (no additive inverse → no signs) to the unsigned min-weight perfect matching, computed by recursive enumeration over matchings.
+- The full v0.1.5 four-coordinate apparatus still applies over the *standard* semiring; the tropical refinement of the four coordinates is the next deliverable.
+
+### Reachable (v0.2.x)
+
+- **Polynomial-time tropical Pfaffian.** The recursive enumerator is O((n−1)!!); the polynomial-time replacement is the Hungarian algorithm for the bipartite case and the tropical-Plücker / tropical-Grassmannian construction in the general case. Replacing the kernel polynomialises optimisation on bounded-coordinate problems.
+- **Polymorphic tropical `sum_of_pfaffians` + tropical `matchgate_rank`.** Lifts the full v0.1.5 four-coordinate apparatus from counting / inference to argmin.
+- **Weighted-signature scheduling compiler.** Extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures (walltime, energy, priority). Closes the loop from real PWA traces to exact polynomial-time optimisation under bounded coordinates.
+
+### Honestly out of scope
+
+- General-purpose competitive optimisation infrastructure (CP-SAT, Gurobi, CPLEX). The framework's value is **diagnostic** — identify encodings whose bounded structure unlocks exact polynomial-time evaluation; hand back to the standard solvers when bounded structure isn't available.
+- Stochastic / approximate / Monte-Carlo optimisation. The Holant tropical evaluator is *exact*; randomised heuristics are an orthogonal class of techniques.
+
+### Methodological note
+
+The "category limit" framing this project once asserted — *"Holant counts and sums, does not minimise"* — was rhetorical, not real. The framework characterises the admissible set; the operation it performs over that set is a *semiring choice* whose bounded-coordinate condition gives polynomial-time exact answers when applicable. Counting and optimisation are sibling operations on the same structural object, not separate frameworks.
+
+### References
+
+- Pachter & Sturmfels (2004), *Tropical geometry of statistical models.* PNAS **101** (46) 16132–16137.
+- Maclagan & Sturmfels (2015), *Introduction to Tropical Geometry.* AMS Graduate Studies in Mathematics, vol. 161.
+- Kuhn (1955) / Munkres (1957), the Hungarian algorithm — the polynomial-time tropical Pfaffian for bipartite assignment, recognisable as such in hindsight.
+
+---
+
 ## Citation
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.1.10 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.2.0a1 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 

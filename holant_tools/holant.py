@@ -28,33 +28,54 @@ from typing import Dict, List, Sequence, Tuple
 
 from sympy import Matrix, Rational, S, Symbol, sympify
 
+from .semiring import Semiring, StandardSemiring, TropicalMinPlusSemiring
+
 
 # ---------------------------------------------------------------------------
-# Pfaffian (symbolic, recursive)
+# Pfaffian (polymorphic over semiring; symbolic Parlett-Reid for standard,
+# enumeration over perfect matchings for tropical)
 # ---------------------------------------------------------------------------
 
-def pfaffian(M):
-    """Pfaffian of a symbolic antisymmetric matrix.
+def pfaffian(M, semiring: Semiring = StandardSemiring):
+    """Pfaffian of an antisymmetric matrix, polymorphic over the semiring.
 
-    For a 2n x 2n antisymmetric matrix M, Pf(M) is defined by
+    For a 2n x 2n antisymmetric matrix M over the **standard** semiring
+    (sympy expressions, the v0.1.x default), Pf(M) is defined by
 
         Pf(M)^2 = det(M)
 
-    with a definite sign convention. Computed via the Parlett-Reid skew-symmetric
-    LDLT decomposition in O(n^3): reduce M to skew-block-tridiagonal form via
+    with a definite sign convention. Computed via the Parlett-Reid skew-LDLT
+    decomposition in O(n^3): reduce M to skew-block-tridiagonal form via
     simultaneous row + column operations; Pfaffian is the product of the
-    super-diagonal 2x2 blocks' (2i, 2i+1) entries times a sign from row/col swaps.
+    super-diagonal 2x2 blocks' (2i, 2i+1) entries times a sign from row/col
+    swaps. This requires BOTH additive and multiplicative inverse and is the
+    backward-compatible default.
 
-    For small matrices (n <= 4) the recursive Galbiati-Maffioli formula
-    Pf(M) = sum_{j=1}^{2n-1} (-1)^{j+1} M[0, j] * Pf(M with rows/cols 0, j removed)
-    is also correct and is used as a fallback / clarity reference.
+    Over the **tropical (min, +)** semiring, the sign-alternating sum that
+    defines the Pfaffian collapses (no additive inverse -> no signs); the
+    resulting object is the **min-weight perfect matching** of the weighted
+    graph encoded by M, i.e., the tropical permanent of the unsigned weight
+    matrix. v0.2.0a1 computes this by recursive enumeration over perfect
+    matchings (O(n!!), fine for n <= 8 ish); the polynomial-time
+    Hungarian-style algorithm is on the v0.2.x roadmap.
 
     Args:
-        M: a sympy Matrix (numerical or symbolic).
+        M: a sympy Matrix (standard semiring) or a 2D iterable of numeric
+            values (tropical semiring; +inf marks absent / forbidden edges).
+        semiring: the Semiring instance to evaluate over. Defaults to
+            `StandardSemiring`, which preserves the v0.1.x behaviour exactly
+            (every existing caller is unaffected). Pass
+            `TropicalMinPlusSemiring` for argmin / optimisation.
 
     Returns:
-        sympy expression for Pf(M).
+        For standard: a sympy expression for Pf(M).
+        For tropical (min, +): a Python number = min cost over perfect
+            matchings of M. Returns +inf if M is odd-dimensional or has no
+            perfect matching.
     """
+    if not semiring.has_additive_inverse:
+        return _tropical_pfaffian(M, semiring)
+
     if not isinstance(M, Matrix):
         M = Matrix(M)
     n = M.shape[0]
@@ -109,6 +130,84 @@ def pfaffian(M):
     for i in range(0, n, 2):
         result = result * A[i, i + 1]
     return result
+
+
+def _tropical_pfaffian(M, semiring: Semiring):
+    """Tropical Pfaffian via recursive enumeration over perfect matchings.
+
+    With no additive inverse in the semiring, the Pfaffian's signed-sum
+    definition
+
+        Pf(M) = sum_{matchings pi} sign(pi) * prod_{(i,j) in pi} M[i,j]
+
+    collapses to the unsigned tropical-sum / tropical-product
+
+        TropPf(M) = min_{matchings pi} sum_{(i,j) in pi} M[i,j].
+
+    Implementation: recursive expansion -- pair vertex 0 with each j > 0 in
+    the active vertex set, recurse on the rest. Cost O((n-1)!!). Smoke
+    implementation; the polynomial-time tropical Pfaffian (Hungarian for
+    bipartite assignment; tropical Plucker for the general planar case) is
+    on the v0.2.x roadmap as the optimisation-ready replacement.
+
+    Args:
+        M: a 2D iterable (list-of-lists, sympy Matrix, or array-like) of
+            semiring elements. For tropical-min-plus: Python numbers or
+            math.inf (= semiring.zero) marking absent / forbidden edges.
+            The diagonal is irrelevant (no self-edges in matchings); the
+            matrix need not be skew, since signs are dropped.
+        semiring: a Semiring with has_additive_inverse=False (e.g.,
+            TropicalMinPlusSemiring).
+
+    Returns:
+        Semiring element: the min cost over perfect matchings. Returns
+        semiring.zero (= +inf for tropical-min-plus) if n is odd or no
+        perfect matching exists.
+    """
+    if isinstance(M, Matrix):
+        n = M.shape[0]
+        if M.shape[1] != n:
+            raise ValueError(f"matrix must be square, got shape {M.shape}")
+        A = [[M[i, j] for j in range(n)] for i in range(n)]
+    else:
+        A = [list(row) for row in M]
+        n = len(A)
+        if any(len(row) != n for row in A):
+            raise ValueError("matrix must be square")
+
+    if n % 2 != 0:
+        return semiring.zero
+    if n == 0:
+        return semiring.one
+
+    active = tuple(range(n))
+    return _enumerate_matchings(A, active, semiring)
+
+
+def _enumerate_matchings(A, active: Tuple[int, ...], semiring: Semiring):
+    """Sum (in semiring) over perfect matchings of the subgraph on `active`.
+
+    Pairs `active[0]` with each subsequent vertex `u`, takes the semiring
+    product of M[v, u] and the recursive result on the remaining vertices,
+    and accumulates via semiring.add. The recursion bottoms out at the
+    empty vertex set (returning semiring.one -- the empty product).
+    """
+    if not active:
+        return semiring.one
+    v = active[0]
+    rest = active[1:]
+    best = semiring.zero
+    for idx, u in enumerate(rest):
+        w = A[v][u]
+        if w == semiring.zero:
+            continue  # absent edge; tropical-zero absorbs in mul
+        remaining = rest[:idx] + rest[idx + 1:]
+        sub = _enumerate_matchings(A, remaining, semiring)
+        if sub == semiring.zero:
+            continue
+        contribution = semiring.mul(w, sub)
+        best = semiring.add(best, contribution)
+    return best
 
 
 # ---------------------------------------------------------------------------

@@ -79,8 +79,13 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.1.10"
+__version__ = "0.2.0a1"
 
+from .semiring import (
+    Semiring,
+    StandardSemiring,
+    TropicalMinPlusSemiring,
+)
 from .signatures import (
     Signature,
     Recurrence,
@@ -283,6 +288,10 @@ __all__ = [
     "parse_swf_string",
     "instance_from_window",
     "instance_from_snapshot",
+    # v0.2.0a1 (Tropical Holant kernel: semiring choice for argmin / optimisation)
+    "Semiring",
+    "StandardSemiring",
+    "TropicalMinPlusSemiring",
     # Examples module
     "examples",
 ]

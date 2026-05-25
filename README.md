@@ -26,7 +26,7 @@ SRP: FEASIBLE
   solved over F_7 (tried 1 branch combination(s))
 ```
 
-The same problem is infeasible over the algebraic closure of $\mathbf{Q}$ (no rational/algebraic basis works) — the mod-7 specificity is the "#_7" in the problem name, and it falls out of the algorithm.
+The same problem is infeasible over the algebraic closure of **Q** (no rational/algebraic basis works) — the mod-7 specificity is the "#_7" in the problem name, and it falls out of the algorithm.
 
 Programmatic API:
 
@@ -48,8 +48,8 @@ Given a list of matchgate signatures, the tool answers:
 
 - Is this set of constraints jointly realizable on some basis? (Cai–Lu's Simultaneous Realizability Problem; polynomial-time decidable per their 2011 Theorem 4.1.)
 - If yes, what is the basis? (Provides the witness.)
-- Over which field — algebraic closure of $\mathbf{Q}$, or a specific finite field $\mathbf{F}_p$?
-- Is this a candidate for #P-hardness? (Screening: if no realising basis exists across $\overline{\mathbf{Q}}$ + multiple small primes, the matchgate / holographic-algorithm route is unavailable — a necessary condition for hardness in the Cai–Lu–Xia dichotomy framework.)
+- Over which field — algebraic closure of **Q**, or a specific finite field **F_p**?
+- Is this a candidate for #P-hardness? (Screening: if no realising basis exists across **Q-bar** + multiple small primes, the matchgate / holographic-algorithm route is unavailable — a necessary condition for hardness in the Cai–Lu–Xia dichotomy framework.)
 
 ## CLI
 
@@ -73,30 +73,30 @@ JSON input format (`sigs.json`):
 - `kind`: `"recognizer"` or `"generator"`.
 - `name`: optional display string.
 
-See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan.
+See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.1.10 — current)
+## Scope (v0.2.0a1 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
 - Symmetric matchgate signatures, **any arity**. Cai–Lu Theorem 2.5 (necessary) + Theorem 4.1 (sufficient, polynomial-time SRP).
 - Non-symmetric matchgate signatures, **arity ≤ 4**, both parity branches, with the full Grassmann–Plücker matchgate identities.
-- Galluccio–Loebl Holant evaluator for **genus-$g$ matchgate networks** (signed Pfaffian sum over $2^{2g}$ spin structures).
-- Hardness-candidate screening across $\overline{\mathbf{Q}}$ + small finite fields.
+- Galluccio–Loebl Holant evaluator for **genus-g matchgate networks** (signed Pfaffian sum over 2^(2g) spin structures).
+- Hardness-candidate screening across **Q-bar** + small finite fields.
 - **Automatic Kasteleyn-orientation construction** from a planar embedding (rotation system) — `kasteleyn_orient()`.
 
 ### Quantum simulation (v0.1.2–4)
 
-- **`FreeFermionCircuit`** — polynomial-time matchgate quantum-circuit simulator via covariance matrices. Verified against state-vector simulation; exponential speedup begins at $n \sim 10$ qubits.
+- **`FreeFermionCircuit`** — polynomial-time matchgate quantum-circuit simulator via covariance matrices. Verified against state-vector simulation; exponential speedup begins at n ~ 10 qubits.
 - Non-adjacent matchgate gates, Pauli-string observables (X / Y / Z mixed), O(n³) Pfaffian via Parlett–Reid skew-LDLT.
 
 ### Structural-fingerprint coordinates (v0.1.5)
 
 Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 
-- **Matchgate rank** — `matchgate_rank(sig)`. Hankel-rank-based; $O(n^3)$.
+- **Matchgate rank** — `matchgate_rank(sig)`. Hankel-rank-based; O(n³).
 - **Sum-of-Pfaffians evaluator** — `holant_sum_of_pfaffians`, `holant_sum_of_genus_g`. Multilinear in per-vertex signatures.
-- **Field-extension distance** — `field_extension_distance(sigs)`. Promotes Cai–Lu's mod-$p$ phenomenon from solver parameter to output coordinate.
+- **Field-extension distance** — `field_extension_distance(sigs)`. Promotes Cai–Lu's mod-p phenomenon from solver parameter to output coordinate.
 - **Sub-signature coverage** — `signature_coverage`, `configuration_coverage`. Quantifies "matchgate almost everywhere with structured exceptions."
 
 ### Scheduling adapter + SWF parser (v0.1.6–8)
@@ -108,7 +108,7 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 
 ### Time-slot encoding (v0.1.9)
 
-- **`compile_to_holant_time_slot`** — refinement encoding for capacity-bounded scheduling. Collapses matchgate rank from $\lceil c/2 \rceil + 1$ to 1, at the cost of $N \cdot M \cdot C$ variables instead of $N \cdot M$.
+- **`compile_to_holant_time_slot`** — refinement encoding for capacity-bounded scheduling. Collapses matchgate rank from ⌈c/2⌉ + 1 to 1, at the cost of N · M · C variables instead of N · M.
 - Empirically demonstrated **28-orders-of-magnitude reduction in evaluation cost** on the HPC2N P=60 cell.
 
 ### Precedence + exclusion compilation (v0.1.10)
@@ -117,13 +117,23 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - Per exclusion pair `(A, B)`: arity-2 NAND per machine (bipartite encoding) or per same-machine slot pair (time-slot encoding).
 - The full set of standard HPC scheduling primitives — assignment, capacity, precedence, exclusion — is now compilable. Real PWA traces with `preceding_job_number` dependencies can be compiled in full.
 
+### Tropical Holant kernel (v0.2.0a1 — alpha)
+
+The (δ) direction from the admissibility-geometry roadmap: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
+
+- **`holant_tools.semiring`** — `Semiring` dataclass + `StandardSemiring` + `TropicalMinPlusSemiring`.
+- **`pfaffian(M, semiring=...)`** — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett-Reid path (every existing call site unaffected). The `TropicalMinPlusSemiring` path computes **min-weight perfect matching**: the signed Pfaffian sum collapses (no additive inverse → no signs) to the unsigned tropical permanent.
+- **Worked example** — `examples/10-tropical-optimisation/hpc_assignment_min_makespan.py`: a 5-job 5-machine HPC assignment minimising total cost, verified against brute-force enumeration.
+- **Smoke implementation, not yet polynomial-time.** The v0.2.0a1 tropical Pfaffian enumerates matchings in O((n-1)!!) — fine for n ≤ 8 ish. The polynomial-time tropical Pfaffian / Hungarian / tropical-Plücker algorithm is the v0.2.x kernel deliverable.
+
 ### Not yet shipped (the v0.2+ roadmap)
 
 - Non-symmetric arity ≥ 5.
-- Multi-chart coverage of the basis manifold $\mathcal{M}$ (currently a single open chart $u \ne v$).
-- Holant$^*$ / Holant$^c$ variants (auxiliary signatures available).
+- Multi-chart coverage of the basis manifold **M** (currently a single open chart u ≠ v).
+- Holant* / Holant^c variants (auxiliary signatures available).
 - Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
-- **Tropical Holant** — counting → optimisation via $(\min, +)$ semiring. Promotes the framework from exact-count to exact-optimise on bounded-coordinate problems.
+- **Polynomial-time tropical Pfaffian** + tropical `sum_of_pfaffians` + tropical `matchgate_rank` — the kernel polynomialisation that promotes v0.2.0a1's smoke implementation to industrial use, and lifts the full four-coordinate apparatus from counting to argmin.
+- **Weighted-signature scheduling compiler** — extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end.
 - **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 ## Why is this useful?
@@ -140,7 +150,7 @@ See `docs/holant-tools-applications.md` for the full discussion of where matchga
 
 ## What this unlocks: a class of problems that was previously uncomputable
 
-**The empirical claim**: under the v0.1.9 time-slot encoding + v0.1.10 precedence/exclusion compilation, real HPC scheduling instances move from evaluation cost $\sim 10^{40}$ operations (no computer in the next century can do this) to $\sim 10^{13}$ operations (minutes on a workstation). A 28-orders-of-magnitude reduction in evaluation cost — verified on the HPC2N archive from the Parallel Workloads Archive.
+**The empirical claim**: under the v0.1.9 time-slot encoding + v0.1.10 precedence/exclusion compilation, real HPC scheduling instances move from evaluation cost ~10^40 operations (no computer in the next century can do this) to ~10^13 operations (minutes on a workstation). A 28-orders-of-magnitude reduction in evaluation cost — verified on the HPC2N archive from the Parallel Workloads Archive.
 
 This is **exact counting**, not optimisation. So the class of currently-uncomputable problems unlocked is **#P-hard counting / verification / reliability / partition-function problems with bounded-coordinate structure under some encoding**. Eight concrete application domains:
 
@@ -177,7 +187,7 @@ For the empirical demonstration on real Parallel Workloads Archive traces, see `
 
 ## Math
 
-`docs/holant-tools-theory.md` contains the theory: matchgate signatures, the Cai–Lu basis manifold $\mathcal{M} = \mathrm{GL}_2/\!\sim$, the parity-pullback construction in a chart of $\mathcal{M}$, the Grassmann–Plücker matchgate identities for arity 4 (both parity branches, the latter via augmented-Pfaffian), and the Galluccio–Loebl Holant formula for genus-$g$ networks.
+`docs/holant-tools-theory.md` contains the theory: matchgate signatures, the Cai–Lu basis manifold **M = GL_2/~**, the parity-pullback construction in a chart of **M**, the Grassmann–Plücker matchgate identities for arity 4 (both parity branches, the latter via augmented-Pfaffian), and the Galluccio–Loebl Holant formula for genus-g networks.
 
 ## Tests
 
@@ -188,7 +198,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-107 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation).
+115 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel).
 
 ## License
 
