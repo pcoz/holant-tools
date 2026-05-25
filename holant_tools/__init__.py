@@ -123,6 +123,11 @@ from .srp_solver import (
     FieldExtensionDistanceResult,
     field_extension_distance,
 )
+# v0.3.0a4: planar tropical Pfaffian API (signpost; currently dispatches to Edmonds)
+from .tropical import (
+    PlanarTropicalPfaffianResult,
+    planar_tropical_pfaffian,
+)
 from .holant import (
     pfaffian,
     arf_invariant,

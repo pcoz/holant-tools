@@ -36,7 +36,8 @@ References
 from __future__ import annotations
 
 import math
-from typing import List, Optional, Sequence, Tuple
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Tuple
 
 
 __all__ = [
@@ -44,6 +45,9 @@ __all__ = [
     "min_weight_perfect_matching",
     "detect_bipartite_block_structure",
     "extract_bipartite_cost_matrix",
+    # v0.3.0a4: planar tropical Pfaffian API
+    "PlanarTropicalPfaffianResult",
+    "planar_tropical_pfaffian",
 ]
 
 
@@ -385,3 +389,192 @@ def extract_bipartite_cost_matrix(
     matrix C with C[i][j] = M[i, n + j] for i, j in {0, ..., n - 1}.
     """
     return [[matrix[i][n + j] for j in range(n)] for i in range(n)]
+
+
+# ---------------------------------------------------------------------------
+# v0.3.0a4 -- planar tropical Pfaffian API (signpost, NOT a complexity improvement)
+# ---------------------------------------------------------------------------
+#
+# ## STATUS: this is an API surface, not a complexity improvement
+#
+# `planar_tropical_pfaffian` is the planned entry point for a Klein-2007-style
+# O(n^{3/2}) min-weight perfect matching on planar graphs. In v0.3.0a4 the
+# function is **API-only**: it dispatches to the same Edmonds O(n^3) path that
+# `min_weight_perfect_matching` already uses for non-bipartite inputs. The
+# `rotation_system` parameter is recorded in the result for diagnostics but
+# is *not* algorithmically exploited yet.
+#
+# The point of shipping it now is API stability so a future Klein
+# implementation can replace the dispatch internals without breaking
+# downstream code. The result dataclass includes `algorithm_used` and
+# `complexity_class` fields specifically so that downstream tooling can detect
+# which path was taken and adapt.
+#
+# ## Why not just use min_weight_perfect_matching?
+#
+# `min_weight_perfect_matching` is the generic dispatch. `planar_tropical_pfaffian`
+# adds:
+#   1. A formal API for planarity assertion via rotation_system.
+#   2. Result diagnostics (which algorithm dispatched, what complexity class).
+#   3. A migration surface for the future Klein/Borradaile-Klein/Karzanov path.
+#
+# ## What this v0.3.0a4 entry point is NOT
+#
+#   - It is NOT an O(n^{3/2}) implementation. It is currently O(n^3) Edmonds.
+#   - It does NOT verify planarity (no Boyer-Myrvold). It TRUSTS the
+#     rotation_system input.
+#   - It does NOT use tropical Plucker coordinates for stratum-aware speedup
+#     (that is research-grade work in admissibility-geometry private repo).
+#
+# Companion research note (private repo):
+# admissibility-geometry/drafts/tropical_plucker_planar_matchgate.md
+
+
+@dataclass
+class PlanarTropicalPfaffianResult:
+    """Result of `planar_tropical_pfaffian`.
+
+    The `algorithm_used` and `complexity_class` fields are the migration-stable
+    signal: downstream code that branches on planar vs generic should read
+    these rather than assume a complexity class.
+
+    Attributes:
+        min_cost: minimum-weight perfect matching cost, or math.inf if no
+            perfect matching exists.
+        matching: list of (i, j) edge tuples in the optimal matching with i<j.
+        n_vertices: number of vertices in the input.
+        algorithm_used: identifier of the path taken. v0.3.0a4 values:
+            "edmonds_networkx" (generic O(n^3)), "trivial_empty", or
+            "trivial_odd_dim". Future versions may add "klein_planar".
+        is_planar_asserted: True iff a rotation_system was supplied (the
+            user *asserted* planarity; v0.3.0a4 does NOT verify).
+        complexity_class: short descriptor of runtime class for the actual
+            path taken. v0.3.0a4: always reflects the generic O(n^3) path.
+            Future: reflects the planar specialisation when implemented.
+    """
+
+    min_cost: float
+    matching: List[Tuple[int, int]]
+    n_vertices: int
+    algorithm_used: str
+    is_planar_asserted: bool
+    complexity_class: str
+
+
+def planar_tropical_pfaffian(
+    weights: Sequence[Sequence[float]],
+    rotation_system: Optional[Dict[int, List[int]]] = None,
+    tropical_zero: float = math.inf,
+) -> PlanarTropicalPfaffianResult:
+    """Tropical (min-weight) Pfaffian for a planar matchgate network -- API stub.
+
+    **v0.3.0a4 STATUS**: API surface only. This function dispatches to the
+    generic Edmonds-via-NetworkX path at O(n^3). The Klein-2007-style
+    O(n^{3/2}) planar algorithm is not yet implemented. The `rotation_system`
+    argument is recorded for diagnostics but **not algorithmically exploited**.
+
+    The function is shipped now so that:
+      1. Downstream code can adopt the API today; a future release will swap
+         the dispatch internals without breaking callers.
+      2. Result objects carry `algorithm_used` and `complexity_class` fields
+         so callers can detect which path was taken.
+
+    Args:
+        weights: a symmetric 2D sequence of edge weights. `weights[i][j]` is
+            the cost of edge (i, j); `tropical_zero` (default math.inf) marks
+            absent edges. Must be symmetric.
+        rotation_system: optional dict mapping each vertex to the cyclic
+            counter-clockwise order of its neighbours, the standard
+            combinatorial representation of a planar embedding. If supplied,
+            the graph is *asserted* planar (not verified). If None, treated
+            as potentially non-planar; dispatch is currently identical either
+            way.
+        tropical_zero: marker for absent edges. Defaults to math.inf.
+
+    Returns:
+        PlanarTropicalPfaffianResult.
+
+    Raises:
+        ImportError: if NetworkX is not installed (the current generic
+            Edmonds path requires it; the future Klein path will not).
+
+    Future work (post-v0.3.0a4):
+      - Replace the dispatch with planar-specialised algorithms:
+        Klein 2007 (cardinality), Karzanov (bipartite planar), or
+        Borradaile-Klein (general weighted planar). Target O(n^{3/2}).
+      - Optional Boyer-Myrvold planarity verification when rotation_system
+        is supplied; reject non-planar input with a clear error.
+      - Tropical-Plucker stratum identification for further specialisation
+        on exceptional strata (e.g., the 12 conservation-class families in
+        the private repo's conservation-rank theorem).
+    """
+    n = len(weights)
+    if n == 0:
+        return PlanarTropicalPfaffianResult(
+            min_cost=0.0, matching=[], n_vertices=0,
+            algorithm_used="trivial_empty",
+            is_planar_asserted=rotation_system is not None,
+            complexity_class="O(1)",
+        )
+    if n % 2 != 0:
+        return PlanarTropicalPfaffianResult(
+            min_cost=math.inf, matching=[], n_vertices=n,
+            algorithm_used="trivial_odd_dim",
+            is_planar_asserted=rotation_system is not None,
+            complexity_class="O(1)",
+        )
+
+    is_planar_asserted = rotation_system is not None
+
+    # Dispatch -- currently identical to the generic Edmonds path. Future
+    # work routes to a planar algorithm when is_planar_asserted=True AND
+    # an O(n^{3/2}) Klein-style implementation is in place.
+    try:
+        import networkx as nx
+    except ImportError as e:
+        raise ImportError(
+            "planar_tropical_pfaffian requires networkx (optional dep). "
+            "Install via: pip install 'holant-tools[networkx]'. (The future "
+            "Klein-2007 planar implementation will not require networkx.)"
+        ) from e
+
+    G = nx.Graph()
+    G.add_nodes_from(range(n))
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            w = weights[i][j]
+            if math.isinf(w) and w > 0:
+                continue
+            if w == tropical_zero:
+                continue
+            # Negate so max_weight_matching finds min-weight matching.
+            G.add_edge(i, j, weight=-float(w))
+
+    matching_set = nx.max_weight_matching(G, maxcardinality=True)
+    if len(matching_set) != n // 2:
+        return PlanarTropicalPfaffianResult(
+            min_cost=math.inf, matching=[], n_vertices=n,
+            algorithm_used="edmonds_networkx",
+            is_planar_asserted=is_planar_asserted,
+            complexity_class="O(n^3) generic",
+        )
+
+    edges: List[Tuple[int, int]] = []
+    total = 0.0
+    for u, v in matching_set:
+        i, j = (u, v) if u < v else (v, u)
+        edges.append((i, j))
+        total += float(weights[i][j])
+
+    edges.sort()
+    return PlanarTropicalPfaffianResult(
+        min_cost=total,
+        matching=edges,
+        n_vertices=n,
+        algorithm_used="edmonds_networkx",
+        is_planar_asserted=is_planar_asserted,
+        complexity_class=(
+            "O(n^3) generic (v0.3.0a4 API stub; Klein O(n^{3/2}) is future work)"
+        ),
+    )

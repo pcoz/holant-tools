@@ -2,6 +2,55 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a4] — 2026-05-25 (alpha)
+
+**Planar tropical Pfaffian API (signpost release).** Ships the `planar_tropical_pfaffian` entry point and `PlanarTropicalPfaffianResult` dataclass so that downstream code can adopt the API today; a future release will fill in the planar O(n^{3/2}) algorithm without breaking callers.
+
+### Honest scope — this is an API surface, not a complexity improvement
+
+> The function currently dispatches to the **same Edmonds-via-NetworkX O(n³) path** that `min_weight_perfect_matching` already uses. The `rotation_system` parameter is *recorded* in the result for diagnostics but **not algorithmically exploited yet**. The "planar" adjective in the function name is currently aspirational.
+
+What this release ships:
+
+1. The API: `planar_tropical_pfaffian(weights, rotation_system=None, tropical_zero=math.inf)`.
+2. The result dataclass: `PlanarTropicalPfaffianResult` with `min_cost`, `matching`, `n_vertices`, `algorithm_used`, `is_planar_asserted`, `complexity_class`. The last three are migration-stable signals: downstream code branching on planar-vs-generic should read these rather than assume.
+3. Trivial-input handling (empty graph → 0.0, odd-dim → infeasible).
+
+What this release does **not** ship:
+
+- ❌ Klein 2007 O(n^{3/2}) planar matching algorithm. That's a multi-month engineering project (planar separators, recursive r-divisions, shortest-path-tree decomposition).
+- ❌ Boyer-Myrvold planarity verification. The function *trusts* the supplied rotation system.
+- ❌ Tropical-Plücker stratum identification for further specialisation (research-grade work tracked in admissibility-geometry private repo).
+
+### Why ship the API now?
+
+API stability. Once Klein-2007-style implementation lands, the dispatch internals swap without changing the function signature or result schema. Code written against v0.3.0a4 will keep working.
+
+The `algorithm_used` and `complexity_class` fields exist *specifically* so callers can detect which path was taken:
+- v0.3.0a4: `algorithm_used="edmonds_networkx"`, `complexity_class="O(n^3) generic (v0.3.0a4 API stub; Klein O(n^{3/2}) is future work)"`
+- Future: `algorithm_used="klein_planar"`, `complexity_class="O(n^{3/2}) planar"`
+
+### Companion research note (private repo)
+
+`admissibility-geometry/drafts/tropical_plucker_planar_matchgate.md` sketches the tropical-Plücker theory for matchgate signatures. The two NotImplementedError stubs from that prototype (`_tropical_plucker_coordinate`, `_identify_tropical_matchgate_stratum`) are intentionally NOT migrated to public — they're research-grade signposts, not callable functionality.
+
+### Tests
+
+5 new tests, **202 tests total**, all passing:
+* 4-cycle planar matching produces the expected min-cost matching
+* Odd-dim input correctly returns infeasible (math.inf) via trivial dispatch
+* Empty input returns trivial 0.0 cost
+* `is_planar_asserted` correctly tracks whether `rotation_system` was supplied
+* `complexity_class` string reflects the current (non-Klein) dispatch
+
+### What this v0.3.0a4 alpha closes (and what remains)
+
+✓ **Closed**: API surface for the planar tropical Pfaffian. Future Klein/Borradaile-Klein implementations replace internals.
+
+⏳ **Remaining**: the actual O(n^{3/2}) algorithm (Klein 2007 cardinality, Karzanov bipartite, Borradaile-Klein weighted); Boyer-Myrvold planarity verification; tropical-Plücker stratum identification.
+
+Version bumped to 0.3.0a4. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable.
+
 ## [0.3.0a3] — 2026-05-25 (alpha)
 
 **Holant^c variant (free pinning).** Adds explicit support for the Holant^c problem class — the Holant problem family parametrised by F where the two pinning unary signatures δ_0 = (1, 0) and δ_1 = (0, 1) are freely available. Matchgate-realisability of `F ∪ {δ_0, δ_1}` is *strictly stronger* than matchgate-realisability of F alone, which is why Holant^c is #P-hard for almost all F (the Cai-Lu-Xia dichotomy outcome). The new SRP procedures detect this.

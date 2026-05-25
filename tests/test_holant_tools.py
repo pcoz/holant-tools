@@ -2210,6 +2210,77 @@ def test_v030a3_holant_c_notes_label_correctly():
     print(f"  test_v030a3_holant_c_notes_label_correctly: OK")
 
 
+def test_v030a4_planar_pfaffian_4_cycle():
+    """4-cycle 0-1-2-3-0 with weights {1, 2, 1, 2}: min matching {0-1, 2-3} = 2."""
+    import math
+    from holant_tools import planar_tropical_pfaffian
+    W = [[math.inf]*4 for _ in range(4)]
+    W[0][1] = W[1][0] = 1.0
+    W[1][2] = W[2][1] = 2.0
+    W[2][3] = W[3][2] = 1.0
+    W[3][0] = W[0][3] = 2.0
+    rot = {0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}
+    r = planar_tropical_pfaffian(W, rotation_system=rot)
+    assert r.min_cost == 2.0
+    assert r.matching == [(0, 1), (2, 3)]
+    assert r.is_planar_asserted is True
+    assert r.algorithm_used == "edmonds_networkx"
+    print(f"  test_v030a4_planar_pfaffian_4_cycle: OK")
+
+
+def test_v030a4_planar_pfaffian_odd_dim_infeasible():
+    """Odd-dim graph cannot have a perfect matching."""
+    import math
+    from holant_tools import planar_tropical_pfaffian
+    W = [[math.inf]*3 for _ in range(3)]
+    W[0][1] = W[1][0] = 1.0
+    W[1][2] = W[2][1] = 1.0
+    r = planar_tropical_pfaffian(W)
+    assert math.isinf(r.min_cost)
+    assert r.matching == []
+    assert r.algorithm_used == "trivial_odd_dim"
+    print(f"  test_v030a4_planar_pfaffian_odd_dim_infeasible: OK")
+
+
+def test_v030a4_planar_pfaffian_empty_trivial():
+    """Empty input: min_cost=0.0, no edges, trivial dispatch."""
+    from holant_tools import planar_tropical_pfaffian
+    r = planar_tropical_pfaffian([])
+    assert r.min_cost == 0.0
+    assert r.matching == []
+    assert r.n_vertices == 0
+    assert r.algorithm_used == "trivial_empty"
+    print(f"  test_v030a4_planar_pfaffian_empty_trivial: OK")
+
+
+def test_v030a4_planar_pfaffian_planar_assertion_flag():
+    """is_planar_asserted tracks whether rotation_system was supplied."""
+    import math
+    from holant_tools import planar_tropical_pfaffian
+    W = [[math.inf]*2 for _ in range(2)]
+    W[0][1] = W[1][0] = 5.0
+    r_no_rot = planar_tropical_pfaffian(W)
+    r_with_rot = planar_tropical_pfaffian(W, rotation_system={0: [1], 1: [0]})
+    assert r_no_rot.is_planar_asserted is False
+    assert r_with_rot.is_planar_asserted is True
+    # Dispatch identical for now -- the assertion is purely diagnostic.
+    assert r_no_rot.min_cost == r_with_rot.min_cost == 5.0
+    print(f"  test_v030a4_planar_pfaffian_planar_assertion_flag: OK")
+
+
+def test_v030a4_planar_pfaffian_complexity_class_string():
+    """complexity_class string must reflect the current (non-Klein) dispatch."""
+    import math
+    from holant_tools import planar_tropical_pfaffian
+    W = [[math.inf]*2 for _ in range(2)]
+    W[0][1] = W[1][0] = 1.0
+    r = planar_tropical_pfaffian(W, rotation_system={0: [1], 1: [0]})
+    # Must mention generic / Edmonds / non-Klein status so downstream tooling
+    # can detect that the current path is not yet O(n^{3/2}).
+    assert "generic" in r.complexity_class or "stub" in r.complexity_class
+    print(f"  test_v030a4_planar_pfaffian_complexity_class_string: OK")
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -3502,7 +3573,13 @@ def run_all():
     test_v030a3_holant_c_eq2_infeasible_both_charts()
     test_v030a3_holant_c_empty_f_still_infeasible()
     test_v030a3_holant_c_notes_label_correctly()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3).")
+    print(" v0.3.0a4 -- planar tropical Pfaffian API (signpost; dispatches to Edmonds):")
+    test_v030a4_planar_pfaffian_4_cycle()
+    test_v030a4_planar_pfaffian_odd_dim_infeasible()
+    test_v030a4_planar_pfaffian_empty_trivial()
+    test_v030a4_planar_pfaffian_planar_assertion_flag()
+    test_v030a4_planar_pfaffian_complexity_class_string()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3 + v0.3.0a4).")
 
 
 if __name__ == "__main__":
