@@ -75,12 +75,12 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.2.0 — current stable)
+## Scope (v0.3.0a0 — current alpha; v0.2.0 is current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 
 - Symmetric matchgate signatures, **any arity**. Cai–Lu Theorem 2.5 (necessary) + Theorem 4.1 (sufficient, polynomial-time SRP).
-- Non-symmetric matchgate signatures, **arity ≤ 4**, both parity branches, with the full Grassmann–Plücker matchgate identities.
+- Non-symmetric matchgate signatures, **arity ≤ 4** with hand-coded Grassmann–Plücker identities (both parity branches). **v0.3.0a0 extends to arity ≥ 5** via the general Plücker enumeration (`matchgate_identities_arity_n_even`/`_odd`).
 - Galluccio–Loebl Holant evaluator for **genus-g matchgate networks** (signed Pfaffian sum over 2^(2g) spin structures).
 - Hardness-candidate screening across **Q-bar** + small finite fields.
 - **Automatic Kasteleyn-orientation construction** from a planar embedding (rotation system) — `kasteleyn_orient()`.
@@ -227,7 +227,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-177 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module + rostering domain module + MDM domain module).
+181 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module + rostering domain module + MDM domain module).
 
 ## License
 

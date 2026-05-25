@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0a0"
 
 from .semiring import (
     Semiring,
@@ -201,6 +201,9 @@ from .non_symmetric import (
     realizability_subvariety_non_symmetric,
     matchgate_identity_arity_4_even,
     matchgate_identity_arity_4_odd,
+    # v0.3.0a0: general-arity Plücker matchgate identities (arity >= 5)
+    matchgate_identities_arity_n_even,
+    matchgate_identities_arity_n_odd,
 )
 from .hardness import (
     HardnessReport,

@@ -233,6 +233,160 @@ def matchgate_identity_arity_4_odd(tau: Dict[BitString, object]):
     )
 
 
+def matchgate_identities_arity_n_even(
+    tau: Dict[BitString, object], arity: int,
+) -> List[object]:
+    """Enumerate all 4-term Plücker matchgate identities for even-parity arity n.
+
+    For each 4-subset {a, b, c, d} of positions and each even-cardinality
+    subset S of the remaining positions, the Plücker / Grassmann-Plücker
+    identity is
+
+        τ(S) · τ(S ∪ {a,b,c,d}) - τ(S ∪ {a,b}) · τ(S ∪ {c,d})
+            + τ(S ∪ {a,c}) · τ(S ∪ {b,d}) - τ(S ∪ {a,d}) · τ(S ∪ {b,c}) = 0.
+
+    Here τ(T) denotes the τ-entry indexed by the bit string with 1s at
+    positions in T. All eight entries have the same parity (= |S| mod 2),
+    so the identity stays within one parity branch.
+
+    For arity 4, this gives one identity: abcd = {0,1,2,3}, S = ∅.
+    Reproduces `matchgate_identity_arity_4_even` exactly.
+
+    For arity 5 even-parity, this gives 5 identities (one per choice of
+    4-subset from 5 positions, with S = ∅ — the remaining single position
+    has odd cardinality 1, so no nonempty S works).
+
+    For arity 6 even-parity, this gives 30 identities (15 four-subsets
+    × 2 choices of S: empty, or the two-remaining-positions set).
+
+    For arity n, the count is `C(n,4) × |{ even-cardinality subsets of (n-4) positions }|`
+    = `C(n,4) × 2^{n-5}` for n ≥ 5.
+
+    By Plücker's classical result (the quadratic Plücker relations cut out
+    the Grassmannian), this enumeration is **complete** for cutting out
+    the even-parity matchgate variety inside the affine space of signatures.
+
+    Args:
+        tau: dict of 2^n entries indexed by length-n bit strings.
+        arity: signature arity n.
+
+    Returns:
+        List of expanded sympy polynomials, each = 0 on a matchgate-realisable
+        even-parity signature.
+    """
+    from itertools import combinations
+    n = arity
+    if n < 4:
+        return []  # below arity 4, parity-only suffices
+
+    identities: List[object] = []
+    positions = tuple(range(n))
+
+    for abcd in combinations(positions, 4):
+        a, b, c, d = abcd
+        remaining = tuple(p for p in positions if p not in abcd)
+        # Enumerate subsets S of `remaining` of even cardinality.
+        for s_size in range(0, len(remaining) + 1, 2):
+            for s_set in combinations(remaining, s_size):
+                # Build the 8 bit-string entries.
+                def make_bits(extras=()):
+                    bits = [0] * n
+                    for p in s_set:
+                        bits[p] = 1
+                    for p in extras:
+                        bits[p] = 1
+                    return tuple(bits)
+
+                bs_S       = make_bits([])
+                bs_Sabcd   = make_bits([a, b, c, d])
+                bs_Sab     = make_bits([a, b])
+                bs_Scd     = make_bits([c, d])
+                bs_Sac     = make_bits([a, c])
+                bs_Sbd     = make_bits([b, d])
+                bs_Sad     = make_bits([a, d])
+                bs_Sbc     = make_bits([b, c])
+
+                identity = (
+                    tau[bs_S] * tau[bs_Sabcd]
+                    - tau[bs_Sab] * tau[bs_Scd]
+                    + tau[bs_Sac] * tau[bs_Sbd]
+                    - tau[bs_Sad] * tau[bs_Sbc]
+                )
+                identities.append(expand(identity))
+    return identities
+
+
+def matchgate_identities_arity_n_odd(
+    tau: Dict[BitString, object], arity: int,
+) -> List[object]:
+    """Enumerate all 4-term Plücker matchgate identities for odd-parity arity n.
+
+    Same enumeration as the even case, but with **|S| odd**. The 8 bit-string
+    entries all have odd cardinality (= |S| + 0, 2, or 4 of which 0 and 4 keep
+    parity), so the identity stays within the odd-parity branch.
+
+    For arity 4 odd-parity, `|remaining| = 0`, so no odd-size S exists from this
+    enumeration. The arity-4 odd identity that DOES exist is derived via the
+    augmented-Pfaffian framework (a virtual position ω with τ(ω) = 1 makes
+    arity 4 effectively arity 5 even, and the resulting Plücker identity is
+    not in this enumeration). See `matchgate_identity_arity_4_odd` for that
+    case.
+
+    For arity 5 odd-parity, this enumeration gives 5 identities (one per
+    4-subset, with S = {the remaining 1 position}, |S| = 1 odd ✓).
+
+    For arity 6 odd-parity, this gives 30 identities (15 four-subsets × 2
+    one-element subsets of remaining 2 positions).
+
+    Args:
+        tau: dict of 2^n entries indexed by length-n bit strings.
+        arity: signature arity n.
+
+    Returns:
+        List of expanded sympy polynomials, each = 0 on a matchgate-realisable
+        odd-parity signature.
+    """
+    from itertools import combinations
+    n = arity
+    if n < 4:
+        return []
+
+    identities: List[object] = []
+    positions = tuple(range(n))
+
+    for abcd in combinations(positions, 4):
+        a, b, c, d = abcd
+        remaining = tuple(p for p in positions if p not in abcd)
+        # Enumerate subsets S of `remaining` of odd cardinality.
+        for s_size in range(1, len(remaining) + 1, 2):
+            for s_set in combinations(remaining, s_size):
+                def make_bits(extras=()):
+                    bits = [0] * n
+                    for p in s_set:
+                        bits[p] = 1
+                    for p in extras:
+                        bits[p] = 1
+                    return tuple(bits)
+
+                bs_S       = make_bits([])
+                bs_Sabcd   = make_bits([a, b, c, d])
+                bs_Sab     = make_bits([a, b])
+                bs_Scd     = make_bits([c, d])
+                bs_Sac     = make_bits([a, c])
+                bs_Sbd     = make_bits([b, d])
+                bs_Sad     = make_bits([a, d])
+                bs_Sbc     = make_bits([b, c])
+
+                identity = (
+                    tau[bs_S] * tau[bs_Sabcd]
+                    - tau[bs_Sab] * tau[bs_Scd]
+                    + tau[bs_Sac] * tau[bs_Sbd]
+                    - tau[bs_Sad] * tau[bs_Sbc]
+                )
+                identities.append(expand(identity))
+    return identities
+
+
 def realizability_subvariety_non_symmetric(sig: NonSymmetricSignature) -> Subvariety:
     """Build the realisability subvariety B(sigma) in the (u, v) chart of M.
 
@@ -274,10 +428,22 @@ def realizability_subvariety_non_symmetric(sig: NonSymmetricSignature) -> Subvar
     if zero_b in tau:
         odd_eqs.insert(0, tau[zero_b])
 
-    # Arity-4 matchgate identities (Grassmann-Pluecker, Cai-Lu Thm 2.2).
+    # Matchgate identities (Grassmann-Plücker / Cai-Lu Thm 2.2).
+    #
+    # Arity 4: hand-coded identities -- both parities. The odd-parity case
+    # uses the augmented-Pfaffian framework; that one identity does NOT fall
+    # out of the general Plücker enumeration below.
+    #
+    # Arity >= 5: general Plücker enumeration via matchgate_identities_arity_n_*.
+    # Both parities covered for arity 5+ via the standard enumeration; the
+    # augmented-Pfaffian "weight-1 paired with weight-3" identities of arity
+    # 4 odd-parity are extended by the general enumeration for arity 5+ odd.
     if n == 4:
         even_eqs.append(expand(matchgate_identity_arity_4_even(tau)))
         odd_eqs.append(expand(matchgate_identity_arity_4_odd(tau)))
+    elif n >= 5:
+        even_eqs.extend(matchgate_identities_arity_n_even(tau, n))
+        odd_eqs.extend(matchgate_identities_arity_n_odd(tau, n))
 
     from .signatures import Signature
     proxy = Signature(values=(0,) * (n + 1), kind=sig.kind, name=sig.name or f"<non-sym arity {n}>")

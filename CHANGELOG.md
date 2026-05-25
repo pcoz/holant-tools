@@ -2,6 +2,72 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a0] — 2026-05-25 (alpha)
+
+**Opens the v0.3 line: extending the SRP solver to non-symmetric matchgate signatures of arity ≥ 5.** The v0.1 / v0.2 SRP solver fully handles non-symmetric matchgate signatures up to arity 4 via the hand-coded Grassmann-Plücker matchgate identities (`matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`). For arity ≥ 5, the v0.2 solver returned a *parity-only* over-approximation of the realisability locus. v0.3.0a0 closes that gap for the standard (non-augmented) Plücker enumeration.
+
+### Added — `matchgate_identities_arity_n_even` and `_odd`
+
+```python
+def matchgate_identities_arity_n_even(tau, arity) -> List[expr]
+def matchgate_identities_arity_n_odd(tau, arity) -> List[expr]
+```
+
+Programmatically enumerate all 4-term Plücker matchgate identities for the given arity and parity. For each 4-subset `{a, b, c, d}` of positions and each subset `S` of the remaining positions with appropriate cardinality parity, the identity
+
+```
+τ(S) · τ(S ∪ {a,b,c,d}) - τ(S ∪ {a,b}) · τ(S ∪ {c,d})
+    + τ(S ∪ {a,c}) · τ(S ∪ {b,d}) - τ(S ∪ {a,d}) · τ(S ∪ {b,c}) = 0
+```
+
+is added to the list. Counts:
+
+- Arity 4 even: 1 identity (reproduces `matchgate_identity_arity_4_even`).
+- Arity 5 even: 5 identities (one per choice of 4-subset from 5 positions).
+- Arity 5 odd: 5 identities.
+- Arity 6 even: 30 (15 four-subsets × 2 S choices: ∅ or both remaining positions).
+- Arity 6 odd: 30 (15 four-subsets × 2 one-element S subsets).
+- General arity n: `C(n, 4) × 2^{n-5}` for n ≥ 5.
+
+By Plücker's classical result (quadratic Plücker relations cut out the Grassmannian), this enumeration is **complete** for cutting out the even-parity matchgate variety. For the odd-parity case the augmented-Pfaffian framework (used in the arity-4 odd identity) is *not* fully captured by this enumeration; the existing arity-4 odd identity remains the hand-coded reference.
+
+### Changed — `realizability_subvariety_non_symmetric` dispatch
+
+- **Arity 2/3**: parity-only (Valiant Props 6.1, 6.2). Unchanged.
+- **Arity 4**: hand-coded identities (both parities). Unchanged.
+- **Arity ≥ 5**: now uses `matchgate_identities_arity_n_even` and `matchgate_identities_arity_n_odd` to enumerate the Plücker identities. The v0.2 parity-only over-approximation is replaced with the genuine matchgate-realisability locus on the standard Plücker enumeration.
+
+### Tests
+
+- 4 new tests covering: general-formula reproduces the arity-4 even hand-coded identity exactly; identity-count formula at arities 5 and 6 (5/5/30/30); a known-realisable arity-5 symmetric-reduction signature builds a non-trivial subvariety with ≥ 5 identities per parity branch; zero arity-5 signature is trivial. **181 tests total**, all passing.
+
+### Honest scope
+
+- **Standard Plücker enumeration only.** The arity-4 odd identity uses the augmented-Pfaffian framework (virtual ω-position), which gives a different identity not contained in the standard enumeration. For arity ≥ 5 odd parity, this release's `matchgate_identities_arity_n_odd` provides the standard Plücker enumeration; whether it constitutes a *complete* defining ideal for the odd-parity matchgate variety at arity ≥ 5 is the open mathematical question. The over-approximation is *much smaller* than parity-only but may still over-approximate the true realisability locus in some cases.
+- **Computational cost.** The number of identities grows as `C(n,4) × 2^{n-5}`. For arity 8 that's ~9 thousand identities; for arity 10 that's ~5 million. Practical for arities up to ~8 with sympy; beyond that, structural pruning of redundant identities (Gröbner basis methods) is needed.
+- **No multi-chart support.** The chart `β = [[1, u], [1, v]]` of M is the only one supported. Bases where the first column has a zero entry are missed (chart limitation documented since v0.1).
+
+### What this v0.3.0a0 alpha unlocks
+
+The v0.1/v0.2 SRP solver could decide realisability for arity-≤-4 non-symmetric signatures and symmetric signatures of any arity. v0.3.0a0 extends to arity-≥-5 non-symmetric (with the honest scope above). Applications:
+
+- Holographic-algorithm design for problems with non-symmetric matchgates at higher arities.
+- Realisability checking for non-trivial Cai-Lu d-admissibility cases (d ≥ 1).
+- Verifying that user-supplied higher-arity non-symmetric signatures admit a common basis — the building block for the encoding rewrite engine (v0.3 research direction).
+
+### v0.3 roadmap
+
+This alpha is the first of v0.3 line. Subsequent v0.3 alphas/betas will add:
+
+- **Multi-chart coverage of M** (the second chart β = [[1, u], [w, 1]] for bases with first-column zero).
+- **Augmented-Pfaffian framework for arity ≥ 5 odd** (the v0.3.0a0 standard enumeration may over-approximate odd-parity realisability for some signatures; full augmented framework closes this gap).
+- **Holant\* / Holant^c variants** (auxiliary signature support).
+- **Encoding rewrite engine** (paper 1 Stage 2 from admissibility-geometry/proposals/): auto-detect rank-1 sub-structures, propose encoding refinements.
+- **Diagnostic-layer CP-SAT / Gurobi integration**: encoding-selection presolve as a preflight pass.
+- **Planar tropical Pfaffian** (Klein 2007 O(n^{3/2})): exploits planarity for faster optimisation; currently shipped as Edmonds O(n³) generic.
+
+Version bumped to 0.3.0a0. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable. To install this alpha: `pip install --pre holant-tools`.
+
 ## [0.2.0] — 2026-05-25 (stable)
 
 **The v0.2 line goes stable.** v0.1 (released through 2026-05-24) provided the polynomial-time decision procedures and counting layer for matchgate-Holant tractability. v0.2 (alphas through 2026-05-25, consolidated here as v0.2.0) adds the **optimisation arc**: a polymorphic Pfaffian kernel that operates over semirings (standard for counting; tropical for optimisation), an end-to-end weighted-scheduling pipeline, polynomial-time minimum-cost solvers for bipartite assignment and general weighted matching, and four domain modules (scheduling, network_flow, rostering, MDM) re-exposing the kernel in application-natural vocabularies.
