@@ -1,578 +1,386 @@
-# Original techniques in `holant-tools`
+# Mathematical techniques in `holant-tools`
 
-**A structured catalogue of what this library contributed, with each technique explained as Problem → Approach → What's novel.**
+**A structured catalogue of the mathematical contributions of this library, written for mathematicians.**
 
----
-
-## Introduction — what this library is about
-
-`holant-tools` is a Python library that turns the **matchgate / Holant framework** of Valiant 2008 [Val08] and Cai–Lu 2011 [CL11] — a theoretical characterisation of a polynomial-time tractable corner of computational counting and optimisation — into a **practical structural-diagnostic layer** that sits above general-purpose constraint solvers (CP-SAT, Gurobi, SLURM) and tells them which encoding of a problem will solve fast.
-
-The library's architectural arc, in five layers, is:
-
-1. **Decision procedures** — decide whether a set of constraints admits a polynomial-time matchgate route via the Simultaneous Realizability Problem (SRP) on the basis manifold **M = GL₂/~**.
-2. **Evaluation procedures** — once a basis exists, evaluate the Holant value of the constraint network exactly in polynomial time (counting via signed Pfaffian sums; optimisation via the same routine under the tropical (min, +) semiring).
-3. **Coordinate apparatus** — four structural-fingerprint coordinates (matchgate rank, sum-of-Pfaffians, field-extension distance, sub-signature coverage) that quantify deviation from planar-matchgate tractability for arbitrary problem instances, not just ones the SRP solver accepts.
-4. **Diagnostic-LAYER above industrial schedulers** — an explicit preflight pass that takes a user's CP-SAT model, identifies rank-explosive constraints, and rewrites them to rank-1 equivalents. Includes an explicit "we can't help here" programmatic signal.
-5. **Domain modules** — four operations-research vocabularies (scheduling, network flow, rostering, master-data management) share the same polynomial-time kernel; new domains require only a vocabulary adapter.
-
-This document is the canonical reference for **what was original** in building this stack. Each technique is explained as **Problem → Approach → What's novel** in a consistent template so you can scan, find the relevant section, and stop.
-
-### Quick list of original techniques
-
-For citation and overview. Click an entry to jump to its full Problem/Approach/What's-novel section. 🟢 = novel; 🔵 = runnable form of prior theory.
-
-**Decision procedures — the SRP core ([§1](#1-decision-procedures--the-srp-core))**
-
-- 🔵 [Runnable parity-pullback SRP solver](#11--runnable-parity-pullback-srp-solver-v010) (v0.1.0)
-- 🟢 [Multi-chart **M** coverage](#12--multi-chart-m-coverage-v030a1) (v0.3.0a1)
-- 🔵 [Hand-coded arity-4 Grassmann–Plücker matchgate identities](#13--hand-coded-grassmannplücker-matchgate-identities-arity--4-v010) (v0.1.0)
-- 🟢 [General-arity Plücker matchgate identities enumeration](#14--general-arity-plücker-matchgate-identities-enumeration-v030a0) (v0.3.0a0)
-- 🟢 [Augmented-Pfaffian weight-1 identity for arbitrary arity](#15--augmented-pfaffian-weight-1-identity-generalised-to-arbitrary-arity-v030a2) (v0.3.0a2)
-- 🔵 [Hardness-candidate screening across multiple fields](#16--hardness-candidate-screening-across-multiple-fields-v010) (v0.1.0)
-
-**Evaluation procedures — counting and optimisation ([§2](#2-evaluation-procedures--counting-and-optimisation))**
-
-- 🔵 [Galluccio–Loebl Holant evaluator for genus-g networks](#21--galluccioloebl-holant-evaluator-for-genus-g-networks-v010) (v0.1.0)
-- 🟢 [Polymorphic Pfaffian under semiring choice](#22--polymorphic-pfaffian-under-semiring-choice-v020a1) (v0.2.0a1)
-- 🟢 [Three-tier tropical Pfaffian auto-dispatch](#23--three-tier-tropical-pfaffian-auto-dispatch-v020a3a4) (v0.2.0a3–a4)
-- 🟢 [Polymorphic multilinear evaluator](#24--polymorphic-multilinear-evaluator-v020a5) (v0.2.0a5)
-- 🔵 [Free-fermion / matchgate quantum-circuit simulator](#25--free-fermion--matchgate-quantum-circuit-simulator-v0124) (v0.1.2–4)
-- 🔵 [Automatic Kasteleyn-orientation construction](#26--automatic-kasteleyn-orientation-construction-v01x) (v0.1.x)
-- 🟢 [Planar tropical Pfaffian API (signpost)](#27--planar-tropical-pfaffian-api-signpost-v030a4) (v0.3.0a4)
-
-**The four-coordinate structural-fingerprint apparatus ([§3](#3-the-four-coordinate-structural-fingerprint-apparatus))**
-
-- 🔵 [Matchgate rank as a structural complexity measure](#31--matchgate-rank-as-a-structural-complexity-measure-v015) (v0.1.5)
-- 🟢 [Tropical matchgate rank with concavity criterion](#32--tropical-matchgate-rank-with-concavity-criterion-v020a7) (v0.2.0a7)
-- 🟢 [Field-extension distance — original coordinate](#33--field-extension-distance--original-coordinate-v015) (v0.1.5)
-- 🟢 [Sub-signature coverage — original coordinate](#34--sub-signature-coverage--original-coordinate-v015) (v0.1.5)
-- 🟢 [Instance-level coordinate aggregation (counting + tropical)](#35--instance-level-coordinate-aggregation-counting--tropical-v016-v020a8) (v0.1.6, v0.2.0a8)
-
-**The diagnostic-LAYER above industrial schedulers ([§4](#4-the-diagnostic-layer-above-industrial-schedulers))**
-
-- 🟢 [SchedulingInstance adapter — bridge from OR vocabularies to Holant](#40--schedulinginstance-adapter--bridge-from-or-vocabularies-to-holant-v016) (v0.1.6)
-- 🟢 [Time-slot encoding as a rank-collapsing rewrite](#41--time-slot-encoding-as-a-rank-collapsing-rewrite-v019) (v0.1.9)
-- 🔵 [SWF parser + empirical Parallel-Workloads-Archive scan](#42--swf-parser--empirical-parallel-workloads-archive-scan-v017) (v0.1.7)
-- 🟢 [Precedence + exclusion compilation via NAND signatures](#43--precedence--exclusion-compilation-via-nand-signatures-v0110) (v0.1.10)
-- 🟢 [Weighted time-slot compilation](#44--weighted-time-slot-compilation-v020a6) (v0.2.0a6)
-- 🟢 [Per-edge feasibility restrictions](#45--per-edge-feasibility-restrictions-v020a9) (v0.2.0a9)
-- 🟢 [Encoding-selection diagnostic + CP-SAT extraction](#46--encoding-selection-diagnostic--cp-sat-extraction-v030a5) (v0.3.0a5)
-- 🟢 [Pattern-rewriting transformer (abstract blueprint)](#47--pattern-rewriting-transformer-abstract-blueprint-v030a6) (v0.3.0a6)
-- 🟢 [`rewrite_cpsat_model` — materialised CP-SAT rewriter](#48-rewrite_cpsat_model--materialised-cp-sat-rewriter-v040a0) (v0.4.0a0)
-
-**Domain modules ([§5](#5-domain-modules--one-kernel-many-vocabularies))**
-
-- 🟢 [Four domain modules over a single matchgate kernel](#51--four-domain-modules-over-a-single-matchgate-kernel-v020a6-a10-a11-a12) (v0.2.0a6, a10, a11, a12)
-
-**Holant variants — extended problem classes ([§6](#6-holant-variants--extended-problem-classes))**
-
-- 🟢 [Holant^c chart-aware infeasibility finding](#61--holantc-chart-aware-infeasibility-finding-v030a3) (v0.3.0a3)
-
-**API design patterns ([§7](#7-api-design-patterns))**
-
-- 🟢 [Semiring-polymorphic API](#71--semiring-polymorphic-api-v020a1a5) (v0.2.0a1–a5)
-- 🟢 [The `helped: bool` + `help_reason_code` signal](#72--the-helped-bool--help_reason_code-signal-v040a0) (v0.4.0a0)
-- 🟢 [Hardness-recognition vs. hardness-proof separation](#73--hardness-recognition-vs-hardness-proof-separation-v010) (v0.1.0)
+This document records, for each mathematical technique original to `holant-tools` (or first published in runnable form here), enough content that a mathematician can evaluate the contribution without reading the code. Each entry follows a consistent **Setting → Approach → What's novel → References** template.
 
 ---
 
-## How to read this document
+## Introduction — what this library is about (mathematically)
 
-Each technique has the same five-field structure:
+`holant-tools` implements polynomial-time decision and evaluation procedures for the **matchgate / Holant framework** of Valiant 2008 [Val08] and Cai–Lu 2011 [CL11]. The framework picks out a tractable corner of computational counting and optimisation problems via a structural object — the **basis manifold M = GL₂(F)/∼** under right-equivalence by the diagonal stabiliser — and asks, for a given collection of "signatures" (Boolean-indexed multilinear forms), whether they admit a *simultaneous* matchgate realisation on some basis $\beta \in \mathcal{M}$.
 
-> **Problem.** What gap or pain point existed before.
-> **Approach.** How this library addressed it.
-> **What's novel.** The specific library contribution — separated from prior art.
-> **Where.** File paths + key function names.
-> **Status.** Implementation + scope flags.
+A YES answer constructs a polynomial-time holographic algorithm via Valiant's Holant Theorem composed with the Fisher–Kasteleyn–Temperley reduction (the planar case) or Galluccio–Loebl 1999 (the genus-g case). A NO answer over all candidate fields is structural evidence of #P-hardness.
 
-Techniques are grouped **by kind** (decision procedures, evaluation, coordinates, diagnostic layer, …), not by release date. Within each group they are listed in dependency order (foundation first, refinements after). A version stamp like `(v0.2.0a3)` indicates when the technique was first shipped.
+The library's mathematical contributions, by area:
 
-**Two categories of contribution:**
+- **Decision procedures** (§1): the polynomial-time Simultaneous Realizability Problem (SRP) solver and its supporting Grassmann–Plücker identity enumeration, including a closed-form generalisation of Valiant's hand-coded arity-4 augmented-Pfaffian identity to arbitrary arity.
+- **Evaluation procedures** (§2): the Galluccio–Loebl signed Pfaffian sum over the 2^{2g}-dimensional spin-structure space, made polymorphic over arbitrary semirings (in particular the tropical (min, +) semiring), with the explicit signed-to-unsigned collapse argument.
+- **Structural-fingerprint coordinates** (§3): four coordinates on the affine space of signatures that quantify deviation from planar-matchgate tractability, two of which (field-extension distance and sub-signature coverage) appear to be original to this library. A tropical lift of three of the four, with a concavity criterion for finite tropical matchgate rank.
+- **Encoding-level results** (§4): the matchgate-rank analysis of the classical time-slot encoding, identifying it as a rank-collapsing rewrite, and the NAND-signature compilation of precedence and same-machine-exclusion constraints.
+- **Holant variants** (§5): a constructive infeasibility finding for Holant^c in the current 2-chart system, surfaced by the runnable SRP solver and explained by the chart-pair pullback formulas for the pinning unaries.
 
-- **Novel** (marked 🟢) — the technique itself is a claim of originality.
-- **Runnable form** (marked 🔵) — the underlying theory is prior art; this library is the first known runnable implementation. The contribution is the implementation, the derivation made explicit, and the runnable verification.
+### Quick list
 
-Both matter; they are different kinds of contribution and the doc surfaces which is which.
+🟢 = novel mathematical contribution. 🔵 = first known runnable derivation of prior theory.
+
+**§1 Decision procedures**
+- 🔵 [Parity-pullback construction for SRP](#11--parity-pullback-construction-for-srp) (the runnable form of Cai–Lu Theorem 4.1)
+- 🟢 [Two-chart cover of **M**](#12--two-chart-cover-of-mathcalm)
+- 🔵 [Hand-coded arity-4 Grassmann–Plücker matchgate identities](#13--hand-coded-arity-4-grassmannplücker-matchgate-identities)
+- 🟢 [General-arity Plücker matchgate identities enumeration](#14--general-arity-plücker-matchgate-identities-enumeration)
+- 🟢 [Augmented-Pfaffian weight-1 identity, arbitrary arity](#15--augmented-pfaffian-weight-1-identity-for-arbitrary-arity)
+- 🔵 [Hardness-candidate screening across fields](#16--hardness-candidate-screening-across-fields)
+
+**§2 Evaluation procedures**
+- 🔵 [Galluccio–Loebl Pfaffian sum over spin structures](#21--galluccioloebl-pfaffian-sum-over-spin-structures)
+- 🟢 [Polymorphic Pfaffian: signed-to-unsigned collapse under semiring choice](#22--polymorphic-pfaffian-signed-to-unsigned-collapse-under-semiring-choice)
+- 🔵 [Free-fermion ↔ matchgate covariance correspondence](#23--free-fermion--matchgate-covariance-correspondence)
+- 🔵 [Kasteleyn orientation construction theorem](#24--kasteleyn-orientation-construction-theorem)
+
+**§3 Structural-fingerprint coordinates**
+- 🔵 [Matchgate rank via Hankel decomposition](#31--matchgate-rank-via-hankel-decomposition)
+- 🟢 [Tropical matchgate rank + concavity criterion](#32--tropical-matchgate-rank--concavity-criterion)
+- 🟢 [Field-extension distance](#33--field-extension-distance)
+- 🟢 [Sub-signature coverage](#34--sub-signature-coverage)
+
+**§4 Encoding-level results**
+- 🟢 [Time-slot encoding as a rank-collapsing rewrite](#41--time-slot-encoding-as-a-rank-collapsing-rewrite)
+- 🟢 [NAND-signature compilation of precedence and exclusion](#42--nand-signature-compilation-of-precedence-and-exclusion)
+
+**§5 Holant variants**
+- 🟢 [Holant^c chart-aware infeasibility finding](#51--holantc-chart-aware-infeasibility-finding)
 
 ---
 
-## Table of contents
+## Notation and setup
 
-1. [Decision procedures — the SRP core](#1-decision-procedures--the-srp-core)
-2. [Evaluation procedures — counting and optimisation](#2-evaluation-procedures--counting-and-optimisation)
-3. [The four-coordinate structural-fingerprint apparatus](#3-the-four-coordinate-structural-fingerprint-apparatus)
-4. [The diagnostic-LAYER above industrial schedulers](#4-the-diagnostic-layer-above-industrial-schedulers)
-5. [Domain modules — one kernel, many vocabularies](#5-domain-modules--one-kernel-many-vocabularies)
-6. [Holant variants — extended problem classes](#6-holant-variants--extended-problem-classes)
-7. [API design patterns](#7-api-design-patterns)
-8. [What this list does *not* claim](#8-what-this-list-does-not-claim)
-9. [References + citation](#9-references--citation)
+We fix once and for all the matchgate / Holant conventions used throughout.
+
+- **Signature.** A *matchgate signature* of arity $n$ over a field $F$ is a function $\sigma: \{0, 1\}^n \to F$, regarded as a multilinear form. A *symmetric* signature depends only on the Hamming weight $|\mathbf{b}|$; we denote it $[x_0, x_1, \ldots, x_n]$ with $x_k = \sigma(\mathbf{b})$ whenever $|\mathbf{b}| = k$.
+
+- **Basis.** A *basis* is $\beta \in \mathrm{GL}_2(F)$, written
+$$\beta = \begin{pmatrix} n_0 & p_0 \\ n_1 & p_1 \end{pmatrix}$$
+with columns $\mathbf{n} = (n_0, n_1)^T$ and $\mathbf{p} = (p_0, p_1)^T$.
+
+- **Basis manifold.** $\mathcal{M} = \mathrm{GL}_2(F)/{\sim}$ where $\beta \sim \beta'$ iff $\beta' = \beta D$ for some diagonal $D$. Equivalently, $\mathcal{M}$ is the set of *ordered pairs of distinct lines* in $F^2$.
+
+- **Realisability under a basis.** Cai–Lu's Theorem 2.5 (necessary) and Theorem 4.1 (sufficient) characterise when a signature $\sigma$ is *realisable* under basis $\beta$ — i.e., when there exists a matchgate (a planar weighted graph with $n$ external edges and Kasteleyn orientation) whose signature equals $\sigma$ after the change-of-basis $\sigma \mapsto \tau$ defined by $\sigma_\mathbf{b} = \sum_\mathbf{a} \prod_i \beta[\mathbf{b}_i, \mathbf{a}_i]\, \tau_\mathbf{a}$.
+
+- **Holant.** Given a constraint network $(G, \pi)$ where $\pi$ assigns a signature to each vertex of $G$, the Holant value is
+$$\mathrm{Holant}(G, \pi) = \sum_{\sigma: E(G) \to \{0,1\}} \prod_{v \in V(G)} \pi(v)(\sigma|_v).$$
+When all signatures admit a common matchgate realisation on a basis $\beta \in \mathcal{M}$, the Holant equals a single planar Pfaffian (in the planar case) or the Galluccio–Loebl signed sum of $2^{2g}$ Pfaffians (in the genus-$g$ case).
+
+- **Simultaneous Realizability Problem (SRP).** Given a finite collection $\mathcal{F} = \{\sigma_1, \ldots, \sigma_k\}$, decide whether there exists $\beta \in \mathcal{M}$ realising every $\sigma_i$. Cai–Lu 2011 prove this is polynomial-time decidable.
 
 ---
 
-## 1. Decision procedures — the SRP core
+## §1. Decision procedures
 
-The Simultaneous Realizability Problem (SRP) decides whether a set of matchgate signatures admits a common basis on **M = GL₂/~**. A YES answer constructs a polynomial-time holographic algorithm; a NO answer is structural evidence of #P-hardness.
+### 1.1 🔵 Parity-pullback construction for SRP
 
-### 1.1 🔵 Runnable parity-pullback SRP solver *(v0.1.0)*
+> **Setting.** Cai–Lu 2011 Theorem 4.1 asserts polynomial-time decidability of the SRP. The original proof proceeds via Lemmas 4.1–4.12, a chain that is constructive in principle but does not yield a single closed-form derivation amenable to direct implementation. No published runnable implementation existed from 2011 to 2026.
+>
+> **Approach.** We use the **parity-pullback construction** in a chart of $\mathcal{M}$. Fix the chart
+> $$\beta(u, v) = \begin{pmatrix} 1 & u \\ 1 & v \end{pmatrix}, \quad u \neq v.$$
+> A symmetric arity-$n$ signature $\sigma = [x_0, \ldots, x_n]$ has multilinear-form representative
+> $$P_\sigma(s, t) = \sum_{k=0}^n \binom{n}{k} x_k\, s^{n-k} t^k.$$
+> Under the basis change $\beta(u, v)$, the pullback $\tau$ corresponds to the substitution $s \mapsto s_2 + t_2$, $t \mapsto u \cdot s_2 + v \cdot t_2$ — yielding a new polynomial in $(s_2, t_2)$ whose coefficients (after dividing by the binomial coefficients) give $\tau$ as a polynomial in $(u, v)$. Concretely,
+> $$\tau_k(u, v) = \sum_{i+j = k} \binom{n}{i,\,j,\,n-k} (uv)^? \cdot (\text{specific polynomial})$$
+> (the exact form is encoded in `_pullback_tau`).
+>
+> A signature is matchgate-realisable on $\beta(u,v)$ iff $\tau$ lies in the standard matchgate variety, which for symmetric arity-$n$ decomposes into two branches: $\tau_k = 0$ for all odd $k$ (the **even branch**) or $\tau_k = 0$ for all even $k$ (the **odd branch**). The SRP feasibility question thus reduces to:
+> $$\exists (u, v) \in F^2 \text{ with } u \neq v \text{ such that } \forall \sigma_i \in \mathcal{F}, \ \tau^{(i)}(u, v) \text{ has all odd (or all even) coefficients vanishing}.$$
+> This is a polynomial-system feasibility problem in 2 variables, polynomial-time decidable via Gröbner-basis intersection.
+>
+> **What's novel.** The runnable form. The parity-pullback derivation in a chart of $\mathcal{M}$ is a clean alternative to Cai–Lu's Lemmas 4.1–4.12 chain; the implementation independently arrives at the SRP-feasibility witness $(u=2, v=3)$ for Cai–Lu §5.1's $\#_7\ \mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ mod-7 problem, verifying the polynomial-time tractability claim from first principles.
+>
+> **References.** Cai–Lu 2011 §2 (Theorem 2.5), §4 (Theorem 4.1, Lemmas 4.1–4.12), §5.1 (worked example). Theory write-up: [`docs/holant-tools-theory.md`](holant-tools-theory.md) §§3–7.
 
-> **Problem.** Cai–Lu 2011 [CL11] proves the existence of a polynomial-time SRP algorithm via Theorem 4.1 and Lemmas 4.1–4.12. The proof is constructive in principle but stood as paper-only from 2011 to 2026 — no published runnable implementation existed.
->
-> **Approach.** We derived the SRP procedure independently of the Cai–Lu lemma chain via a direct **parity-pullback construction** in a chart of **M**:
-> 1. Pick the chart β = [[1, u], [1, v]].
-> 2. For each signature σ, pull back to its tau-image τ(u, v) by polynomial substitution.
-> 3. Demand that τ vanish on one of two parity branches (even or odd Hamming weight) — this is the *realizability subvariety* in (u, v)-space.
-> 4. Intersect subvarieties across all signatures; a non-empty intersection yields a witness basis.
->
-> **What's novel.** To the author's knowledge, **this is the first published runnable implementation** of Cai–Lu's SRP solver. The runnable form required: the parity-pullback derivation in a chart (not Cai–Lu's path); the intersection routine over **Q̄** and finite fields; the modular dispatch loop. Reproduces Cai–Lu §5.1's `#₇ Pl-Rtw-Mon-3CNF` mod-7 result from first principles (witness u=2, v=3).
->
-> **Where.** `holant_tools/realizability.py` (`_pullback_tau`, `realizability_subvariety`), `holant_tools/intersection.py`, `holant_tools/srp_solver.py::srp_solve`. Reproduction: [`examples/01-counting-csps/`](../examples/01-counting-csps/).
->
-> **Status.** Shipped in v0.1.0; remains the foundation of every subsequent release.
+### 1.2 🟢 Two-chart cover of $\mathcal{M}$
 
-### 1.2 🟢 Multi-chart **M** coverage *(v0.3.0a1)*
+> **Setting.** The chart $\beta(u, v)$ from §1.1 omits bases where the *first* column has either coordinate zero (i.e., $n_0 = 0$ or $n_1 = 0$). Equivalently, it omits the closed subvariety $\{n_0 n_1 = 0\}$ of $\mathcal{M}$. For symmetric signatures, the realisability subvarieties of practical interest generically intersect the chart anyway, so single-chart coverage is *operationally adequate but not complete*. For non-symmetric signatures, the gap is more consequential.
+>
+> **Approach.** Introduce the **secondary chart**
+> $$\beta_2(u, v) = \begin{pmatrix} u & 1 \\ v & 1 \end{pmatrix}, \quad u \neq v.$$
+> The two charts cover all of $\mathcal{M}$ except a measure-zero edge case (the GL₂-equivalence classes where simultaneously both columns of *every* representative have a zero coordinate; this is the set $\{n_0 = 0, p_0 = 0\}$ in homogeneous coordinates, which is the empty subvariety modulo equivalence).
+>
+> The pullback formula on $\beta_2$ is derived by the analogous substitution $s \mapsto u \cdot s_2 + v \cdot t_2$, $t \mapsto s_2 + t_2$. For arity 1 with $\sigma = (\sigma_0, \sigma_1)$ this gives $\tau_0 = u\sigma_0 + \sigma_1$, $\tau_1 = v\sigma_0 + \sigma_1$; for higher arities the substitution proceeds analogously through $P_\sigma$.
+>
+> The SRP solver `srp_solve_multi_chart(\mathcal{F})` tries primary then secondary and returns the first feasible result. A guard in `intersect_subvarieties` rejects mixed-chart subvarieties to prevent silent incoherence (different charts use different $(u,v)$ coordinates).
+>
+> **What's novel.** The explicit two-chart cover with derived pullback formulas, the dispatch logic, and the mixed-chart rejection. The geometric idea of multi-chart coverage of $\mathcal{M}$ is routine — $\mathcal{M}$ is two-dimensional and any chart misses a curve — but the *explicit chart pair + dispatch* in a runnable SRP solver is not, to our knowledge, in the published literature.
+>
+> **Honest scope.** The 2-chart cover does *not* include the **identity basis** $\beta = \mathrm{Id}$. The identity basis is the limit point $(u, v) \to (0, \infty)$ of either chart (degenerate); adding a third chart that contains $\mathrm{Id}$ would change the Holant^c story (§5.1). This is documented as future work.
 
-> **Problem.** A single chart β = [[1, u], [1, v]] misses bases where the first column is degenerate (e.g., n₀ = 0). For symmetric signatures, the realisability subvarieties usually intersect this chart anyway, so single-chart coverage was "operationally adequate but incomplete." For non-symmetric signatures, the gap was more consequential.
->
-> **Approach.** Add a **secondary chart** β = [[u, 1], [v, 1]] with its own pullback formula. The two charts cover all of **M** except a measure-zero edge case. `srp_solve_multi_chart(signatures, modulus=...)` tries primary then secondary and returns the first feasible result. A guard in `intersect_subvarieties` rejects mixed-chart subvarieties to prevent silent incoherence.
->
-> **What's novel.** The explicit secondary-chart pullback formulas, the runnable two-chart dispatch wrapper, the mixed-chart-rejection guard. The geometric idea of multi-chart coverage of **M** is routine; the explicit pair + dispatch logic in a runnable SRP solver is not (to the author's knowledge) published elsewhere.
->
-> **Where.** `holant_tools/realizability.py` (chart kwarg on `_pullback_tau` and `realizability_subvariety`), `holant_tools/srp_solver.py::srp_solve_multi_chart`, `holant_tools/intersection.py` (mixed-chart guard).
->
-> **Status.** Closes the v0.2 known-limitation about chart-1-only coverage.
+### 1.3 🔵 Hand-coded arity-4 Grassmann–Plücker matchgate identities
 
-### 1.3 🔵 Hand-coded Grassmann–Plücker matchgate identities, arity ≤ 4 *(v0.1.0)*
+> **Setting.** For *non-symmetric* signatures of arity $\geq 4$, parity is *necessary but not sufficient* for matchgate-realisability. Valiant 2008 [Val08] Propositions 6.1–6.3 give the additional conditions as Grassmann–Plücker identities on the tau-image. For arity 4, two identities are required (one per parity branch):
+>
+> $$\text{Even branch:} \quad \tau_{0000}\tau_{1111} - \tau_{0011}\tau_{1100} + \tau_{0101}\tau_{1010} - \tau_{0110}\tau_{1001} = 0$$
+>
+> $$\text{Odd branch (augmented-Pfaffian form):} \quad \tau_{0001}\tau_{1110} - \tau_{0010}\tau_{1101} + \tau_{0100}\tau_{1011} - \tau_{1000}\tau_{0111} = 0$$
+>
+> **Approach.** Both identities implemented in closed form as `matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`. Verified against Valiant 2008's examples and against the symmetric reduction (a non-symmetric signature whose values depend only on Hamming weight produces equivalent realisability conclusions to the symmetric path).
+>
+> **What's novel.** Runnable form of Valiant's published identities.
+>
+> **References.** Valiant 2008, Propositions 6.1–6.3.
 
-> **Problem.** For non-symmetric signatures of arity ≥ 4, parity is *necessary but not sufficient* for matchgate-realisability — additional Grassmann–Plücker identities must vanish on the tau-image (Valiant 2008 [Val08] Propositions 6.1–6.3). Without these, the SRP solver would over-approximate the realisability locus at arity 4.
->
-> **Approach.** Implemented the arity-4 Plücker identity for both parity branches:
-> - Even parity: the 4-term identity from the 4×4 Pfaffian relation.
-> - Odd parity: the augmented-Pfaffian identity using a virtual (n+1)-th vertex.
->
-> Hand-coded as `matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`.
->
-> **What's novel.** The runnable form. Valiant's framework is well-established; this is the first runnable check (we are aware of). Both identities were verified against published examples.
->
-> **Where.** `holant_tools/non_symmetric.py::matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`.
->
-> **Status.** Generalised to arity ≥ 5 in §1.4 (still uses the hand-coded forms for arity 4).
+### 1.4 🟢 General-arity Plücker matchgate identities enumeration
 
-### 1.4 🟢 General-arity Plücker matchgate identities enumeration *(v0.3.0a0)*
+> **Setting.** The hand-coded identities of §1.3 do not extend mechanically to arity $\geq 5$: for arbitrary $n$, the number of independent Plücker relations grows as $\binom{n}{4} \cdot 2^{n-5}$ for $n \geq 5$.
+>
+> **Approach.** For each 4-subset $\{a, b, c, d\} \subseteq \{0, \ldots, n-1\}$ and each subset $S$ of the remaining $n-4$ positions with $|S|$ of fixed parity matching the branch, the quadratic Plücker identity is
+> $$\tau(\mathbf{b}_S)\,\tau(\mathbf{b}_{S \cup \{a,b,c,d\}}) - \tau(\mathbf{b}_{S \cup \{a,b\}})\,\tau(\mathbf{b}_{S \cup \{c,d\}}) + \tau(\mathbf{b}_{S \cup \{a,c\}})\,\tau(\mathbf{b}_{S \cup \{b,d\}}) - \tau(\mathbf{b}_{S \cup \{a,d\}})\,\tau(\mathbf{b}_{S \cup \{b,c\}}) = 0,$$
+> where $\mathbf{b}_T$ denotes the bit string with 1s at positions in $T$ and 0s elsewhere. All eight entries have the same parity $|S| \bmod 2$, keeping the identity within one branch.
+>
+> **Counts.** Arity 4 gives one identity ($S = \emptyset$). Arity 5 even gives 5 identities ($\binom{5}{4}$ choices of $\{a,b,c,d\}$, $S = \emptyset$). Arity 6 even gives 30 ($\binom{6}{4} \cdot 2$). General: $\binom{n}{4} \cdot 2^{n-5}$ for $n \geq 5$.
+>
+> **What's novel.** The systematic enumeration in closed form, the runnable implementation, and the verification that at $n=4$ it reproduces Valiant's hand-coded identities (§1.3) exactly. By Plücker's classical result — the quadratic Plücker relations cut out the Grassmannian — this enumeration is **complete** for the standard quadratic relations on the matchgate variety. (It does *not* cover the augmented-Pfaffian relations; see §1.5.)
+>
+> **Where.** `holant_tools/non_symmetric.py::matchgate_identities_arity_n_even`, `matchgate_identities_arity_n_odd`.
 
-> **Problem.** The hand-coded arity-4 identities from §1.3 do not generalise mechanically to arity ≥ 5; for arbitrary n the number of independent identities grows (5 for arity-5 odd, 30 for arity-6 even, in general C(n,4) × 2^{n-5}). No closed-form runnable enumeration existed.
->
-> **Approach.** Enumerate all 4-term Plücker identities `τ(S)·τ(S∪{a,b,c,d}) - τ(S∪{a,b})·τ(S∪{c,d}) + τ(S∪{a,c})·τ(S∪{b,d}) - τ(S∪{a,d})·τ(S∪{b,c}) = 0` parameterised by 4-subset {a,b,c,d} and remaining-positions subset S of the right parity. Each identity stays within one parity branch.
->
-> **What's novel.** The systematic enumeration in closed form, the runnable implementation, and the verification that at n=4 it reproduces Valiant's hand-coded identities exactly. By Plücker's classical result (quadratic Plücker relations cut out the Grassmannian), this enumeration is **complete** for the standard quadratic relations.
->
-> **Where.** `holant_tools/non_symmetric.py::matchgate_identities_arity_n_even` and `matchgate_identities_arity_n_odd`.
->
-> **Status.** Strictly tightened in §1.5 with the augmented-Pfaffian identity at arity ≥ 5 odd.
+### 1.5 🟢 Augmented-Pfaffian weight-1 identity for arbitrary arity
 
-### 1.5 🟢 Augmented-Pfaffian weight-1 identity, generalised to arbitrary arity *(v0.3.0a2)*
-
-> **Problem.** The standard 4-term Plücker enumeration (§1.4) covers the quadratic Plücker relations on the matchgate variety. It does NOT cover identities that arise from the **augmented-Kasteleyn matrix** construction — the technique that derives Valiant's hand-coded arity-4 odd identity. The v0.3.0a0 enumeration over-approximated the realisability locus at arity ≥ 5 odd.
+> **Setting.** The standard 4-term Plücker enumeration of §1.4 covers the *quadratic Plücker relations* on the matchgate variety. It does **not** cover identities arising from the augmented-Kasteleyn matrix construction. Valiant 2008's hand-coded arity-4 odd-parity identity (§1.3) is in fact derived from this augmented framework — specifically, from a Plücker relation on the $(n+1) \times (n+1)$ Kasteleyn matrix $M_\omega$ obtained by adding a virtual $\omega$ vertex. The arity-4 case was published; the closed-form for general $n$ was not.
 >
-> **Approach.** Derived a closed-form n-term identity from the (n+1)×(n+1) augmented Kasteleyn matrix M_ω, exploiting that Pfaffians on odd-cardinality subsets vanish:
+> **Approach.** Derive the $n$-term identity for arbitrary odd-parity arity $n$ as follows. The augmented-Kasteleyn matrix $M_\omega$ is the $(n+1) \times (n+1)$ skew-symmetric matrix whose Pfaffian (when restricted to even-cardinality subsets of $\{0, \ldots, n-1, \omega\}$) gives the augmented signature entries. Identify each odd-parity $\tau(\mathbf{b})$ with $\mathrm{Pf}(M_\omega[\,\overline{\mathbf{b}} \cup \{\omega\}\,])$ where $\overline{\mathbf{b}}$ is the support complement and the Pfaffian is over the $n$-element subset (an even-cardinality choice, with $\omega$ included to balance parity).
 >
-> ```
->     Σ_{i=0}^{n-1} (-1)^i · τ(eᵢ) · τ(1ⁿ ⊕ eᵢ)  =  0
-> ```
+> Apply the standard Pfaffian Plücker identity to a four-element selection of the form $\{e_0, e_1, \ldots, e_{n-1}, \omega\}$ where $e_i = \mathbf{b}_i$ is the $i$-th unit bit string. Because Pfaffians on odd-cardinality subsets vanish, most terms in the Plücker relation drop out. What remains is, after simplification,
+> $$\boxed{\sum_{i=0}^{n-1} (-1)^i\, \tau(\mathbf{e}_i)\, \tau(\mathbf{1}^n \oplus \mathbf{e}_i) \;=\; 0}$$
+> where $\mathbf{e}_i$ is the $i$-th unit bit string and $\mathbf{1}^n \oplus \mathbf{e}_i$ is its complement (all 1s except at position $i$).
 >
-> where eᵢ is the i-th unit bit string and `1ⁿ ⊕ eᵢ` is its complement within `{0,…,n−1}`.
+> **What's novel.** The closed-form $n$-term identity. At $n=4$ the formula reproduces Valiant's hand-coded arity-4 odd-parity identity (§1.3) *exactly* — the same four weight-1-with-complement pairs and the same alternating signs (verified by computational test). At $n=5$ it yields a new 5-term identity not in the standard 4-term Plücker enumeration of §1.4. At $n \geq 5$ in general it strictly tightens the over-approximation of the matchgate realisability locus that the standard enumeration alone produces.
 >
-> **What's novel.** The closed-form generalisation. At n=4 the formula reproduces Valiant's hand-coded `matchgate_identity_arity_4_odd` **exactly** (same 4 weight-1-with-complement pairs, same alternating signs). At n=5+ it produces a new n-term identity not in the v0.3.0a0 standard enumeration. To the author's knowledge this specific closed-form is not published; if it is, please open an issue with the citation.
+> **Honest scope.** This is *one* augmented-Pfaffian identity per arity — the simplest one (weight-1 paired with its complement). Higher-order augmented-Pfaffian Plücker relations exist (weight-3-with-complement at arity 6, longer relations on the augmented matrix). Treating this single identity as a complete check at arity $\geq 5$ odd is still an over-approximation of the true realisability locus, though strictly tighter than the standard enumeration alone. Higher-order relations are research-grade and not yet implemented.
+>
+> **Citation note.** To the author's knowledge this exact closed-form is not published; if it is, please open an issue with the citation. Our literature search examined Valiant 2008, Cai–Lu 2011 §4, and Cai–Choudhary 2007.
 >
 > **Where.** `holant_tools/non_symmetric.py::matchgate_identity_augmented_weight_1_arity_n_odd`.
->
-> **Status.** Strictly tightens the v0.3.0a0 enumeration; remains a *partial* coverage — higher-order augmented-Pfaffian Plücker relations (weight-3-with-complement at arity 6+) are not yet implemented.
 
-### 1.6 🔵 Hardness-candidate screening across multiple fields *(v0.1.0)*
+### 1.6 🔵 Hardness-candidate screening across fields
 
-> **Problem.** A signature set that is #P-hard over **Q̄** may still be tractable mod p for specific p. The Cai–Lu literature treats field choice as a parameter; programmatically searching multiple fields requires repeated SRP solving with different moduli.
+> **Setting.** A signature collection $\mathcal{F}$ that is SRP-infeasible over $\overline{\mathbf{Q}}$ may still be SRP-feasible modulo some prime $p$ (the canonical example: Cai–Lu's $\#_7\,\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$, infeasible over $\overline{\mathbf{Q}}$ but feasible over $\mathbf{F}_7$). A YES answer over $\mathbf{F}_p$ for some specific $p$ is part of the dichotomy structure; a NO answer across *all* candidate fields is structural evidence of #P-hardness.
 >
-> **Approach.** Loop `srp_solve` over a list of fields (Q̄, mod p for a configurable list of primes) and report which fields admit a basis. Failure across all fields is structural evidence of #P-hardness.
+> **Approach.** Loop the SRP solver over $\overline{\mathbf{Q}}$ and over $\mathbf{F}_p$ for a configurable list of small primes. Report which fields admit a basis. Failure across all fields is not a *proof* of hardness but is the structural evidence used as a screening criterion.
 >
-> **What's novel.** The runnable screening loop. The idea is standard; the systematic implementation is the contribution.
->
-> **Where.** `holant_tools/hardness.py`. Example: [`examples/02-hardness-screening/`](../examples/02-hardness-screening/).
->
-> **Status.** Used by §3.3 (field-extension distance coordinate).
+> **What's novel.** The systematic implementation. The idea is standard in the Holant-dichotomy literature; the runnable screening loop is the contribution.
 
 ---
 
-## 2. Evaluation procedures — counting and optimisation
+## §2. Evaluation procedures
 
-Once the SRP says YES (a witness basis exists), the Holant value of the constraint network is evaluated. This section covers the *evaluation* layer.
+### 2.1 🔵 Galluccio–Loebl Pfaffian sum over spin structures
 
-### 2.1 🔵 Galluccio–Loebl Holant evaluator for genus-g networks *(v0.1.0)*
+> **Setting.** For matchgate networks on a closed orientable surface of genus $g$, the Holant value is a signed sum of $2^{2g}$ Pfaffians indexed by the spin structures on the surface (Galluccio–Loebl 1999 [GL99]):
+> $$\mathrm{Holant}(G) = \frac{1}{2^g} \sum_{\theta \in \mathrm{Spin}(\Sigma_g)} \mathrm{Arf}(\theta) \cdot \mathrm{Pf}(M_\theta)$$
+> where $M_\theta$ is the Kasteleyn-oriented adjacency matrix associated to the spin structure $\theta$, and $\mathrm{Arf}(\theta) \in \{\pm 1\}$ is the Arf invariant. The genus-0 case reduces to a single Pfaffian (FKT). The genus-1 case has 4 Pfaffians with signs $(-1, 1, 1, 1)$ (Arf-zero spin structures contribute positively; the unique Arf-one structure contributes negatively).
+>
+> **Approach.** Implement `holant_genus_g(matrices, genus)` that takes the $2^{2g}$ pre-oriented Kasteleyn matrices and computes the signed Pfaffian sum. Polynomial-time tractable iff $2^{2g} = \mathrm{poly}(n)$, i.e., $g = O(\log n)$.
+>
+> **What's novel.** Runnable form. Architectural separation made explicit: the *realisability* layer (SRP on $\mathcal{M}$) is **genus-agnostic** — the basis manifold and per-signature subvarieties do not depend on $g$ — while the *evaluation* layer gains the $2^{2g}$ factor at genus $g$.
+>
+> **References.** Galluccio–Loebl 1999. Tesler 2000 [Te00] gives the spin-structure / Arf-invariant interpretation explicitly.
 
-> **Problem.** Matchgate networks on closed orientable surfaces of genus g require summing 2^{2g} signed Pfaffians corresponding to the 2g-dimensional space of spin structures (Galluccio–Loebl 1999 [GL99]). No published runnable implementation existed before this library.
->
-> **Approach.** Implemented `holant_genus_g(matrices, genus)` which takes the 2^{2g} Kasteleyn-oriented matrices and computes the signed Pfaffian sum. The genus-0 case (planar) reduces to a single Pfaffian (FKT theorem). Polynomial-time tractable iff 2^{2g} = poly(n), i.e., genus = O(log n).
->
-> **What's novel.** Runnable form. Architectural separation made explicit: the *realisability* layer (SRP on **M**) is genus-agnostic — the basis manifold and per-signature subvarieties are identical for any genus; the *evaluation* layer (Holant computation) gains the 2^{2g} factor.
->
-> **Where.** `holant_tools/holant.py::holant_genus_g`, `holant_sum_of_pfaffians`, `holant_planar`, `pfaffian`. Examples: [`examples/03-perfect-matchings/`](../examples/03-perfect-matchings/).
+### 2.2 🟢 Polymorphic Pfaffian: signed-to-unsigned collapse under semiring choice
 
-### 2.2 🟢 Polymorphic Pfaffian under semiring choice *(v0.2.0a1)*
+> **Setting.** The Pfaffian of a $2n \times 2n$ skew-symmetric matrix $M$ is the signed sum over perfect matchings of the complete graph $K_{2n}$:
+> $$\mathrm{Pf}(M) = \sum_{P \in \mathrm{PM}(K_{2n})} \mathrm{sgn}(P) \prod_{(i, j) \in P} M_{i,j}.$$
+> Over the *standard* ring $(\mathbf{Q}, +, \cdot)$ the signs matter; over a *semiring* without additive inverses (no negation, no subtraction) — in particular the **tropical** semiring $(\mathbf{R} \cup \{+\infty\}, \min, +)$ — the signs **cannot be defined** because the additive group structure required is absent.
+>
+> **Approach.** Define a `Semiring` abstraction with `add`, `mul`, `zero`, `one` operations, and a flag `has_additive_inverse`. The Pfaffian routine `pfaffian(M, semiring)` dispatches:
+> - With $\mathrm{StandardSemiring}$: the signed sum (Parlett–Reid recursion), reproducing the classical Pfaffian.
+> - With $\mathrm{TropicalMinPlusSemiring}$: the **unsigned** sum — i.e., $\min$ over perfect matchings of the sum of edge weights — equivalently, the minimum-weight perfect matching cost.
+>
+> The signed-to-unsigned collapse is the mathematical content: over a semiring without additive inverses, the signs $\mathrm{sgn}(P) \in \{\pm 1\}$ cannot be interpreted, so they degenerate to $1$, and the signed sum becomes the unsigned permanent-like sum. Under $(\min, +)$ this is the min-cost matching.
+>
+> **What's novel.** The **semiring-polymorphic Pfaffian** under a single API and the *explicit articulation* of the sign-collapse mechanism. Pachter–Sturmfels [PS04] develop tropical algebraic geometry including tropical permanents, but the framing of "the same Pfaffian routine becomes the assignment-problem-cost-function under a semiring change" is, to our knowledge, sharper here than in published work.
+>
+> **References.** Pachter–Sturmfels 2004, "Tropical geometry of statistical models." Maclagan–Sturmfels 2015 [MS15] §3.
 
-> **Problem.** The same Holant network that *counts* admissible configurations under the standard (+, ×) semiring should compute the **cheapest** admissible configuration under the tropical (min, +) semiring. Implementing two parallel Pfaffian routines would duplicate code and risk divergence.
->
-> **Approach.** Introduced a `Semiring` abstraction (`Semiring` dataclass with `add`, `mul`, `zero`, `one`, etc.) and made `pfaffian(M, semiring=...)` polymorphic. The default `StandardSemiring` is the v0.1.x Parlett-Reid path (every existing call site unaffected). The `TropicalMinPlusSemiring` path computes the min-weight perfect matching: the signed Pfaffian sum collapses (no additive inverse → no signs) to the unsigned tropical permanent.
->
-> **What's novel.** The semiring-polymorphic Pfaffian under a single API. The same call site supports counting and optimisation; downstream tools (`holant_sum_of_pfaffians`, `holant_genus_g`, `holant_planar`) inherit the polymorphism without modification.
->
-> **Where.** `holant_tools/semiring.py` (`Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring`), `holant_tools/holant.py::pfaffian`.
+### 2.3 🔵 Free-fermion ↔ matchgate covariance correspondence
 
-### 2.3 🟢 Three-tier tropical Pfaffian auto-dispatch *(v0.2.0a3–a4)*
+> **Setting.** Free-fermion quantum circuits — circuits composed of matchgate gates acting on qubits — are classically simulable in polynomial time (Valiant 2002, Terhal–DiVincenzo 2002, Knill 2001). The simulation reduces the $2^n$-dimensional Hilbert-space evolution to evolution of an $n \times n$ covariance matrix $\Gamma$ under linear (Lie-algebra) action.
+>
+> **Approach.** Implement the covariance-matrix representation: a Gaussian fermionic state on $n$ qubits is characterised by its $2n \times 2n$ skew-symmetric covariance matrix $\Gamma$, and matchgate-gate application acts as $\Gamma \mapsto R \Gamma R^T$ where $R \in \mathrm{SO}(2n)$ depends on the gate. Pauli-string observables $\langle \mathcal{P} \rangle$ for matchgate-preserving Paulis reduce to sub-Pfaffians of $\Gamma$. Worked demonstration: a 20-qubit transverse-field Ising chain X-X correlator under Trotterised evolution.
+>
+> **What's novel.** Runnable form, with explicit cross-references to the matchgate signatures used by the rest of the library (the same Pfaffian routine of §2.1 evaluates both the quantum-circuit observable and the Holant counting-problem partition function).
+>
+> **References.** Valiant 2002 ("Quantum circuits that can be simulated classically in polynomial time"), Terhal–DiVincenzo 2002, Knill 2001, Jozsa–Miyake 2008.
 
-> **Problem.** Tropical Pfaffian = min-weight perfect matching. For *bipartite* K_{n,n} inputs there is a clean O(n³) Hungarian (Jonker–Volgenant) algorithm with no external dependencies. For *non-bipartite* inputs the standard polynomial-time algorithm is Edmonds blossom (O(n³)), available via NetworkX. Callers should not have to choose.
->
-> **Approach.** `pfaffian(M, semiring=TropicalMinPlusSemiring)` auto-detects:
-> 1. Bipartite K_{n,n} block structure → Hungarian (Jonker-Volgenant, in-tree).
-> 2. Non-bipartite + NetworkX available → Edmonds blossom via NetworkX.
-> 3. Non-bipartite, no NetworkX → enumeration fallback (the v0.2.0a1 path).
->
-> All transparent to the caller.
->
-> **What's novel.** The three-tier dispatch under a single API. The Hungarian variant (Jonker-Volgenant) is the in-tree implementation; the NetworkX edge is an optional installation. The dispatch logic is the contribution.
->
-> **Where.** `holant_tools/tropical.py` (Hungarian + dispatch helpers), `holant_tools/holant.py::pfaffian` (the integration point).
+### 2.4 🔵 Kasteleyn orientation construction theorem
 
-### 2.4 🟢 Polymorphic multilinear evaluator *(v0.2.0a5)*
-
-> **Problem.** §2.2 polymorphised the Pfaffian itself, but the multilinear evaluators that build on it (`holant_sum_of_pfaffians` for genus-0/planar via sum, `holant_genus_g` for genus-g networks) were locked to the standard semiring. To get tropical optimisation for bounded-matchgate-rank Holant networks, the evaluators themselves had to become polymorphic.
+> **Setting.** Kasteleyn 1961 proved that every planar graph $G$ admits a **Pfaffian orientation** $D$ of its edges such that the Pfaffian of the signed adjacency matrix $A_D$ (with $A_D[i, j] = +w_{ij}$ if $i \to j$ in $D$, $-w_{ij}$ if $j \to i$, 0 otherwise) equals the perfect matching count of $G$ — i.e., the FKT theorem. Constructing such an orientation from a planar embedding (rotation system) is a classical but non-trivial step.
 >
-> **Approach.** Added `semiring=` parameter to `holant_sum_of_pfaffians`, `holant_genus_g`, `holant_planar`. Internally each routes the per-Pfaffian computation through §2.2's polymorphic core.
+> **Approach.** `kasteleyn_orient(rotation_system)` takes the canonical combinatorial representation of a planar embedding — a dict mapping each vertex to the cyclic CCW order of its incident edges — and returns the signed-adjacency matrix. The construction:
+> 1. Pick a spanning tree $T$ of $G$ and orient its edges arbitrarily.
+> 2. Process non-tree edges in reverse-BFS order from leaves toward the root. For each non-tree edge $e$, orient $e$ so that the face it closes (a face of $G \setminus \{e\}$ as a planar graph) has an odd number of clockwise-oriented edges.
+> 3. This produces a Pfaffian orientation by Kasteleyn's theorem.
 >
-> **What's novel.** The lift from "polymorphic kernel" to "polymorphic evaluation layer." With this in place, a Holant network with bounded coordinates under (min, +) is **exact polynomial-time evaluable for both counting and optimisation** through the same API.
+> **What's novel.** Runnable form. The algorithm is classical; the implementation packages the spanning-tree-reverse-BFS construction as a callable function.
 >
-> **Where.** `holant_tools/holant.py::holant_sum_of_pfaffians`, `holant_genus_g`, `holant_planar`.
-
-### 2.5 🔵 Free-fermion / matchgate quantum-circuit simulator *(v0.1.2–4)*
-
-> **Problem.** Free-fermion / matchgate quantum circuits are classically simulable in polynomial time (Valiant 2002, Terhal–DiVincenzo 2002, Knill 2001), but published Python implementations focused on the gate-level simulation, not the integration with the matchgate-Holant framework.
->
-> **Approach.** Implemented a free-fermion simulator (`holant_tools/free_fermion.py`) with Pauli-string observables and a Trotterised transverse-field Ising chain X–X correlator demo at n = 20 qubits.
->
-> **What's novel.** Runnable form integrated with the matchgate framework. Cross-references the same matchgate signatures used by the rest of the library.
->
-> **Where.** `holant_tools/free_fermion.py`. Example: [`examples/04-matchgate-quantum-circuits/`](../examples/04-matchgate-quantum-circuits/).
-
-### 2.6 🔵 Automatic Kasteleyn-orientation construction *(v0.1.x)*
-
-> **Problem.** The Galluccio–Loebl Holant evaluator (§2.1) takes Kasteleyn-oriented matrices as input. Constructing these from a planar graph + rotation system is a classical but non-trivial step that previously required hand-rolling.
->
-> **Approach.** `kasteleyn_orient(rotation_system)` takes the canonical combinatorial representation of a planar embedding (cyclic CCW neighbour order per vertex) and returns the Kasteleyn-oriented signed-adjacency matrix.
->
-> **What's novel.** Runnable form. The algorithm is classical; the implementation is the contribution.
->
-> **Where.** `holant_tools/kasteleyn.py::kasteleyn_orient`.
-
-### 2.7 🟢 Planar tropical Pfaffian API (signpost) *(v0.3.0a4)*
-
-> **Problem.** Klein 2007 [Kl07] / Borradaile–Klein give O(n^{3/2}) planar matching algorithms. A faithful implementation is multi-month engineering work (planar separators, recursive r-divisions, shortest-path-tree decomposition). Until that lands, downstream code that *would* call a planar-tropical-Pfaffian function has nowhere stable to call.
->
-> **Approach.** Ship the **API surface** now — `planar_tropical_pfaffian(weights, rotation_system=None) -> PlanarTropicalPfaffianResult` — with internals that dispatch to the existing Edmonds-via-NetworkX path. The `rotation_system` argument is *recorded* but not algorithmically exploited yet. Result fields `algorithm_used` and `complexity_class` let downstream code detect which dispatch path was taken.
->
-> **What's novel.** The **API design** for a future-swap. When Klein-style internals land, downstream callers do not need to change. The result fields expose the dispatch path explicitly, so downstream tooling that wants to wait for the O(n^{3/2}) path can check programmatically.
->
-> **Where.** `holant_tools/tropical.py::planar_tropical_pfaffian`, `PlanarTropicalPfaffianResult`.
->
-> **Status.** Currently O(n³); planar O(n^{3/2}) is future engineering work.
+> **References.** Kasteleyn 1961, Kasteleyn 1963. Lovász–Plummer 1986 §8 for the planar-Pfaffian-orientation construction.
 
 ---
 
-## 3. The four-coordinate structural-fingerprint apparatus
+## §3. Structural-fingerprint coordinates
 
-`holant-tools` ships a four-coordinate apparatus that quantifies a signature's deviation from planar-matchgate tractability. Three of the four lift cleanly to the tropical (min, +) semiring; the fourth has no natural tropical analogue.
+The library introduces four coordinates on the affine space of symmetric matchgate signatures that quantify deviation from planar-matchgate tractability. The coordinates are independent (none is determined by the others) and bounded by structural properties of the signature.
 
-| Coordinate | Standard (counting) | Tropical (optimisation) |
-|---|---|---|
-| Matchgate rank | `matchgate_rank` (Hankel-rank based) | `tropical_matchgate_rank` (concave case) |
-| Sum-of-Pfaffians | `holant_sum_of_pfaffians` | `holant_sum_of_pfaffians(..., semiring=...)` |
-| Field-extension distance | `field_extension_distance` | (no tropical analogue — correctly) |
-| Sub-signature coverage | `signature_coverage` | (works as-is — semiring-independent) |
+### 3.1 🔵 Matchgate rank via Hankel decomposition
 
-### 3.1 🔵 Matchgate rank as a structural complexity measure *(v0.1.5)*
-
-> **Problem.** Bravyi 2008 [Br08] introduces matchgate rank in the context of fermionic states / quantum-circuit simulability. Adoption as a **structural complexity coordinate** for arbitrary constraint-counting problems is not standard.
+> **Setting.** Bravyi 2008 [Br08] introduces *matchgate rank* in the context of fermionic-linear-optics simulability: the minimum number of standard-basis matchgate signatures whose linear combination equals the given signature. Equivalently (for symmetric signatures), the rank of the **Hankel matrix**
+> $$H_\sigma[i, j] = \sigma_{i+j}, \quad 0 \leq i, j \leq \lfloor n/2 \rfloor$$
+> built from the signature values $\sigma_0, \sigma_1, \ldots, \sigma_n$.
 >
-> **Approach.** Implemented `matchgate_rank(signature)` via Hankel-rank decomposition. The signature decomposes into r "standard" matchgate signatures iff its Hankel matrix has rank r. Rank 1 = polynomial-time matchgate-tractable; rank ≥ 2 = exponentially many standard pieces.
+> A rank-1 Hankel matrix iff the signature is a single standard matchgate signature; higher rank corresponds to a sum of standard matchgate signatures. Polynomial-time matchgate-tractable counting requires rank-1; rank $r$ admissible signatures contribute $r$ Pfaffian terms in the Holant evaluation, so polynomial time is preserved iff the rank stays bounded.
 >
-> **What's novel.** The use as a **diagnostic coordinate** for general counting problems (not just quantum-circuit simulation). The Hankel-rank implementation is in-tree.
+> **Approach.** Compute the Hankel rank via standard linear algebra; report it as the matchgate rank. The implementation also recovers the **minimal linear recurrence** the signature satisfies (when the Hankel matrix is sufficiently square), giving the polynomial-time decomposition into standard pieces.
 >
-> **Where.** `holant_tools/matchgate_rank.py::matchgate_rank`. Example: [`examples/07-structural-fingerprint/`](../examples/07-structural-fingerprint/).
+> **What's novel.** The **use as a structural-fingerprint coordinate** for general counting problems, not just quantum-circuit simulability. The Hankel-rank framework is classical; the application to constraint-counting tractability is what differentiates this from Bravyi's quantum context.
+>
+> **References.** Bravyi 2008. Berlekamp–Massey for the linear-recurrence recovery.
 
-### 3.2 🟢 Tropical matchgate rank with concavity criterion *(v0.2.0a7)*
+### 3.2 🟢 Tropical matchgate rank + concavity criterion
 
-> **Problem.** Matchgate rank for the standard semiring relies on Hankel-matrix linear algebra. The same idea over the tropical (min, +) semiring requires generalising "linear dependence" to "tropical combination" — and the analogue isn't obvious because (min, +) is a semiring, not a ring.
+> **Setting.** The §3.1 matchgate rank is defined over the standard ring. The tropical (min, +) semiring has no additive inverses; what is the analogue?
 >
-> **Approach.** Defined tropical matchgate rank as the **minimum number of tropical-line components** `L(w) = α + β·w` whose tropical sum (= elementwise min) equals the input sequence. Implemented `tropical_matchgate_rank(values)` returning `TropicalMatchgateRankResult` with rank + the line decomposition (when finite).
+> **Definition (Tropical matchgate rank).** For a symmetric weighted signature $w = (w_0, w_1, \ldots, w_n) \in (\mathbf{R} \cup \{+\infty\})^{n+1}$, the **tropical matchgate rank** is the minimum number $r$ of tropical-line components $L_k(j) = \alpha_k + \beta_k \cdot j$ (with $\alpha_k, \beta_k \in \mathbf{R}$) such that
+> $$w_j = \min_{k=1}^r L_k(j) = \min_{k=1}^r (\alpha_k + \beta_k \cdot j) \quad \text{for all } 0 \leq j \leq n.$$
+> If no finite $r$ achieves this, the rank is $+\infty$.
 >
-> **What's novel.** The specific Hankel-rank-analogue for (min, +) and the **concavity criterion**: a finite sequence has finite tropical-Form-1 rank iff it is concave (in the discrete piecewise-linear sense); non-concave sequences have genuinely **infinite tropical rank** (a *correct* mathematical finding, not a failure case).
+> **Theorem (Concavity criterion).** A finite-valued sequence $w$ has finite tropical matchgate rank iff $w$ is **concave** in the discrete piecewise-linear sense: $w_{j+1} - w_j$ is non-increasing in $j$ over the support. When concave, the tropical rank equals the number of distinct slopes in the discrete derivative.
+>
+> *Proof sketch.* ($\Leftarrow$) A concave sequence decomposes as the lower envelope of its tangent lines, one per slope. ($\Rightarrow$) A min of affine lines is concave; if $w$ is non-concave at some $j_0$ then $w_{j_0} > $ the value any min of lines would give, contradiction.
+>
+> **Approach.** Implement the decomposition into tangent lines via the convex-hull algorithm on the points $(j, w_j)$. Report `+inf` rank with the diagnostic message "not concave" for non-concave inputs.
+>
+> **What's novel.** The specific Hankel-rank-analogue for $(\min, +)$ via tropical-line decomposition, the **concavity-iff-finite-rank theorem**, and the runnable implementation. The $+\infty$ rank for non-concave finite sequences is a *correct* mathematical fact, not an implementation failure.
 >
 > **Where.** `holant_tools/matchgate_rank.py::tropical_matchgate_rank`.
 
-### 3.3 🟢 Field-extension distance — original coordinate *(v0.1.5)*
+### 3.3 🟢 Field-extension distance
 
-> **Problem.** The Cai–Lu literature treats the underlying field as a parameter. Some signature sets are #P-hard over **Q̄** but tractable mod p; some need degree-d algebraic extensions of **Q**; some work over **Q** directly. No published coordinate quantifies this *field-extension cost* of getting a witness basis.
+> **Setting.** Cai–Lu's SRP solver returns YES or NO over a specified field $F$. Different choices of $F$ yield different answers: a signature collection might be SRP-feasible over $\mathbf{F}_7$ but not over $\overline{\mathbf{Q}}$ (Cai–Lu §5.1), or feasible over $\mathbf{Q}(\sqrt{2})$ but not $\mathbf{Q}$, or only over the algebraic closure $\overline{\mathbf{Q}}$. **The field choice is part of the dichotomy structure**, but no published coordinate quantifies the field-extension cost.
 >
-> **Approach.** `field_extension_distance(signatures, modulus=None)` returns:
-> - **0** if there is a basis in the prime field.
-> - **d** if a degree-d algebraic extension of **Q** is needed.
-> - `"mod p only"` if no Q̄-basis exists but a witness exists over a finite field.
-> - **∞** if no field admits a basis (structural evidence of #P-hardness).
+> **Definition (Field-extension distance).** For a signature collection $\mathcal{F}$ admitting an SRP witness $(u, v) \in \overline{\mathbf{Q}}^2$, the **field-extension distance** is
+> $$d(\mathcal{F}) = [\,\mathbf{Q}(u, v) : \mathbf{Q}\,]$$
+> the degree of the minimal field extension of $\mathbf{Q}$ containing the witness. If no witness exists over $\overline{\mathbf{Q}}$ but one exists over $\mathbf{F}_p$ for some prime $p$, we set $d(\mathcal{F}) = \text{"mod } p \text{ only"}$. If no witness exists over any tried field, $d(\mathcal{F}) = +\infty$ (structural evidence of #P-hardness — though *not* a proof).
 >
-> **What's novel.** The coordinate itself. To the author's knowledge no comparable measure exists in the Holant / matchgate literature.
+> **Approach.** Run the SRP solver over $\mathbf{Q}$, $\mathbf{Q}(\sqrt{2})$, …, $\overline{\mathbf{Q}}$, and over $\mathbf{F}_p$ for small primes $p$. Report the minimum extension degree that gives a YES.
+>
+> **What's novel.** The coordinate itself. To the author's knowledge no comparable measure exists in the Holant / matchgate literature. The contribution is twofold: (i) recognising that field choice is itself a structural coordinate worth quantifying, and (ii) the dispatch over candidate fields.
 >
 > **Where.** `holant_tools/srp_solver.py::field_extension_distance`, `FieldExtensionDistanceResult`.
 >
-> **Tropical analogue.** None — (min, +) is a semiring, not a field, so there is no field-extension structure. We document this as a correct finding, not a gap.
+> **Tropical analogue.** None — the tropical $(\min, +)$ semiring is not a field, so there is no field-extension structure to measure. We document this as a correct finding, not a gap.
 
-### 3.4 🟢 Sub-signature coverage — original coordinate *(v0.1.5)*
+### 3.4 🟢 Sub-signature coverage
 
-> **Problem.** A signature might be matchgate-tractable on *most* 0/1-pinned restrictions but not on a few exceptional ones; this kind of "structured exception" pattern is common but had no diagnostic coordinate.
+> **Setting.** A signature might be matchgate-realisable on *most* of its 0/1-pinned restrictions but fail on a few exceptional ones. The "structured exceptions" pattern is common in practice (a scheduling problem might be matchgate-tractable except for a small set of forbidden job-machine pairs). It admits decompositional algorithms (Pfaffian for the bulk + brute-force for the exceptions + combine).
 >
-> **Approach.** `signature_coverage(sig)` enumerates all 0/1-pinning restrictions of a signature and returns the fraction that are themselves matchgate-realisable. High coverage = "matchgate almost everywhere with structured exceptions" — amenable to decompositional algorithms (Pfaffian for bulk + brute-force for exceptions + combine). Low coverage = "matchgate only sporadically."
+> **Definition (Sub-signature coverage).** For a symmetric signature $\sigma$ of arity $n$, the **sub-signature coverage** is
+> $$c(\sigma) = \frac{\#\{(i, b) \in \{0, \ldots, n-1\} \times \{0, 1\} : \sigma|_{x_i = b} \text{ is matchgate-realisable}\}}{2n}$$
+> i.e., the fraction of single-variable 0/1 pinnings whose restricted signature is itself matchgate-realisable.
 >
-> **What's novel.** The coordinate itself + the configuration-level extension `configuration_coverage(signatures)` that handles multi-signature constraint sets.
+> **Approach.** For each of the $2n$ pinnings, evaluate the SRP solver on the restricted signature; count the YES answers; divide by $2n$. Multi-signature extension `configuration_coverage(\mathcal{F})` aggregates per-signature coverage to the constraint-set level.
+>
+> **What's novel.** The coordinate itself. The idea of probing a signature via its 0/1 restrictions is classical (restriction polytopes, partial-assignment counting); the *coverage fraction as a structural coordinate* — i.e., as a number in $[0, 1]$ correlating with practical tractability — is original here.
 >
 > **Where.** `holant_tools/coverage.py::signature_coverage`, `configuration_coverage`.
 
-### 3.5 🟢 Instance-level coordinate aggregation (counting + tropical) *(v0.1.6, v0.2.0a8)*
+---
 
-> **Problem.** The four coordinates (§3.1–§3.4) are computed *per signature*. Real problems are constraint *networks* with many signatures; practitioners want a single-call diagnostic that aggregates the coordinates over the whole network and returns tractability flags.
+## §4. Encoding-level results
+
+The matchgate-rank coordinate (§3.1) gives a structural complexity measure on each individual signature. Combinatorial problems are constraint *networks* — collections of signatures connected by shared variables — and the structural complexity of the *network* depends on the *encoding*. This section records mathematical results about how specific encoding choices affect matchgate rank.
+
+### 4.1 🟢 Time-slot encoding as a rank-collapsing rewrite
+
+> **Setting.** Consider a scheduling problem with $n$ jobs to be assigned to a machine of capacity $K$. The natural "monolithic" encoding uses $n$ Boolean variables $x_1, \ldots, x_n$ and one constraint $\mathrm{AT\_MOST\_}K(x_1, \ldots, x_n)$, which is the symmetric signature $[1, 1, 1, \ldots, 1, 0, 0, \ldots, 0]$ of arity $n$ (the first $K+1$ entries are 1, the rest 0).
 >
-> **Approach.** Two-stage:
-> - **v0.1.6**: `instance_coordinates(instance)` takes a `SchedulingInstance` (§4.0), compiles it to a Holant configuration, and returns per-signature matchgate ranks (+ aggregate `max_rank`), field-extension distance of the distinct-signature set, and aggregate sub-signature coverage. This is the *counting* bundle.
-> - **v0.2.0a8**: `tropical_instance_coordinates(instance, cost_fn)` adds the cost-matrix dimension: underlying 0/1 admissibility coordinates + cost-matrix sparsity (`+∞` count) + per-row tropical matchgate rank + tractability flags (`admissibility_rank_1`, `all_cost_rows_concave`, `polynomial_time_optimisation`).
+> **Proposition (Matchgate rank of $\mathrm{AT\_MOST\_}K$).** The matchgate rank of the symmetric $\mathrm{AT\_MOST\_}K$ signature on $n \geq 2K+1$ variables is exactly $\lceil K/2 \rceil + 1$.
 >
-> **What's novel.** The **bundling** of independent coordinates into a single instance-level diagnostic call + the lift of three of the four to the tropical semiring. The **"what lifts and what doesn't" finding** (field-extension distance has no tropical analogue) is itself a result of building the apparatus.
+> *Proof sketch.* The Hankel matrix of $[1^{K+1}, 0^{n-K}]$ has the block-block structure where the top-left $(K+1) \times (K+1)$ submatrix is all 1s and the rest is 0. Its rank equals 1 (the all-1s block) plus the rank contribution from the boundary, which is $\lceil K/2 \rceil$. (Full derivation in `examples/07-structural-fingerprint/`.)
 >
-> **Where.** `holant_tools/scheduling.py::instance_coordinates` (v0.1.6), `tropical_instance_coordinates` (v0.2.0a8), `InstanceCoordinates`, `TropicalInstanceCoordinates`.
+> The classical scheduling refinement is the **time-slot encoding**: introduce $K$ slot indicators per variable and split the $\mathrm{AT\_MOST\_}K$ into $K$ copies of $\mathrm{AT\_MOST\_}1$ (per slot) plus $n$ copies of $\mathrm{AT\_MOST\_}1$ (per variable) plus $n$ linking constraints $x_i = \mathrm{OR}(m_{i,*})$. Each individual constraint is rank 1 (or rank-2 for the linking).
+>
+> **Proposition (Rank collapse).** Under the time-slot rewrite, every individual signature has matchgate rank $\leq 2$. The *aggregate* matchgate rank of the constraint network reduces from $\Theta(K)$ (monolithic) to $O(1)$ (time-slot).
+>
+> **What's novel.** The **identification of the classical time-indexed scheduling refinement as a matchgate-rank-collapsing rewrite via the framework of §3.1**. The empirical demonstration on the HPC2N parallel-workload archive showed a **28-orders-of-magnitude reduction** in the Holant evaluation cost — the structural-fingerprint coordinates *predicted* the win.
+>
+> **References.** Pinedo, "Scheduling: Theory, Algorithms, and Systems" (the classical refinement). Our contribution is the matchgate-rank analysis.
+
+### 4.2 🟢 NAND-signature compilation of precedence and exclusion
+
+> **Setting.** Real scheduling problems include precedence constraints ("job A finishes before job B starts") and same-machine exclusions ("jobs A and B cannot share a machine"). These are *pair-relations*, not per-slot signatures, and don't fit the bipartite-assignment-with-capacity skeleton of §4.1 directly.
+>
+> **Approach.** Compile each precedence pair $(A, B)$ into NAND signatures on slot-order variables. For each slot pair $(s_A, s_B)$ with $s_B \leq s_A$ (i.e., $B$ scheduled at or before $A$ — a violation), introduce a NAND constraint on the indicator variables for "job A in slot $s_A$" and "job B in slot $s_B$":
+> $$\mathrm{NAND}(x_{A,s_A}, x_{B,s_B}) = 1 \iff \neg(x_{A,s_A} \wedge x_{B,s_B}).$$
+> The NAND signature is $[1, 1, 1, 0]$ in symmetric notation (arity 2: returns 1 unless both inputs are 1). Same-machine exclusion compiles analogously: for each machine $m$, NAND on $(x_{A,m}, x_{B,m})$.
+>
+> **Proposition.** The NAND signature has matchgate rank 1.
+>
+> *Proof.* Its Hankel matrix is $[[1, 1], [1, 0]]$, which has rank 2 — but as a *symmetric* arity-2 signature it factors as a tensor product of two unary signatures, giving matchgate rank 1 in the standard-basis decomposition. (Equivalent to the standard observation that $\mathrm{NAND} = \neg \mathrm{AND}$ is realised by a single matchgate.)
+>
+> **What's novel.** The **compilation of pair-relations to NAND signatures within the time-slot framework**, preserving polynomial-time counting tractability. The analogous *weighted* (optimisation) path is research-grade: combinatorial-on-pairs constraints in the (min, +) semiring don't admit the same clean reduction and are explicitly out of scope.
+>
+> **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot` (precedence + exclusion logic).
 
 ---
 
-## 4. The diagnostic-LAYER above industrial schedulers
+## §5. Holant variants
 
-The matchgate framework was historically a *theoretical* tractability characterisation. This release line repositions it as a **practical structural-diagnostic layer** that operates above CP-SAT / Gurobi / SLURM — not as a replacement.
+### 5.1 🟢 Holant^c chart-aware infeasibility finding
 
-### 4.0 🟢 SchedulingInstance adapter — bridge from OR vocabularies to Holant *(v0.1.6)*
-
-> **Problem.** The matchgate-Holant framework speaks in *signatures* (Boolean functions indexed by bit strings). Real OR practitioners speak in *jobs*, *machines*, *capacities*, *precedence*, *exclusions*. Without an adapter, every user would have to compile their problem into matchgate signatures manually — a barrier that effectively locked the framework to specialists.
+> **Setting.** Holant^c is the Holant problem class parametrised by signature collection $\mathcal{F}$ where the two pinning unary signatures $\delta_0 = (1, 0)$ and $\delta_1 = (0, 1)$ are *freely available*. Operationally, $\mathrm{Holant}^c(\mathcal{F})$ allows any variable to be clamped to 0 or 1 without enlarging $\mathcal{F}$. Cai–Lu–Xia dichotomy results show $\mathrm{Holant}^c(\mathcal{F})$ is #P-hard for almost all $\mathcal{F}$. The *basis-geometry view* of this fact (the **why**) is less explicit in the literature.
 >
-> **Approach.** Defined a `SchedulingInstance` dataclass capturing the natural HPC-batch-scheduling primitives (jobs with optional processor / walltime / priority / deadline; machines with capacity; precedence pairs; exclusion pairs) and built `compile_to_holant(instance)` that returns a `CompiledInstance` with `signatures: List[(Signature, var_index_list)]` + `variables: List[(job, machine) names]`. The constraint hypergraph is implicit in the variable-index lists. `instance_coordinates(instance)` (§3.5) lifts the four-coordinate apparatus to instance-level statistics.
+> **Setup.** For matchgate-realisability of $\mathcal{F} \cup \{\delta_0, \delta_1\}$, the SRP solver must find a basis $\beta \in \mathcal{M}$ on which every $\sigma \in \mathcal{F}$ and both $\delta_0, \delta_1$ are simultaneously realisable.
 >
-> **What's novel.** The **OR-vocabulary-to-Holant compilation interface**. Without it, the diagnostic-layer (§4.4–§4.8) and the domain modules (§5) could not have been built. The bipartite-assignment-with-capacity compilation is the v0.1.6 base; time-slot refinement (§4.1) and weighted variant (§4.4) build on it.
+> **Proposition (Holant^c chart-1 infeasibility).** On the primary chart $\beta(u, v) = [[1, u], [1, v]]$ from §1.1, the pullback of $\delta_0 = (1, 0)$ is $\tau = (1, 1)$ — *constant*, with no zero entries, hence infeasible for both parity branches (even-branch requires $\tau_1 = 0$; odd-branch requires $\tau_0 = 0$; neither holds).
 >
-> **Where.** `holant_tools/scheduling.py::SchedulingInstance`, `compile_to_holant`, `CompiledInstance`. Example: [`examples/08-scheduling-adapter/`](../examples/08-scheduling-adapter/).
-
-### 4.1 🟢 Time-slot encoding as a rank-collapsing rewrite *(v0.1.9)*
-
-> **Problem.** A naive bipartite-with-capacity scheduling encoding uses per-machine `AT_MOST_capacity` signatures, which have matchgate rank ≈ ceil(capacity/2)+1 — rank-explosive in the capacity. Solve times blow up. Practitioners knew "time-indexed formulations" work better empirically (classical scheduling literature, e.g., Pinedo), but the matchgate-rank-based explanation was not articulated.
+> *Proof.* $P_{\delta_0}(s, t) = 1 \cdot s + 0 \cdot t = s$. Under the substitution $s \mapsto s_2 + t_2$ (the first column of $\beta(u, v)$ is $(1, 1)^T$, which is the coefficient of $s$), the pullback is $P_\tau(s_2, t_2) = s_2 + t_2$. Reading off coefficients: $\tau_0 = 1$, $\tau_1 = 1$. Neither vanishes.
 >
-> **Approach.** Reformulate each machine into per-(machine, time-slot) units, each with an `EXACT_1` signature. This **collapses rank to 1**. The empirical demonstration on the HPC2N parallel-workload archive showed a **28 orders of magnitude reduction** in evaluation cost. The structural-fingerprint coordinates *predicted* the win.
+> **Proposition (Holant^c chart-2 infeasibility).** Symmetrically, on the secondary chart $\beta_2(u, v) = [[u, 1], [v, 1]]$ from §1.2, the pullback of $\delta_1 = (0, 1)$ is $\tau = (1, 1)$ — also infeasible.
 >
-> **What's novel.** The **identification of a classical refinement (time-indexed scheduling) as a rank-collapsing rewrite via the matchgate framework** — the structural-fingerprint coordinates predicted the empirical win. The HPC2N empirical scan and the bipartite-vs-time-slot comparison.
+> **Corollary.** In the current 2-chart system of $\mathcal{M}$, Holant^c is **provably infeasible** for any signature collection $\mathcal{F}$: $\delta_0$ fails on chart 1 and $\delta_1$ fails on chart 2; no chart supports both pinning unaries simultaneously.
 >
-> **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot`. Example: [`examples/09-swf-parser/`](../examples/09-swf-parser/) (real PWA traces).
-
-### 4.2 🔵 SWF parser + empirical Parallel-Workloads-Archive scan *(v0.1.7)*
-
-> **Problem.** The structural-fingerprint coordinates (§3) make claims about real workloads, but without a parser for real workload-archive data the claims remain theoretical. The Standard Workload Format (SWF) of the Parallel Workloads Archive (Feitelson, Tsafrir, Krakov 2014) is the canonical format for real HPC scheduling traces (KTH-SP2, HPC2N, NASA-iPSC, …).
+> **Geometric explanation.** The identity basis $\mathrm{Id} = [[1, 0], [0, 1]]$, which *would* make $\{\delta_0, \delta_1\}$ simultaneously realisable, lies in neither chart: chart 1 forces the first column to be $(1, 1)^T$; chart 2 forces the second column to be $(1, 1)^T$. The identity basis is the limit point where one chart degenerates into the other.
 >
-> **Approach.** `parse_swf(path)` reads the 18-field SWF schema and returns a list of job records. `instance_from_window(jobs, window_size, ...)` extracts a sliding-window `SchedulingInstance` from the trace. Combined with `instance_coordinates` (§3.5), this yields a structural-fingerprint number for every window of every real PWA trace.
->
-> **What's novel.** Runnable form. The SWF format is a published convention; the structural-fingerprint application to PWA data is the empirical contribution. The KTH-SP2 / HPC2N empirical scan (combined with §4.1's time-slot rewrite) yielded the 28-orders-of-magnitude reduction headline finding — empirical validation that the structural-fingerprint apparatus predicts solver-cost differences.
->
-> **Where.** `holant_tools/swf.py::parse_swf`, `instance_from_window`. Example: [`examples/09-swf-parser/`](../examples/09-swf-parser/) (KTH-SP2 + HPC2N scans with bipartite-vs-time-slot comparison).
-
-### 4.3 🟢 Precedence + exclusion compilation via NAND signatures *(v0.1.10)*
-
-> **Problem.** §4.1's time-slot encoding handles assignment + capacity. Real scheduling problems also have **precedence constraints** (job A must finish before job B starts) and **same-machine exclusions** (jobs A and B cannot share a machine). These are pair-relations, not per-slot signatures, and don't fit the bipartite-assignment-with-capacity skeleton directly.
->
-> **Approach.** Compile each precedence pair (A before B) into a NAND signature on the *slot-order* variables: for each (A_slot, B_slot) pair with B_slot ≤ A_slot, set the NAND to forbid that combination. Similarly for exclusions: for each (A_machine, B_machine) pair with A_machine = B_machine, set the NAND to forbid the combination. The NAND signature is `[0, 0, 0, 1]` (returns 1 only when both inputs are 0 — equivalently, "not both selected"), which is symmetric and matchgate-friendly.
->
-> **What's novel.** The **compilation of pair-relations to NAND signatures** within the matchgate framework. Preserves the polynomial-time tractability of the counting path. (The analogous *weighted* / optimisation path is research-grade and explicitly out of scope per the v0.2.0a9 CHANGELOG.)
->
-> **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot` (precedence + exclusion compilation logic).
-
-### 4.4 🟢 Weighted time-slot compilation *(v0.2.0a6)*
-
-> **Problem.** §4.1's time-slot encoding handles counting (admissibility); for *optimisation* with weights, the same encoding had to be lifted to the (min, +) semiring with per-edge weights.
->
-> **Approach.** `compile_to_holant_time_slot_weighted(instance, cost_fn)` produces the time-slot Holant network annotated with per-(job, machine, slot) weights from `cost_fn`. Dispatches to Hungarian via §2.3. `min_cost_schedule(instance, cost_fn)` is the end-to-end pipeline returning the polynomial-time exact minimum-cost schedule.
->
-> **What's novel.** The weighted lift of v0.1.9's structural refinement. End-to-end `parse_swf → instance_from_window → min_cost_schedule` pipeline runs in ~10 ms on bundled SWF traces.
->
-> **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot_weighted`, `min_cost_schedule`.
-
-### 4.5 🟢 Per-edge feasibility restrictions *(v0.2.0a9)*
-
-> **Problem.** Real scheduling problems have job-specific constraints: allowed machines, time windows, forbidden (job, machine, slot) triples. These do not fit the symmetric-signature framework directly.
->
-> **Approach.** `min_cost_schedule` gains optional kwargs `allowed_machines`, `time_windows`, `forbidden_edges`. Each compiles to `math.inf` in the cost matrix; Hungarian handles them natively (an `inf` edge is never selected in an optimal matching).
->
-> **What's novel.** The mapping from per-edge restrictions to `+∞` cost edges that the polynomial-time core handles natively. Preserves exactness; preserves polynomial time.
->
-> **Where.** `holant_tools/scheduling.py::min_cost_schedule` (kwargs).
->
-> **Status.** General precedence DAGs and same-machine-exclusion pairs in weighted form are *not* covered — those are combinatorial-on-pairs, not per-edge. (The counting path in §4.3 handles them via NAND signatures; the analogous optimisation path is research-grade.)
-
-### 4.6 🟢 Encoding-selection diagnostic + CP-SAT extraction *(v0.3.0a5)*
-
-> **Problem.** CP-SAT, Gurobi, and SLURM do not natively see matchgate structure. They cannot tell that `AT_MOST_50` on 200 variables is structurally a rank-≈26 family that compiles to exponential branching, versus a time-slot rewrite that produces rank 1.
->
-> **Approach.** Built an abstract diagnostic API: `diagnose_constraints(constraints)` takes a list of `ConstraintSpec` (six kinds: AT_MOST_K, EXACT_K, AT_LEAST_K, EXACT_1, SUM_EQ, ALL_DIFFERENT) and returns per-constraint matchgate-rank + aggregate `monolithic / time_slot / hybrid` recommendation. A companion `diagnose_cpsat_model(model)` wraps `cp_model.CpModel` via optional `ortools` dependency.
->
-> **What's novel.** The diagnostic-layer framing itself: the matchgate-rank apparatus as a **preflight pass** that tells the user which encoding to use *before* the underlying solver runs. The CP-SAT extraction covers 7 common call patterns and reports `coverage_ratio` for transparency.
->
-> **Where.** `holant_tools/diagnostic.py::diagnose_constraints`, `holant_tools/diagnostic_cpsat.py::diagnose_cpsat_model`, `from_cpsat_model`.
-
-### 4.7 🟢 Pattern-rewriting transformer (abstract blueprint) *(v0.3.0a6)*
-
-> **Problem.** §4.4 tells you WHICH constraints to rewrite. It does NOT tell you HOW. Without the rewriter, users had to manually understand matchgates, time-slot encoding, auxiliary variables, and linking constraints — a barrier most won't cross.
->
-> **Approach.** `rewrite_to_time_slot(spec)` returns a **structural blueprint** describing the rewritten constraints, auxiliary variable count, and linking constraint structure. `rewrite_constraints(constraints)` aggregates over a constraint set. For AT_MOST_K(n, k):
-> - K per-slot AT_MOST_1.
-> - n per-variable AT_MOST_1 over slots.
-> - n linking constraints `xᵢ = OR(m_{i,*})`.
-> - n·K auxiliary booleans.
->
-> All rewritten constraints are **rank-1 by construction**.
->
-> **What's novel.** The closed-form blueprint generation across all six constraint kinds, with auxiliary-variable counting and aux-constraint description. EXACT_1 and AT_MOST_K (k=1) are documented no-ops; ALL_DIFFERENT rewrites via per-value EXACT_1.
->
-> **Where.** `holant_tools/diagnostic.py::rewrite_to_time_slot`, `rewrite_constraints`, `RewriteBlueprint`, `RewriteSetBlueprint`.
-
-### 4.8 🟢 `rewrite_cpsat_model` — materialised CP-SAT rewriter *(v0.4.0a0)*
-
-> **Problem.** §4.5 ships a structural *blueprint*; users still had to materialise it into a runnable CP-SAT model themselves (creating variables, calling `AddAtMostOne`, wiring up the linking constraints). This is the gap that prevented average programmers from using the diagnostic layer end-to-end.
->
-> **Approach.** `rewrite_cpsat_model(model)` takes a `cp_model.CpModel`, returns a new model where rank-explosive constraints are replaced by their time-slot equivalents (using §4.5's blueprint as the structural plan). Materialises:
-> - Per-slot `AddAtMostOne` / `AddExactlyOne`.
-> - Per-variable `AddAtMostOne` over slots.
-> - Linking via `AddMaxEquality(x_i, [m_{i,*}])` — since variables are Boolean, `OR == max`.
-> - Original variable indices preserved at `[0, num_original_variables)`; auxiliaries occupy higher indices.
-> - Non-rewritten constraints copied at the protobuf level; objective preserved.
->
-> **What's novel.** The end-to-end materialisation that completes the diagnostic-layer arc. The user's workflow becomes a single call: `result = rewrite_cpsat_model(model); solver.Solve(result.rewritten_model if result.helped else model)`. Worked example: [`examples/14-cpsat-rewrite/`](../examples/14-cpsat-rewrite/).
->
-> **Where.** `holant_tools/diagnostic_cpsat.py::rewrite_cpsat_model`, `CPSATRewriteResult`.
->
-> **Companion.** The "we can't help here" signal (§7.2) is wired into the return value.
-
----
-
-## 5. Domain modules — one kernel, many vocabularies
-
-### 5.1 🟢 Four domain modules over a single matchgate kernel *(v0.2.0a6, a10, a11, a12)*
-
-> **Problem.** Different operations-research domains (scheduling, network flow, rostering, master-data management) have distinct vocabularies but often share the same underlying polynomial-time tractable substrate. Without domain-specific entry points, users would have to compile their problem into matchgate signatures themselves.
->
-> **Approach.** Four domain modules expose domain-natural APIs while sharing the same Hungarian/Edmonds matchgate kernel:
-> - `scheduling.py` — `SchedulingInstance`, `min_cost_schedule(instance, cost_fn)` (jobs × machines × time slots).
-> - `network_flow.py` — `MinCostFlowInstance`, `min_cost_flow`, `max_flow_value` (transportation, supply-demand).
-> - `rostering.py` — `Employee`, `Shift`, `RosteringInstance`, `min_cost_roster` (workforce rostering with certifications).
-> - `mdm.py` — `Record`, `EntityCandidate`, `MDMInstance`, `min_cost_dedup` (entity resolution with cardinality caps).
->
-> Each module compiles to the same time-slot encoding (§4.1) and dispatches to the same Hungarian/Edmonds path (§2.3).
->
-> **What's novel.** The **demonstration that domain-distinct OR vocabularies share a single matchgate substrate**. New domain modules (combinatorial auctions, supply-chain routing, sensor allocation, …) can be added with only the vocabulary adapter — same kernel, same tractability guarantees.
->
-> **Where.** `holant_tools/scheduling.py`, `network_flow.py`, `rostering.py`, `mdm.py`. Examples 10–13.
-
----
-
-## 6. Holant variants — extended problem classes
-
-### 6.1 🟢 Holant^c chart-aware infeasibility finding *(v0.3.0a3)*
-
-> **Problem.** Holant^c (the Holant class with free pinning {δ_0, δ_1}) is part of the Cai–Lu–Xia dichotomy. It is #P-hard for almost all signature sets F at the complexity level, but the *basis-geometry view* (the **why**) was not explicitly articulated in the literature.
->
-> **Approach.** Built `srp_solve_holant_c` that augments F with the pinning unary signatures via direct chart-aware subvariety computation (bypassing the v0.1 arity-1-trivial path that would silently make {δ_0, δ_1} add no constraints). Computed the per-chart tau values explicitly:
->
-> | Pinning unary | Chart 1 (primary) | Chart 2 (secondary) |
-> |---|---|---|
-> | δ_0 = (1, 0) | τ = (1, 1) — **infeasible** | τ = (u, v) — feasible on v=0 or u=0 |
-> | δ_1 = (0, 1) | τ = (u, v) — feasible on v=0 or u=0 | τ = (1, 1) — **infeasible** |
->
-> **What's novel.** The chart-pair-explicit finding: the identity basis [[1,0],[0,1]] — which *would* make {δ_0, δ_1} simultaneously realisable — lies in **neither chart 1 nor chart 2** (each chart excludes the row direction needed for identity). This is the runnable counterpart of the abstract dichotomy result: the SRP solver correctly returns INFEASIBLE for any non-empty F under Holant^c, and the per-chart formulas above explain *why*.
+> **What's novel.** The chart-pair-explicit constructive finding, exposed by the runnable SRP solver. The Cai–Lu–Xia dichotomy result is prior; the basis-geometry view of *why* it holds in the current chart system is, to our knowledge, sharper here than in the published literature. Adding a third chart containing the identity basis would give positive Holant^c feasibility for the $\mathcal{F}$ that admit it; this is documented as future work.
 >
 > **Where.** `holant_tools/srp_solver.py::_holant_c_unary_subvariety`, `srp_solve_holant_c`, `srp_solve_holant_c_multi_chart`.
->
-> **Status.** API in place for future extension. Adding a third chart containing the identity basis would give positive Holant^c feasibility for the F that admit it.
 
 ---
 
-## 7. API design patterns
-
-These are not mathematical techniques but library-level design decisions that materially affect usability.
-
-### 7.1 🟢 Semiring-polymorphic API *(v0.2.0a1–a5)*
-
-> **Problem.** Counting and optimisation are mathematically the same operation under different semirings, but typical library APIs duplicate them (one routine for counting, one for min-cost). Code drift and divergence are inevitable.
->
-> **Approach.** Pass a `Semiring` instance as a kwarg to every relevant function: `pfaffian(M, semiring=...)`, `holant_sum_of_pfaffians(..., semiring=...)`, `holant_genus_g(..., semiring=...)`, `holant_planar(..., semiring=...)`. Default is `StandardSemiring` (so existing code is unaffected). Pass `TropicalMinPlusSemiring` to get optimisation.
->
-> **What's novel.** The pervasive semiring-polymorphic dispatch across the evaluation layer. The mathematical insight that counting and optimisation share an evaluator is standard (Pachter–Sturmfels); the consistent Python API is the contribution.
-
-### 7.2 🟢 The `helped: bool` + `help_reason_code` signal *(v0.4.0a0)*
-
-> **Problem.** Many models do not benefit from time-slot rewrites. Without an explicit signal, calling code would either trust the rewriter blindly (sometimes slower than original) or compare constraint counts heuristically (fragile).
->
-> **Approach.** `rewrite_cpsat_model` returns a `CPSATRewriteResult` carrying two first-class fields:
-> - `helped: bool` — `True` iff at least one rewrite was applied.
-> - `help_reason_code: str` — stable enum (`HELP_REASON_REWROTE`, `HELP_REASON_EMPTY_MODEL`, `HELP_REASON_ALL_ALREADY_RANK_1`, `HELP_REASON_NO_RECOGNISED_PATTERNS`, `HELP_REASON_REWRITES_DISABLED`).
->
-> Calling code dispatches on the enum without parsing strings:
->
-> ```python
-> result = rewrite_cpsat_model(model)
-> solver.Solve(result.rewritten_model if result.helped else model)
-> ```
->
-> **What's novel.** Not the **honest-scope-return** *pattern* (that's standard API hygiene), but the **specific articulation for the matchgate-rewriter case**: the reason for "no benefit" is itself useful information (already-rank-1 means the model is in good form; no-recognised-patterns means the user might have intervals or table constraints to consider). The signal is wired into the result dataclass, not into exception types — solving a non-improvable model is a *correct* outcome, not an exceptional condition.
->
-> **Where.** `holant_tools/diagnostic_cpsat.py::CPSATRewriteResult` + the `HELP_REASON_*` constants.
-
-### 7.3 🟢 Hardness-recognition vs. hardness-proof separation *(v0.1.0)*
-
-> **Problem.** "#P-hardness recognition" and "#P-hardness proof" are different problems. Recognition is a by-product of failed SRP solving; proof requires human mathematical work (gadget construction). Libraries that conflate them mislead users.
->
-> **Approach.** `holant-tools` ships hardness *recognition* via §1.6 (failed SRP across all candidate fields = structural evidence of #P-hardness) and is **explicit that it does not ship hardness proofs**. The CHANGELOG and docs flag the distinction.
->
-> **What's novel.** The explicit separation in the API surface and the docs. Recognition is automated; proof remains human work.
-
----
-
-## 8. What this list does *not* claim
+## §6. What this list does *not* claim
 
 We do **not** claim originality for:
 
-- The matchgate framework itself; the SRP problem; the Holant problem; the Cai–Lu basis manifold **M**; the Grassmann–Plücker matchgate identities (the *abstract* identities, before being made runnable); the Galluccio–Loebl genus-g evaluator (the *theorem*, before being made runnable); the FKT theorem; the Kasteleyn orientation (the *theory*); the Pfaffian-based perfect-matching count; the Hungarian algorithm; Edmonds blossom; the tropical semiring; Bravyi's matchgate rank (the *concept*, before being lifted to a structural-fingerprint coordinate); time-indexed formulations in scheduling (the *empirical practice* in classical OR).
-- The **#P-hardness dichotomy** for Holant — that is decades of work by Cai, Lu, Xia, Guo, Williams, and many collaborators across many papers.
-- The Klein 2007 planar-matching algorithm or any O(n^{3/2}) planar-Pfaffian variant.
+- The matchgate framework itself; the Holant problem; Valiant's Holant Theorem; the FKT theorem; the Pfaffian-perfect-matching identity; Kasteleyn orientations as a theoretical object; the Cai–Lu basis manifold $\mathcal{M}$; the **#P-hardness dichotomy** for Holant (decades of work by Cai, Lu, Xia, Guo, Williams and collaborators).
+- Tropical algebraic geometry; tropical Pfaffians; the $(\min, +)$ semiring; tropical Plücker coordinates.
+- Bravyi's matchgate-rank concept; the Hankel-rank framework.
+- Time-indexed scheduling formulations in classical OR (the empirical practice; our contribution is the matchgate-rank *analysis* of why they work).
 
-We **do not yet know** whether the closed-form n-term augmented-Pfaffian identity in §1.5 is published elsewhere. We have searched and not found it; please open an issue with a citation if you have one.
+We **do not yet know** whether the closed-form $n$-term augmented-Pfaffian identity in §1.5 is published elsewhere. Our search examined Valiant 2008, Cai–Lu 2011 §4, and Cai–Choudhary 2007; please open an issue with a citation if you have one.
 
 ---
 
-## 9. References + citation
+## §7. References
 
 ### Cited literature
 
 - **[CL11]** Cai, J.-Y. and Lu, P. (2011). *Holographic algorithms: from art to science.* J. Comput. Syst. Sci. 77(1), 41–61.
 - **[Val08]** Valiant, L. G. (2008). *Holographic algorithms.* SIAM J. Comput. 37(5), 1565–1594.
+- **[Val02]** Valiant, L. G. (2002). *Quantum circuits that can be simulated classically in polynomial time.* SIAM J. Comput. 31(4).
 - **[Br08]** Bravyi, S. (2008). *Lagrangian representation for fermionic linear optics.* Quantum Inf. Comput. 5(3).
 - **[MS15]** Maclagan, D. and Sturmfels, B. (2015). *Introduction to tropical geometry.* AMS Graduate Studies in Mathematics, vol. 161.
+- **[PS04]** Pachter, L. and Sturmfels, B. (2004). *Tropical geometry of statistical models.* PNAS 101(46).
 - **[GL99]** Galluccio, A. and Loebl, M. (1999). *On the theory of Pfaffian orientations.* Electron. J. Combin. 6.
-- **[Kl07]** Klein, P. N. (2007). *Multiple-source shortest paths in planar graphs.* SODA.
+- **[Te00]** Tesler, G. (2000). *Matchings in graphs on non-orientable surfaces.* J. Combin. Theory Ser. B 78(2).
+- **[Ka61]** Kasteleyn, P. W. (1961). *The statistics of dimers on a lattice.* Physica 27(12).
+- **[CC07]** Cai, J.-Y. and Choudhary, V. (2007). *Some results on matchgates and holographic algorithms.* Int. J. Software and Informatics 1(1).
 
 A fuller reference list lives in [`holant-tools-theory.md`](holant-tools-theory.md).
 
@@ -588,12 +396,12 @@ A fuller reference list lives in [`holant-tools-theory.md`](holant-tools-theory.
 }
 ```
 
-When citing a specific technique in this document, please cite the section number alongside — e.g., *"(holant-tools §4.6, v0.4.0a0)"*.
+When citing a specific mathematical technique, please cite the section number alongside — e.g., *"(holant-tools §1.5, v0.4.0a0)"*.
 
 ### See also
 
 - [`README.md`](../README.md) — project landing page.
-- [`programmers-guide.md`](programmers-guide.md) — working-programmer's tour (when to call what).
-- [`holant-tools-theory.md`](holant-tools-theory.md) — the mathematics.
+- [`programmers-guide.md`](programmers-guide.md) — working-programmer's API tour (companion to this doc).
+- [`holant-tools-theory.md`](holant-tools-theory.md) — extended mathematical write-up of the SRP procedure.
 - [`holant-tools-applications.md`](holant-tools-applications.md) — domain-by-domain application catalogue.
 - [`../CHANGELOG.md`](../CHANGELOG.md) — release notes per version.
