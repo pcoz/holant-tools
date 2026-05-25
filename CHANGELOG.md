@@ -2,6 +2,88 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a5] — 2026-05-25 (alpha)
+
+**Encoding-selection diagnostic layer (with optional CP-SAT integration).** Adds an explicit *diagnostic LAYER above industrial schedulers* — the headline practical role for the matchgate-rank apparatus. A user describes their constraint structure (or hands in an OR-Tools CP-SAT model), and the diagnostic returns per-constraint matchgate-rank under candidate encodings plus an aggregate **monolithic / time-slot / hybrid** encoding recommendation, BEFORE the underlying solver runs.
+
+### Why this matters
+
+CP-SAT and Gurobi do not natively see matchgate structure — they cannot tell that `AT_MOST_50` on 200 variables is structurally a rank-≈26 family that compiles to exponential branching, versus a time-slot rewrite that produces rank 1. The diagnostic gives the user this information up-front so they can choose the encoding before the solver burns hours on the wrong one. This is INDIRECT value (the solvers themselves don't get faster), but it provides specific capabilities the existing stack lacks.
+
+### Added — `holant_tools.diagnostic` (no external deps)
+
+The abstract diagnostic API. Recognises six constraint kinds and maps each to a symmetric matchgate signature for rank analysis:
+
+| `kind` | Maps to symmetric signature | Monolithic rank | Time-slot rewrite |
+|---|---|---|---|
+| `EXACT_1` | `(0, 1, 0, ..., 0)` | **1** | already rank 1 |
+| `AT_MOST_K` | `(1,)*+(0,)*` (1 at w≤k) | ≈ `ceil(k/2) + 1` | rank 1 via k slots |
+| `EXACT_K` / `SUM_EQ` | `(0,...,1,...,0)` (1 at w=k) | typically ≥ 2 | rank 1 |
+| `AT_LEAST_K` | `(0,)*+(1,)*` (1 at w≥k) | symmetric counterpart | rank 1 |
+| `ALL_DIFFERENT` | (non-symmetric — advisory only) | n/a | rank 1 via per-value EXACT_1 |
+
+Headline functions:
+- `ConstraintSpec(kind, arity, k=, name=)` — abstract constraint descriptor.
+- `constraint_to_signature(spec) -> Signature` — build the symmetric matchgate signature.
+- `diagnose_constraints(constraints) -> EncodingDiagnostic` — per-constraint rank + aggregate recommendation.
+
+`EncodingDiagnostic.recommended_encoding ∈ {"monolithic", "time_slot", "hybrid"}` with `reasoning` explaining the choice. `ConstraintDiagnostic` carries per-constraint `monolithic_rank`, `monolithic_complexity_class`, `time_slot_applicable`, `time_slot_rank`, `recommendation`.
+
+### Added — `holant_tools.diagnostic_cpsat` (optional ortools dep)
+
+CP-SAT wrapper. Conditional `ortools` import with a clear `ImportError` if missing (the rest of holant-tools is unaffected).
+
+| CP-SAT call | Mapped to |
+|---|---|
+| `model.AddExactlyOne(vars)` | `EXACT_1` |
+| `model.AddAtMostOne(vars)` | `AT_MOST_K(k=1)` |
+| `model.AddBoolOr(vars)` | `AT_LEAST_K(k=1)` |
+| `model.AddAllDifferent(vars)` | `ALL_DIFFERENT` (advisory) |
+| `model.AddLessOrEqual(sum(bools), k)` | `AT_MOST_K(k)` |
+| `model.AddGreaterOrEqual(sum(bools), k)` | `AT_LEAST_K(k)` |
+| `model.AddEquality(sum(bools), k)` | `SUM_EQ(k)` |
+
+Headline functions:
+- `from_cpsat_model(model) -> CPSATExtractionResult` — extract ConstraintSpec list + record unmapped constraints for transparency.
+- `diagnose_cpsat_model(model) -> EncodingDiagnostic` — one-shot extract + diagnose.
+
+`CPSATExtractionResult.coverage_ratio` reports the fraction of the model's constraints the diagnostic covered.
+
+### Honest scope
+
+What this release ships:
+- ✓ Abstract diagnostic API for the six listed constraint kinds.
+- ✓ CP-SAT extraction for the seven recognised call patterns.
+- ✓ Aggregate encoding recommendation (monolithic / time_slot / hybrid).
+
+What this release does NOT ship:
+- ❌ **A rewriter.** The diagnostic identifies opportunities but does NOT produce a rewritten model. The next direction (v0.3.0a6+) is `rewrite_cpsat_model(model)` that returns a time-slotted equivalent.
+- ❌ **Interval / cumulative / table / automaton constraints.** These are recorded as `unmapped_constraints` in the extraction result; they're out of scope for the matchgate-mappable diagnostic. The diagnostic still runs on the recognised subset.
+- ❌ **Non-symmetric matchgate analysis integration.** `ALL_DIFFERENT` is handled at coarse granularity (advisory recommendation only). The v0.3.0a0 non-symmetric framework (`non_symmetric.py`) is not yet wired into the diagnostic layer.
+- ❌ **Verification.** The diagnostic does not check that recognised constraint patterns are *correctly* mapped; it trusts the structural pattern recognised in the protobuf.
+
+### Tests
+
+10 new tests for v0.3.0a5, **212 tests total**, all passing:
+- ConstraintSpec validation (unknown kinds, out-of-range k, missing k)
+- `constraint_to_signature` correctness for AT_MOST_K
+- EXACT_1 has matchgate rank 1 (the rank-1 family confirmation)
+- All-rank-1 input → recommend monolithic
+- AT_MOST_K input → recommend time_slot
+- Mixed rank-1 + rewritable → recommend time_slot
+- Empty constraint list → trivial monolithic
+- ALL_DIFFERENT advisory-only (no signature, time-slot recommendation)
+- CP-SAT wrapper graceful degradation when ortools missing
+- CP-SAT extraction on a real CpModel (skipped if ortools absent — currently the case in CI; the test still passes by skipping cleanly)
+
+### What this v0.3.0a5 alpha closes (and what remains)
+
+✓ **Closed**: encoding-selection diagnostic at the matchgate-rank level. The headline practical capability from the project's "diagnostic-layer above industrial schedulers" framing is now shipped.
+
+⏳ **Remaining**: rewriter that produces the rewritten model (not just the recommendation); integration with non-symmetric matchgate analysis for ALL_DIFFERENT; richer CP-SAT constraint coverage (intervals, cumulative); equivalent wrappers for Gurobi / Z3 / MiniZinc.
+
+Version bumped to 0.3.0a5. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable.
+
 ## [0.3.0a4] — 2026-05-25 (alpha)
 
 **Planar tropical Pfaffian API (signpost release).** Ships the `planar_tropical_pfaffian` entry point and `PlanarTropicalPfaffianResult` dataclass so that downstream code can adopt the API today; a future release will fill in the planar O(n^{3/2}) algorithm without breaking callers.

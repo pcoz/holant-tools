@@ -2281,6 +2281,180 @@ def test_v030a4_planar_pfaffian_complexity_class_string():
     print(f"  test_v030a4_planar_pfaffian_complexity_class_string: OK")
 
 
+def test_v030a5_constraint_spec_validation():
+    """ConstraintSpec rejects unknown kinds and out-of-range k."""
+    from holant_tools.diagnostic import ConstraintSpec, AT_MOST_K, EXACT_K
+    try:
+        ConstraintSpec(kind="BOGUS", arity=5)
+    except ValueError as e:
+        assert "unknown constraint kind" in str(e)
+    else:
+        assert False, "expected ValueError"
+    try:
+        ConstraintSpec(kind=AT_MOST_K, arity=5, k=10)  # k > arity
+    except ValueError as e:
+        assert "k <= arity" in str(e)
+    else:
+        assert False, "expected ValueError"
+    try:
+        ConstraintSpec(kind=EXACT_K, arity=5)  # missing k
+    except ValueError as e:
+        assert "requires a k parameter" in str(e)
+    else:
+        assert False, "expected ValueError"
+    print(f"  test_v030a5_constraint_spec_validation: OK")
+
+
+def test_v030a5_constraint_to_signature_at_most_k():
+    """AT_MOST_K maps to a signature with value 1 at weights 0..k and 0 elsewhere."""
+    from holant_tools.diagnostic import constraint_to_signature, ConstraintSpec, AT_MOST_K
+    spec = ConstraintSpec(kind=AT_MOST_K, arity=5, k=2)
+    sig = constraint_to_signature(spec)
+    assert tuple(sig.values) == (1, 1, 1, 0, 0, 0)
+    print(f"  test_v030a5_constraint_to_signature_at_most_k: OK")
+
+
+def test_v030a5_constraint_to_signature_exact_1_is_rank_1():
+    """EXACT_1 has matchgate rank 1 (the rank-1 family)."""
+    from holant_tools.diagnostic import (
+        constraint_to_signature, ConstraintSpec, EXACT_1,
+    )
+    from holant_tools.matchgate_rank import matchgate_rank
+    spec = ConstraintSpec(kind=EXACT_1, arity=5)
+    sig = constraint_to_signature(spec)
+    assert tuple(sig.values) == (0, 1, 0, 0, 0, 0)
+    assert matchgate_rank(sig).rank == 1
+    print(f"  test_v030a5_constraint_to_signature_exact_1_is_rank_1: OK")
+
+
+def test_v030a5_diagnose_all_rank_1_yields_monolithic():
+    """A constraint set of all rank-1 signatures: recommend monolithic."""
+    from holant_tools.diagnostic import (
+        ConstraintSpec, diagnose_constraints, EXACT_1,
+    )
+    constraints = [
+        ConstraintSpec(kind=EXACT_1, arity=10, name="a1"),
+        ConstraintSpec(kind=EXACT_1, arity=8, name="a2"),
+    ]
+    diag = diagnose_constraints(constraints)
+    assert diag.recommended_encoding == "monolithic"
+    assert all(cd.monolithic_rank == 1 for cd in diag.constraint_diagnostics)
+    assert "polynomial" in diag.aggregate_complexity_class
+    print(f"  test_v030a5_diagnose_all_rank_1_yields_monolithic: OK")
+
+
+def test_v030a5_diagnose_at_most_k_recommends_time_slot():
+    """An AT_MOST_K with k > 1 is rank-explosive; recommend time-slot rewrite."""
+    from holant_tools.diagnostic import (
+        ConstraintSpec, diagnose_constraints, AT_MOST_K,
+    )
+    constraints = [
+        ConstraintSpec(kind=AT_MOST_K, arity=50, k=25, name="capacity"),
+    ]
+    diag = diagnose_constraints(constraints)
+    assert diag.recommended_encoding == "time_slot"
+    cd = diag.constraint_diagnostics[0]
+    assert cd.monolithic_rank is not None and cd.monolithic_rank > 1
+    assert cd.time_slot_applicable
+    assert cd.time_slot_rank == 1
+    print(f"  test_v030a5_diagnose_at_most_k_recommends_time_slot: OK")
+
+
+def test_v030a5_diagnose_mixed_recommends_time_slot_when_all_rewritable():
+    """Mixed rank-1 + rank-explosive (all rewritable) => recommend time_slot."""
+    from holant_tools.diagnostic import (
+        ConstraintSpec, diagnose_constraints, AT_MOST_K, EXACT_1,
+    )
+    constraints = [
+        ConstraintSpec(kind=AT_MOST_K, arity=50, k=25, name="capacity"),
+        ConstraintSpec(kind=EXACT_1, arity=10, name="assignment"),
+    ]
+    diag = diagnose_constraints(constraints)
+    # All constraints can be rewritten to rank-1 (either already, or via
+    # time-slot rewrite); recommend uniform time-slot.
+    assert diag.recommended_encoding == "time_slot"
+    print(f"  test_v030a5_diagnose_mixed_recommends_time_slot_when_all_rewritable: OK")
+
+
+def test_v030a5_diagnose_empty_is_monolithic_trivial():
+    """Empty constraint list: monolithic / trivial."""
+    from holant_tools.diagnostic import diagnose_constraints
+    diag = diagnose_constraints([])
+    assert diag.recommended_encoding == "monolithic"
+    assert "trivial" in diag.aggregate_complexity_class
+    assert diag.constraint_diagnostics == []
+    print(f"  test_v030a5_diagnose_empty_is_monolithic_trivial: OK")
+
+
+def test_v030a5_diagnose_all_different_is_advisory_only():
+    """ALL_DIFFERENT has no symmetric signature; diagnostic flags it as
+    non-symmetric and recommends the time-slot rewrite anyway."""
+    from holant_tools.diagnostic import (
+        ConstraintSpec, diagnose_constraints, ALL_DIFFERENT,
+    )
+    constraints = [
+        ConstraintSpec(kind=ALL_DIFFERENT, arity=20, value_domain=20, name="alldiff"),
+    ]
+    diag = diagnose_constraints(constraints)
+    cd = diag.constraint_diagnostics[0]
+    assert cd.signature is None
+    assert cd.monolithic_rank is None
+    assert "non-symmetric" in cd.monolithic_complexity_class
+    assert cd.time_slot_applicable
+    assert cd.time_slot_rank == 1
+    print(f"  test_v030a5_diagnose_all_different_is_advisory_only: OK")
+
+
+def test_v030a5_cpsat_wrapper_graceful_degradation():
+    """diagnostic_cpsat raises a clear ImportError when ortools is missing."""
+    import importlib
+    try:
+        from ortools.sat.python import cp_model  # type: ignore
+        _has_ortools = True
+    except ImportError:
+        _has_ortools = False
+    if _has_ortools:
+        # ortools IS present in this environment -- skip the negative test
+        # (the positive path is tested in test_v030a5_cpsat_extraction).
+        print(f"  test_v030a5_cpsat_wrapper_graceful_degradation: SKIPPED (ortools present)")
+        return
+    from holant_tools.diagnostic_cpsat import diagnose_cpsat_model
+    try:
+        diagnose_cpsat_model(None)
+    except ImportError as e:
+        msg = str(e)
+        assert "ortools" in msg.lower()
+        assert "pip install" in msg.lower()
+        print(f"  test_v030a5_cpsat_wrapper_graceful_degradation: OK")
+    else:
+        assert False, "expected ImportError when ortools missing"
+
+
+def test_v030a5_cpsat_extraction():
+    """If ortools is present, from_cpsat_model extracts the recognised
+    constraint subset (skipped otherwise)."""
+    try:
+        from ortools.sat.python import cp_model  # type: ignore
+    except ImportError:
+        print(f"  test_v030a5_cpsat_extraction: SKIPPED (ortools not installed)")
+        return
+    from holant_tools.diagnostic_cpsat import (
+        from_cpsat_model, diagnose_cpsat_model,
+    )
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(50)]
+    model.AddLessOrEqual(sum(xs), 25)
+    ys = [model.NewBoolVar(f"y{i}") for i in range(10)]
+    model.AddExactlyOne(ys)
+    extraction = from_cpsat_model(model)
+    assert len(extraction.recognised) == 2
+    kinds = sorted(c.kind for c in extraction.recognised)
+    assert kinds == ["AT_MOST_K", "EXACT_1"]
+    diag = diagnose_cpsat_model(model)
+    assert diag.recommended_encoding == "time_slot"
+    print(f"  test_v030a5_cpsat_extraction: OK")
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -3579,7 +3753,18 @@ def run_all():
     test_v030a4_planar_pfaffian_empty_trivial()
     test_v030a4_planar_pfaffian_planar_assertion_flag()
     test_v030a4_planar_pfaffian_complexity_class_string()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3 + v0.3.0a4).")
+    print(" v0.3.0a5 -- encoding-selection diagnostic layer + optional CP-SAT wrapper:")
+    test_v030a5_constraint_spec_validation()
+    test_v030a5_constraint_to_signature_at_most_k()
+    test_v030a5_constraint_to_signature_exact_1_is_rank_1()
+    test_v030a5_diagnose_all_rank_1_yields_monolithic()
+    test_v030a5_diagnose_at_most_k_recommends_time_slot()
+    test_v030a5_diagnose_mixed_recommends_time_slot_when_all_rewritable()
+    test_v030a5_diagnose_empty_is_monolithic_trivial()
+    test_v030a5_diagnose_all_different_is_advisory_only()
+    test_v030a5_cpsat_wrapper_graceful_degradation()
+    test_v030a5_cpsat_extraction()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3 + v0.3.0a4 + v0.3.0a5).")
 
 
 if __name__ == "__main__":

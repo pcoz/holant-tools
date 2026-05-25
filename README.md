@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.3.0a4 — current alpha; v0.2.0 is current stable)
+## Scope (v0.3.0a5 — current alpha; v0.2.0 is current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -163,7 +163,7 @@ The v0.1.5 structural-fingerprint apparatus has four coordinates over the standa
 - **Tropical `matchgate_rank` for non-concave / +inf-bearing sequences** — v0.2.0a7 ships the concave-piecewise-linear case (which is the natural tropical-Form-1 representable family); the general case is a research-grade open problem.
 - **Weighted compilation with precedence / exclusion** — v0.2.0a6 covers assignment + capacity; combinatorial forbidden-pair constraints in weighted form are pending.
 - **Additional domain modules** — beyond the four currently shipped (scheduling v0.2.0a6, network_flow v0.2.0a10, rostering v0.2.0a11, MDM v0.2.0a12), other application domains (combinatorial auctions, supply-chain routing, sensor allocation, etc.) can be added as needed — same kernel, different vocabulary.
-- **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
+- ~~**Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.~~ **CP-SAT diagnostic shipped in v0.3.0a5** via `holant_tools.diagnostic` (abstract) + `holant_tools.diagnostic_cpsat` (OR-Tools wrapper, optional dep). Returns per-constraint matchgate-rank + monolithic/time-slot/hybrid recommendation. **Remaining**: rewriter (the diagnostic identifies opportunities but doesn't yet produce a rewritten model); Gurobi / Z3 / MiniZinc wrappers.
 
 ## Why is this useful?
 
@@ -227,7 +227,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-202 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module + rostering domain module + MDM domain module).
+212 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module + rostering domain module + MDM domain module).
 
 ## License
 

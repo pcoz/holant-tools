@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.3.0a4"
+__version__ = "0.3.0a5"
 
 from .semiring import (
     Semiring,
@@ -127,6 +127,20 @@ from .srp_solver import (
 from .tropical import (
     PlanarTropicalPfaffianResult,
     planar_tropical_pfaffian,
+)
+# v0.3.0a5: encoding-selection diagnostic layer (above industrial schedulers)
+from .diagnostic import (
+    ConstraintSpec,
+    ConstraintDiagnostic,
+    EncodingDiagnostic,
+    AT_MOST_K,
+    EXACT_K,
+    AT_LEAST_K,
+    EXACT_1,
+    SUM_EQ,
+    ALL_DIFFERENT,
+    diagnose_constraints,
+    constraint_to_signature,
 )
 from .holant import (
     pfaffian,
