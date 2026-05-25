@@ -24,11 +24,17 @@ See BOUNDED_GENUS.md for the full design + scope statement.
 """
 
 from __future__ import annotations
+import math
 from typing import Dict, List, Sequence, Tuple
 
 from sympy import Matrix, Rational, S, Symbol, sympify
 
 from .semiring import Semiring, StandardSemiring, TropicalMinPlusSemiring
+from .tropical import (
+    hungarian_min_cost,
+    detect_bipartite_block_structure,
+    extract_bipartite_cost_matrix,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +139,7 @@ def pfaffian(M, semiring: Semiring = StandardSemiring):
 
 
 def _tropical_pfaffian(M, semiring: Semiring):
-    """Tropical Pfaffian via recursive enumeration over perfect matchings.
+    """Tropical Pfaffian -- polynomial-time when the matrix is bipartite.
 
     With no additive inverse in the semiring, the Pfaffian's signed-sum
     definition
@@ -144,11 +150,19 @@ def _tropical_pfaffian(M, semiring: Semiring):
 
         TropPf(M) = min_{matchings pi} sum_{(i,j) in pi} M[i,j].
 
-    Implementation: recursive expansion -- pair vertex 0 with each j > 0 in
-    the active vertex set, recurse on the rest. Cost O((n-1)!!). Smoke
-    implementation; the polynomial-time tropical Pfaffian (Hungarian for
-    bipartite assignment; tropical Plucker for the general planar case) is
-    on the v0.2.x roadmap as the optimisation-ready replacement.
+    Dispatch (v0.2.0a3):
+
+    - **Bipartite K_{n,n} (auto-detected):** if M is 2n x 2n with M[i, j]
+      = tropical-zero whenever i and j are in the same partition
+      ({0, ..., n - 1} or {n, ..., 2n - 1}), the matrix encodes a
+      bipartite assignment problem. Hungarian (Jonker-Volgenant) runs in
+      **O(n^3)** -- the polynomial-time tropical Pfaffian for this case.
+
+    - **Otherwise:** falls back to the v0.2.0a1 recursive enumeration over
+      perfect matchings (O((n - 1)!!)). Correct for any input, but
+      practical only for small n (<= 8 ish). The polynomial-time tropical
+      Pfaffian for general planar matchgate networks (tropical Plucker /
+      tropical Grassmannian) is the v0.2.x kernel deliverable.
 
     Args:
         M: a 2D iterable (list-of-lists, sympy Matrix, or array-like) of
@@ -180,6 +194,18 @@ def _tropical_pfaffian(M, semiring: Semiring):
     if n == 0:
         return semiring.one
 
+    # ------ Fast path: bipartite K_{n,n} via Hungarian (v0.2.0a3). ------
+    if semiring is TropicalMinPlusSemiring or (
+        not semiring.has_additive_inverse and semiring.zero == math.inf
+        and semiring.one == 0
+    ):
+        bipartite_n = detect_bipartite_block_structure(A, tropical_zero=semiring.zero)
+        if bipartite_n is not None and bipartite_n > 0:
+            cost = extract_bipartite_cost_matrix(A, bipartite_n)
+            min_cost, _ = hungarian_min_cost(cost)
+            return min_cost
+
+    # ------ Fallback: recursive enumeration over perfect matchings. ------
     active = tuple(range(n))
     return _enumerate_matchings(A, active, semiring)
 

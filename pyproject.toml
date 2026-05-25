@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "holant-tools"
-version = "0.2.0a1"
-description = "Decision procedures for matchgate-Holant tractability: polynomial-time SRP solver, Galluccio-Loebl Holant evaluator, hardness-candidate screening, and a tropical-Holant kernel for optimisation via semiring choice."
+version = "0.2.0a3"
+description = "Decision procedures for matchgate-Holant tractability: polynomial-time SRP solver, Galluccio-Loebl Holant evaluator, hardness-candidate screening, and a tropical-Holant kernel with polynomial-time bipartite optimisation via Hungarian / Jonker-Volgenant."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {file = "LICENSE"}

@@ -1755,6 +1755,187 @@ def test_v020a1_tropical_pfaffian_accepts_sympy_matrix():
     print("  test_v020a1_tropical_pfaffian_accepts_sympy_matrix: OK")
 
 
+# ---------------------------------------------------------------------------
+# v0.2.0a3 -- polynomial-time tropical Pfaffian via Hungarian (Jonker-Volgenant)
+# ---------------------------------------------------------------------------
+
+
+def test_v020a3_hungarian_2x2_exhaustive():
+    """Hungarian on every 2x2 0..9 cost matrix matches brute force."""
+    import itertools
+    from holant_tools.tropical import hungarian_min_cost
+    for c00, c01, c10, c11 in itertools.product(range(10), repeat=4):
+        cost = [[c00, c01], [c10, c11]]
+        n = 2
+        brute = min(sum(cost[i][p[i]] for i in range(n))
+                    for p in itertools.permutations(range(n)))
+        hung, _ = hungarian_min_cost(cost)
+        assert hung == brute, f"cost={cost}: brute={brute}, hung={hung}"
+    print("  test_v020a3_hungarian_2x2_exhaustive: OK (10000 cases)")
+
+
+def test_v020a3_hungarian_random_4x4_matches_brute_force():
+    """Hungarian on random 4x4 cost matrices agrees with brute force over 4! = 24 perms."""
+    import itertools
+    import random
+    from holant_tools.tropical import hungarian_min_cost
+    random.seed(2026)
+    n = 4
+    trials = 50
+    for _ in range(trials):
+        cost = [[random.randint(0, 100) for _ in range(n)] for _ in range(n)]
+        brute = min(sum(cost[i][p[i]] for i in range(n))
+                    for p in itertools.permutations(range(n)))
+        hung, _ = hungarian_min_cost(cost)
+        assert hung == brute, f"cost={cost}: brute={brute}, hung={hung}"
+    print(f"  test_v020a3_hungarian_random_4x4_matches_brute_force: OK ({trials} trials)")
+
+
+def test_v020a3_hungarian_random_6x6_matches_brute_force():
+    """Hungarian on random 6x6 cost matrices agrees with brute force over 6! = 720 perms."""
+    import itertools
+    import random
+    from holant_tools.tropical import hungarian_min_cost
+    random.seed(2027)
+    n = 6
+    trials = 20
+    for _ in range(trials):
+        cost = [[random.randint(0, 1000) for _ in range(n)] for _ in range(n)]
+        brute = min(sum(cost[i][p[i]] for i in range(n))
+                    for p in itertools.permutations(range(n)))
+        hung, _ = hungarian_min_cost(cost)
+        assert hung == brute, f"cost={cost}: brute={brute}, hung={hung}"
+    print(f"  test_v020a3_hungarian_random_6x6_matches_brute_force: OK ({trials} trials)")
+
+
+def test_v020a3_hungarian_returns_valid_assignment():
+    """The returned assignment must be a permutation."""
+    from holant_tools.tropical import hungarian_min_cost
+    cost = [[7, 5, 9], [3, 8, 4], [6, 2, 7]]
+    n = 3
+    _, assignment = hungarian_min_cost(cost)
+    assert sorted(assignment) == list(range(n)), f"not a permutation: {assignment}"
+    print(f"  test_v020a3_hungarian_returns_valid_assignment: OK (assignment={assignment})")
+
+
+def test_v020a3_hungarian_handles_inf_forbidden_edges():
+    """Hungarian with math.inf entries (forbidden edges) finds the feasible min."""
+    import math
+    from holant_tools.tropical import hungarian_min_cost
+    # 3x3: (0,0) and (1,1) forbidden. Forces assignment to use the remaining edges.
+    cost = [[math.inf, 1, 5], [2, math.inf, 3], [4, 6, math.inf]]
+    # Feasible assignments avoiding forbidden:
+    #   pi = (1, 0, 2): inf, 2, inf -- not allowed
+    #   pi = (1, 2, 0): 1 + 3 + 4 = 8     <-- valid
+    #   pi = (2, 0, 1): 5 + 2 + 6 = 13
+    # Minimum = 8.
+    hung, _ = hungarian_min_cost(cost)
+    assert hung == 8, f"expected 8, got {hung}"
+    print(f"  test_v020a3_hungarian_handles_inf_forbidden_edges: OK")
+
+
+def test_v020a3_hungarian_no_perfect_matching_returns_inf():
+    """If no perfect matching exists, return +inf."""
+    import math
+    from holant_tools.tropical import hungarian_min_cost
+    INF = math.inf
+    # 2x2 where worker 0 cannot do either job
+    cost = [[INF, INF], [1, 2]]
+    hung, _ = hungarian_min_cost(cost)
+    assert hung == INF
+    print("  test_v020a3_hungarian_no_perfect_matching_returns_inf: OK")
+
+
+def test_v020a3_bipartite_detection_recognises_structure():
+    """detect_bipartite_block_structure returns n for proper 2n x 2n bipartite matrices."""
+    import math
+    from holant_tools.tropical import detect_bipartite_block_structure
+    INF = math.inf
+    # 4x4 bipartite K_{2,2}
+    M = [[INF, INF,   4,   1],
+         [INF, INF,   2,   3],
+         [  4,   2, INF, INF],
+         [  1,   3, INF, INF]]
+    assert detect_bipartite_block_structure(M) == 2
+    # Non-bipartite (finite entry on same-side pair):
+    M2 = [[INF, 5,   4,   1],
+          [5,   INF, 2,   3],
+          [4,   2,   INF, INF],
+          [1,   3,   INF, INF]]
+    assert detect_bipartite_block_structure(M2) is None
+    # Odd-dim:
+    assert detect_bipartite_block_structure([[INF, 1, 2], [1, INF, 3], [2, 3, INF]]) is None
+    print("  test_v020a3_bipartite_detection_recognises_structure: OK")
+
+
+def test_v020a3_polymorphic_pfaffian_dispatches_to_hungarian():
+    """pfaffian(M, semiring=TropicalMinPlusSemiring) uses Hungarian on bipartite input."""
+    import math
+    import time
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    # A modest 10-worker / 10-job assignment.
+    # At n=10, brute force is 10! = 3.6 million permutations (~10 seconds in pure Python).
+    # Hungarian is O(n^3) = 1000 ops -- effectively instant.
+    n = 10
+    import random
+    random.seed(0xC011A)
+    costs = [[random.randint(1, 100) for _ in range(n)] for _ in range(n)]
+    M = [[INF] * (2 * n) for _ in range(2 * n)]
+    for i in range(n):
+        for j in range(n):
+            M[i][n + j] = costs[i][j]
+            M[n + j][i] = costs[i][j]
+    t0 = time.time()
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    elapsed = time.time() - t0
+    # Hungarian path must complete in well under a second on n=10.
+    assert elapsed < 0.5, f"too slow ({elapsed:.3f}s), enumeration may be triggered"
+    # Independent verification via direct call to hungarian_min_cost.
+    from holant_tools.tropical import hungarian_min_cost
+    direct, _ = hungarian_min_cost(costs)
+    assert result == direct, f"polymorphic pfaffian gave {result}, hungarian_min_cost gave {direct}"
+    print(f"  test_v020a3_polymorphic_pfaffian_dispatches_to_hungarian: OK "
+          f"(n={n}, cost={result}, t={elapsed*1000:.1f}ms)")
+
+
+def test_v020a3_polymorphic_pfaffian_consistent_with_v020a1_enumeration():
+    """On small bipartite inputs, the Hungarian path and the enumeration path agree."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    from holant_tools.holant import _enumerate_matchings
+    INF = math.inf
+    M = [[INF, INF,   4,   1],
+         [INF, INF,   2,   3],
+         [  4,   2, INF, INF],
+         [  1,   3, INF, INF]]
+    via_dispatch = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    via_enumeration = _enumerate_matchings(M, tuple(range(4)), TropicalMinPlusSemiring)
+    assert via_dispatch == via_enumeration == 3
+    print("  test_v020a3_polymorphic_pfaffian_consistent_with_v020a1_enumeration: OK")
+
+
+def test_v020a3_non_bipartite_falls_back_to_enumeration():
+    """A non-bipartite tropical matrix still works (falls back to enumeration)."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    # 4-vertex graph with edges (0,1), (0,2), (1,3), (2,3).
+    # The only perfect matchings are {(0,1),(2,3)} and {(0,2),(1,3)}.
+    INF = math.inf
+    M = [[INF,   3,   5, INF],
+         [3,   INF, INF,   7],
+         [5,   INF, INF,   2],
+         [INF,   7,   2, INF]]
+    # Matchings:
+    #   {(0,1),(2,3)}: 3 + 2 = 5
+    #   {(0,2),(1,3)}: 5 + 7 = 12
+    # Min = 5. Note: this is NOT bipartite-block-structured (same-side
+    # entries can be finite), so it falls back to enumeration.
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    assert result == 5, f"expected 5, got {result}"
+    print("  test_v020a3_non_bipartite_falls_back_to_enumeration: OK")
+
+
 def run_all():
     print("admissibility v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion smoke tests:")
     print(" v0.1:")
@@ -1895,7 +2076,18 @@ def run_all():
     test_v020a1_tropical_pfaffian_odd_dim_is_inf()
     test_v020a1_tropical_pfaffian_no_perfect_matching_is_inf()
     test_v020a1_tropical_pfaffian_accepts_sympy_matrix()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1).")
+    print(" v0.2.0a3 -- polynomial-time tropical Pfaffian (Hungarian / Jonker-Volgenant):")
+    test_v020a3_hungarian_2x2_exhaustive()
+    test_v020a3_hungarian_random_4x4_matches_brute_force()
+    test_v020a3_hungarian_random_6x6_matches_brute_force()
+    test_v020a3_hungarian_returns_valid_assignment()
+    test_v020a3_hungarian_handles_inf_forbidden_edges()
+    test_v020a3_hungarian_no_perfect_matching_returns_inf()
+    test_v020a3_bipartite_detection_recognises_structure()
+    test_v020a3_polymorphic_pfaffian_dispatches_to_hungarian()
+    test_v020a3_polymorphic_pfaffian_consistent_with_v020a1_enumeration()
+    test_v020a3_non_bipartite_falls_back_to_enumeration()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3).")
 
 
 if __name__ == "__main__":

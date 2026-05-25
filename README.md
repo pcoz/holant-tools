@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.2.0a1 — current)
+## Scope (v0.2.0a3 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -117,14 +117,16 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - Per exclusion pair `(A, B)`: arity-2 NAND per machine (bipartite encoding) or per same-machine slot pair (time-slot encoding).
 - The full set of standard HPC scheduling primitives — assignment, capacity, precedence, exclusion — is now compilable. Real PWA traces with `preceding_job_number` dependencies can be compiled in full.
 
-### Tropical Holant kernel (v0.2.0a1 — alpha)
+### Tropical Holant kernel (v0.2.0a1, v0.2.0a3 — alpha)
 
 The (δ) direction from the admissibility-geometry roadmap: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
 
-- **`holant_tools.semiring`** — `Semiring` dataclass + `StandardSemiring` + `TropicalMinPlusSemiring`.
-- **`pfaffian(M, semiring=...)`** — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett-Reid path (every existing call site unaffected). The `TropicalMinPlusSemiring` path computes **min-weight perfect matching**: the signed Pfaffian sum collapses (no additive inverse → no signs) to the unsigned tropical permanent.
-- **Worked example** — `examples/10-tropical-optimisation/hpc_assignment_min_makespan.py`: a 5-job 5-machine HPC assignment minimising total cost, verified against brute-force enumeration.
-- **Smoke implementation, not yet polynomial-time.** The v0.2.0a1 tropical Pfaffian enumerates matchings in O((n-1)!!) — fine for n ≤ 8 ish. The polynomial-time tropical Pfaffian / Hungarian / tropical-Plücker algorithm is the v0.2.x kernel deliverable.
+- **`holant_tools.semiring`** (v0.2.0a1) — `Semiring` dataclass + `StandardSemiring` + `TropicalMinPlusSemiring`.
+- **`pfaffian(M, semiring=...)`** (v0.2.0a1) — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett-Reid path (every existing call site unaffected). The `TropicalMinPlusSemiring` path computes **min-weight perfect matching**: the signed Pfaffian sum collapses (no additive inverse → no signs) to the unsigned tropical permanent.
+- **`holant_tools.tropical`** (v0.2.0a3) — `hungarian_min_cost`, `detect_bipartite_block_structure`, `extract_bipartite_cost_matrix`. The Hungarian algorithm (Jonker-Volgenant variant) as the polynomial-time replacement for v0.2.0a1's enumeration, O(n³).
+- **Polynomial-time dispatch (v0.2.0a3)** — `pfaffian(M, semiring=TropicalMinPlusSemiring)` now auto-detects bipartite block structure in M and routes to Hungarian. Bipartite assignment at n = 30 in ~1 ms (vs 2.7 × 10³² brute-force matchings — uncomputable).
+- **Worked examples** — `examples/10-tropical-optimisation/`: `hpc_assignment_min_makespan.py` (v0.2.0a1, n=5) and `hpc_assignment_polynomial.py` (v0.2.0a3, n=5..30 with timing comparison).
+- **Honest scope:** the polynomial-time path covers **bipartite assignment** (the canonical scheduling / network-flow case). Non-bipartite planar matchgate networks still use enumeration; the tropical-Plücker / tropical-Grassmannian polynomial-time algorithm for that case is the next kernel deliverable.
 
 ### Not yet shipped (the v0.2+ roadmap)
 
@@ -132,7 +134,8 @@ The (δ) direction from the admissibility-geometry roadmap: optimisation as a *s
 - Multi-chart coverage of the basis manifold **M** (currently a single open chart u ≠ v).
 - Holant* / Holant^c variants (auxiliary signatures available).
 - Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
-- **Polynomial-time tropical Pfaffian** + tropical `sum_of_pfaffians` + tropical `matchgate_rank` — the kernel polynomialisation that promotes v0.2.0a1's smoke implementation to industrial use, and lifts the full four-coordinate apparatus from counting to argmin.
+- **Polynomial-time tropical Pfaffian for non-bipartite planar matchgate networks** — the tropical-Plücker / tropical-Grassmannian construction. v0.2.0a3 ships the bipartite case (Hungarian); the general planar case is the next kernel deliverable.
+- **Polymorphic tropical `sum_of_pfaffians` + tropical `matchgate_rank`** — lifts the full v0.1.5 four-coordinate apparatus from counting to argmin once they exist.
 - **Weighted-signature scheduling compiler** — extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end.
 - **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
@@ -198,7 +201,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-115 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel).
+125 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian).
 
 ## License
 

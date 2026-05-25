@@ -79,12 +79,17 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a1"
+__version__ = "0.2.0a3"
 
 from .semiring import (
     Semiring,
     StandardSemiring,
     TropicalMinPlusSemiring,
+)
+from .tropical import (
+    hungarian_min_cost,
+    detect_bipartite_block_structure,
+    extract_bipartite_cost_matrix,
 )
 from .signatures import (
     Signature,
@@ -292,6 +297,10 @@ __all__ = [
     "Semiring",
     "StandardSemiring",
     "TropicalMinPlusSemiring",
+    # v0.2.0a3 (polynomial-time tropical Pfaffian: Hungarian / Jonker-Volgenant)
+    "hungarian_min_cost",
+    "detect_bipartite_block_structure",
+    "extract_bipartite_cost_matrix",
     # Examples module
     "examples",
 ]

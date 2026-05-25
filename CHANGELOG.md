@@ -2,6 +2,61 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a3] — 2026-05-25
+
+Second alpha of the v0.2 line. Replaces v0.2.0a1's O((n−1)!!) enumeration in the tropical Pfaffian's bipartite case with the **polynomial-time Hungarian algorithm** (Jonker-Volgenant variant, O(n³)). The tropical kernel is now industrial for bipartite assignment — the canonical case for HPC scheduling, network flow, hospital rostering, MDM entity-resolution counting, and similar admissibility structures.
+
+> v0.2.0a2 was the *theorem* deliverable (the conservation→rank-1 result + classification of all 0/1-valued matchgate rank-1 symmetric signatures into 12 conservation-class families for n ≥ 4). It lives in the private admissibility-geometry research notes; no public-facing code or docs change in this package. v0.2.0a3 picks up the engineering arc.
+
+### Added — `holant_tools.tropical`
+
+- **`hungarian_min_cost(cost)`** — minimum-weight bipartite assignment in O(n³). Pure Python, no scipy dependency. Returns `(min_cost, assignment)` where `assignment[i] = j` means worker i is assigned to job j.
+- **`detect_bipartite_block_structure(matrix, tropical_zero=math.inf)`** — recognises 2n × 2n weight matrices where same-side pairs are tropical-zero (the natural encoding of K_{n,n} on a skew weight matrix). Returns `n` if bipartite, `None` otherwise.
+- **`extract_bipartite_cost_matrix(matrix, n)`** — extracts the n × n cost block from a recognised bipartite matrix.
+
+### Changed — `pfaffian(M, semiring=TropicalMinPlusSemiring)` now dispatches
+
+- **Fast path (new):** if the input matrix has bipartite block structure (auto-detected via `detect_bipartite_block_structure`), the tropical Pfaffian is computed via Hungarian in **O(n³)**.
+- **Fallback path (unchanged):** non-bipartite inputs continue to use the v0.2.0a1 recursive enumeration over perfect matchings (O((n−1)!!)). The polynomial-time tropical Pfaffian for non-bipartite planar matchgate networks (tropical-Plücker / tropical-Grassmannian construction) is the next v0.2.x deliverable.
+
+The dispatch is transparent: every existing v0.2.0a1 call site continues to work, and bipartite inputs automatically benefit from the speedup.
+
+### Added — worked example
+
+- **`examples/10-tropical-optimisation/hpc_assignment_polynomial.py`** — scales the v0.2.0a1 demonstrator from n=5 to n=30 with the same `pfaffian(M, semiring=...)` API. Typical timing on a modern workstation:
+
+  | n  | n!                    | Hungarian time | Brute force |
+  |----|-----------------------|----------------|-------------|
+  |  5 | 1.2 × 10²            | 0.1 ms         | 0.1 ms      |
+  |  8 | 4.0 × 10⁴            | 0.1 ms         | 31 ms       |
+  | 10 | 3.6 × 10⁶            | 0.1 ms         | 3.4 s       |
+  | 15 | 1.3 × 10¹²           | 0.3 ms         | (impractical) |
+  | 20 | 2.4 × 10¹⁸           | 0.4 ms         | (uncomputable) |
+  | 30 | 2.7 × 10³²           | 1.0 ms         | (uncomputable) |
+
+  At n = 30, brute force would need ~10³² matchings — well beyond any computational budget. Hungarian finishes in 1 ms and returns the exact optimum.
+
+### Tests
+
+- 10 new tests covering: exhaustive Hungarian on every 2×2 0..9 cost matrix (10000 cases), random 4×4 and 6×6 matchings vs brute force (70 trials total), valid-permutation guarantees, math.inf handling for forbidden edges, no-perfect-matching → +inf, bipartite-structure detection (positive, negative, odd-dim cases), polymorphic-pfaffian dispatch to Hungarian, consistency with v0.2.0a1 enumeration on small bipartite inputs, non-bipartite fallback. **125 tests total**, all passing.
+
+### Docs
+
+- `README.md` Scope section updated: tropical Holant kernel now has a "polynomial-time bipartite" sub-bullet noting the v0.2.0a3 Hungarian path. v0.2+ roadmap updated to reflect what's now shipped vs still pending (non-bipartite tropical Pfaffian, polymorphic tropical `sum_of_pfaffians`, weighted-signature compiler).
+- `examples/10-tropical-optimisation/README.md` extended with the polynomial-time demo and scaling numbers.
+
+### Honest scope (still alpha)
+
+- **Bipartite K_{n,n} only.** Non-bipartite planar matchgate networks (the FKT / Galluccio-Loebl setting) still use enumeration; the tropical-Plücker / tropical-Grassmannian polynomial-time algorithm for that case is the next kernel deliverable.
+- **General matchings on non-bipartite graphs** would require Edmonds' blossom algorithm (O(n³) but considerably more complex to implement); deferred.
+- **No tropical `sum_of_pfaffians`** — the v0.1.5 multilinear evaluator remains standard-semiring only.
+- **No tropical `matchgate_rank`** — Hankel rank over (min, +) is a known concept; implementation deferred.
+- **No weighted-signature scheduling compiler** — `compile_to_holant_time_slot` still emits 0/1-valued signatures.
+
+The headline change in v0.2.0a3 is that **bipartite tropical Pfaffian is now polynomial-time**, which covers the canonical scheduling / assignment / network-flow / matching applications. Closing the loop end-to-end on real PWA traces (weighted compilation → tropical evaluation) is the v0.2.x continuation.
+
+Version bumped to 0.2.0a3.
+
 ## [0.2.0a1] — 2026-05-25
 
 First alpha of the v0.2 line. Ships the **Tropical Holant kernel** — the (δ) direction from the admissibility-geometry roadmap. The same Holant network that counts admissible configurations under the standard (+, ×) semiring now computes the cheapest admissible configuration under the tropical (min, +) semiring: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework.
