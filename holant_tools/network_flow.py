@@ -94,13 +94,16 @@ class FlowEdge:
         target: name of the target node.
         cost: cost per unit of flow (assignment cost). Use `math.inf` to
             mark the edge as forbidden (no flow allowed).
-        capacity: maximum units of flow on this edge. Default 1.
+        capacity: maximum units of flow on this edge. Default `None`,
+            meaning **unlimited** (capped only by source supply / sink demand).
+            For assignment / rostering use cases where each (source, sink)
+            pair should be matched at most once, set explicitly to 1.
     """
 
     source: str
     target: str
     cost: float
-    capacity: int = 1
+    capacity: Optional[int] = None
 
 
 @dataclass
@@ -182,18 +185,21 @@ class MinCostFlowResult:
 
 
 def min_cost_flow(instance: MinCostFlowInstance) -> MinCostFlowResult:
-    """Solve a bipartite min-cost flow instance via token reduction to Hungarian.
+    """Solve a bipartite min-cost flow instance.
 
-    The reduction: each unit of supply at a source becomes a "supply token"
-    (a job in the SchedulingInstance); each unit of demand at a sink becomes
-    a "demand token" (a slot, via a machine with capacity 1). The cost of
-    assigning supply token i to demand token j is the cost of the underlying
-    (source, sink) edge.
+    Dispatch (v0.2.0a11):
 
-    Complexity: O((total_supply + total_demand)^3) -- Hungarian on the
-    expanded token graph. For instances with small supplies/demands this is
-    practical; for large flows, use a network-simplex / SSP implementation
-    (out of scope for v0.2.0a10; use `networkx.min_cost_flow` directly).
+    - **Capacity-unconstrained** (every edge's capacity is ≥ min(source_supply,
+      sink_demand) for the edge's endpoints): use the v0.2.0a10 token reduction
+      to Hungarian via `min_cost_schedule`. Fast, no external dependencies.
+    - **Capacity-constrained** (at least one edge has capacity < either its
+      source's supply or its sink's demand): delegate to NetworkX's
+      `min_cost_flow`. NetworkX is the optional dep from v0.2.0a4; install
+      via `pip install holant-tools[networkx]`. Falls back to a clear
+      ImportError if NetworkX is missing.
+
+    The dispatch is transparent: callers don't need to know which path is
+    used. The result is identical.
 
     Args:
         instance: MinCostFlowInstance with sources, sinks, and edges.
@@ -212,50 +218,54 @@ def min_cost_flow(instance: MinCostFlowInstance) -> MinCostFlowResult:
             total_demand=instance.total_demand,
         )
 
-    # Build the token -> source/sink mapping.
-    supply_tokens: List[Tuple[str, int]] = []
-    for src in instance.sources:
-        for unit in range(src.supply):
-            supply_tokens.append((src.name, unit))
-    demand_tokens: List[Tuple[str, int]] = []
-    for sink in instance.sinks:
-        for unit in range(-sink.supply):
-            demand_tokens.append((sink.name, unit))
-
-    # Cost lookup: (source_name, sink_name) -> (cost, capacity).
-    edge_lookup: Dict[Tuple[str, str], Tuple[float, int]] = {}
-    for e in instance.edges:
-        edge_lookup[(e.source, e.target)] = (e.cost, e.capacity)
-
-    # Use a SchedulingInstance whose jobs are supply tokens and whose machines
-    # are sinks (one machine per sink, capacity = sink demand). The slot
-    # within machine corresponds to one unit of demand.
-    jobs = [Job(name=f"__token__{src_name}#{unit}") for (src_name, unit) in supply_tokens]
-    machines = [
-        Machine(name=sink.name, capacity=-sink.supply)
-        for sink in instance.sinks
-    ]
-    if not jobs or not machines:
-        # Empty instance with matching zero supply == zero demand.
+    if not instance.sources or not instance.sinks:
         return MinCostFlowResult(
             min_cost=0.0, flow={}, feasible=True,
             n_sources=len(instance.sources), n_sinks=len(instance.sinks),
             total_supply=0, total_demand=0,
         )
+
+    # Determine whether capacity constraints are binding on any edge.
+    src_by_name = {s.name: s for s in instance.sources}
+    sink_by_name = {s.name: s for s in instance.sinks}
+    capacity_constrained = False
+    for e in instance.edges:
+        if e.capacity is None:
+            continue  # unlimited capacity -- never binding
+        max_useful = min(src_by_name[e.source].supply, -sink_by_name[e.target].supply)
+        if e.capacity < max_useful:
+            capacity_constrained = True
+            break
+
+    if capacity_constrained:
+        return _min_cost_flow_networkx(instance)
+    return _min_cost_flow_token_reduction(instance)
+
+
+def _min_cost_flow_token_reduction(instance: MinCostFlowInstance) -> MinCostFlowResult:
+    """Token-reduction path: Hungarian via min_cost_schedule. No edge-capacity enforcement."""
+    supply_tokens: List[Tuple[str, int]] = []
+    for src in instance.sources:
+        for unit in range(src.supply):
+            supply_tokens.append((src.name, unit))
+
+    edge_lookup: Dict[Tuple[str, str], Tuple[float, int]] = {}
+    for e in instance.edges:
+        edge_lookup[(e.source, e.target)] = (e.cost, e.capacity)
+
+    jobs = [Job(name=f"__token__{src_name}#{unit}") for (src_name, unit) in supply_tokens]
+    machines = [
+        Machine(name=sink.name, capacity=-sink.supply)
+        for sink in instance.sinks
+    ]
     sched_inst = SchedulingInstance(
         jobs=jobs, machines=machines, name=instance.name or "min_cost_flow",
     )
 
-    # Map each token-job back to its source name.
     job_to_src: Dict[str, str] = {}
     for (src_name, unit) in supply_tokens:
         job_to_src[f"__token__{src_name}#{unit}"] = src_name
 
-    # Cost function: cost(job=supply_token, machine=sink, slot_idx) = edge cost.
-    # If the underlying (source, sink) edge is missing or saturated by capacity,
-    # the cost is +inf. We don't enforce per-edge capacity below the per-sink
-    # capacity here; for capacity < supply, the user must split sources or
-    # provide multiple parallel edges (deferred refinement).
     def cost_fn(job: Job, machine: Machine, slot_idx: int) -> float:
         src = job_to_src[job.name]
         sink = machine.name
@@ -274,7 +284,6 @@ def min_cost_flow(instance: MinCostFlowInstance) -> MinCostFlowResult:
             total_demand=instance.total_demand,
         )
 
-    # Reconstruct the flow on each (source, sink) edge.
     flow: Dict[Tuple[str, str], int] = {}
     for job_name, (sink_name, _slot) in sched_result.schedule.items():
         src = job_to_src[job_name]
@@ -282,6 +291,65 @@ def min_cost_flow(instance: MinCostFlowInstance) -> MinCostFlowResult:
 
     return MinCostFlowResult(
         min_cost=sched_result.min_cost,
+        flow=flow,
+        feasible=True,
+        n_sources=len(instance.sources),
+        n_sinks=len(instance.sinks),
+        total_supply=instance.total_supply,
+        total_demand=instance.total_demand,
+    )
+
+
+def _min_cost_flow_networkx(instance: MinCostFlowInstance) -> MinCostFlowResult:
+    """NetworkX path: respects edge capacities. Requires `pip install holant-tools[networkx]`."""
+    try:
+        import networkx as nx
+    except ImportError as e:
+        raise ImportError(
+            "min_cost_flow with capacity-constrained edges requires networkx. "
+            "Install via: pip install 'holant-tools[networkx]'. "
+            "(Without capacity constraints, the token-reduction path requires no external deps.)"
+        ) from e
+
+    G = nx.DiGraph()
+    for src in instance.sources:
+        G.add_node(src.name, demand=-src.supply)  # NetworkX convention: demand < 0 for supply nodes
+    for sink in instance.sinks:
+        G.add_node(sink.name, demand=-sink.supply)  # sink.supply < 0; demand = -sink.supply > 0
+
+    for e in instance.edges:
+        if math.isfinite(e.cost):
+            G.add_edge(
+                e.source, e.target,
+                capacity=e.capacity,
+                weight=int(round(e.cost)) if isinstance(e.cost, int) or e.cost == int(e.cost)
+                else e.cost,
+            )
+
+    try:
+        flow_dict = nx.min_cost_flow(G)
+    except nx.NetworkXUnfeasible:
+        return MinCostFlowResult(
+            min_cost=math.inf, flow={}, feasible=False,
+            n_sources=len(instance.sources), n_sinks=len(instance.sinks),
+            total_supply=instance.total_supply,
+            total_demand=instance.total_demand,
+        )
+
+    flow: Dict[Tuple[str, str], int] = {}
+    total_cost = 0.0
+    for src, targets in flow_dict.items():
+        for tgt, units in targets.items():
+            if units > 0:
+                flow[(src, tgt)] = units
+                edge_cost = next(
+                    e.cost for e in instance.edges
+                    if e.source == src and e.target == tgt
+                )
+                total_cost += float(edge_cost) * units
+
+    return MinCostFlowResult(
+        min_cost=total_cost,
         flow=flow,
         feasible=True,
         n_sources=len(instance.sources),

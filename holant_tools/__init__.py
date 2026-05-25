@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a10"
+__version__ = "0.2.0a12"
 
 from .semiring import (
     Semiring,
@@ -169,6 +169,22 @@ from .network_flow import (
     MinCostFlowResult,
     min_cost_flow,
     max_flow_value,
+)
+from .rostering import (
+    # v0.2.0a11: rostering domain module
+    Employee,
+    Shift,
+    RosteringInstance,
+    RosteringResult,
+    min_cost_roster,
+)
+from .mdm import (
+    # v0.2.0a12: MDM (entity resolution) domain module
+    Record,
+    EntityCandidate,
+    MDMInstance,
+    MDMResult,
+    min_cost_dedup,
 )
 from .swf import (
     SWFJob,
@@ -324,6 +340,18 @@ __all__ = [
     "MinCostFlowResult",
     "min_cost_flow",
     "max_flow_value",
+    # v0.2.0a11 (rostering domain module)
+    "Employee",
+    "Shift",
+    "RosteringInstance",
+    "RosteringResult",
+    "min_cost_roster",
+    # v0.2.0a12 (MDM domain module)
+    "Record",
+    "EntityCandidate",
+    "MDMInstance",
+    "MDMResult",
+    "min_cost_dedup",
     # v0.1.7 (SWF parser: Parallel Workloads Archive traces -> SchedulingInstance)
     "SWFJob",
     "SWFHeader",

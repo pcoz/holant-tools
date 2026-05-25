@@ -2091,6 +2091,230 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a12_mdm_basic_dedup():
+    """4 records, 2 entity candidates with cap 2 each: clean Smith/Doe split."""
+    from holant_tools.mdm import Record, EntityCandidate, MDMInstance, min_cost_dedup
+    records = [
+        Record("R1", {"name": "John Smith"}),
+        Record("R2", {"name": "Jon Smith"}),
+        Record("R3", {"name": "Jane Doe"}),
+        Record("R4", {"name": "J Doe"}),
+    ]
+    candidates = [
+        EntityCandidate("Smith", capacity=2),
+        EntityCandidate("Doe", capacity=2),
+    ]
+    instance = MDMInstance(records=records, entity_candidates=candidates)
+    def sim(rec, cand):
+        name = rec.features["name"].lower()
+        if cand.id == "Smith":
+            return 1.0 if "smith" in name else 100.0
+        if cand.id == "Doe":
+            return 1.0 if "doe" in name else 100.0
+        return 50.0
+    result = min_cost_dedup(instance, sim)
+    assert result.feasible
+    assert result.min_cost == 4.0
+    assert result.entity_groups["Smith"] == ["R1", "R2"]
+    assert result.entity_groups["Doe"] == ["R3", "R4"]
+    print(f"  test_v020a12_mdm_basic_dedup: OK (cost={result.min_cost})")
+
+
+def test_v020a12_mdm_cardinality_cap_enforced():
+    """Capacity cap = 1: each entity gets at most 1 record."""
+    from holant_tools.mdm import Record, EntityCandidate, MDMInstance, min_cost_dedup
+    records = [Record(f"R{i}") for i in range(3)]
+    candidates = [EntityCandidate(f"E{i}", capacity=1) for i in range(3)]
+    instance = MDMInstance(records=records, entity_candidates=candidates)
+    def sim(rec, cand):
+        return 1.0
+    result = min_cost_dedup(instance, sim)
+    assert result.feasible
+    # Each entity gets exactly one record.
+    for entity_id, group in result.entity_groups.items():
+        assert len(group) == 1
+    print(f"  test_v020a12_mdm_cardinality_cap_enforced: OK")
+
+
+def test_v020a12_mdm_insufficient_capacity_infeasible():
+    """Total capacity < n_records -> infeasible."""
+    import math
+    from holant_tools.mdm import Record, EntityCandidate, MDMInstance, min_cost_dedup
+    records = [Record(f"R{i}") for i in range(5)]
+    candidates = [EntityCandidate("E1", capacity=2)]  # cap 2, demand 5
+    instance = MDMInstance(records=records, entity_candidates=candidates)
+    result = min_cost_dedup(instance, lambda r, c: 1.0)
+    assert not result.feasible
+    assert result.min_cost == math.inf
+    print("  test_v020a12_mdm_insufficient_capacity_infeasible: OK")
+
+
+def test_v020a12_mdm_forbidden_via_inf_similarity():
+    """math.inf similarity forbids the (record, candidate) pair."""
+    import math
+    from holant_tools.mdm import Record, EntityCandidate, MDMInstance, min_cost_dedup
+    records = [Record("R1"), Record("R2")]
+    candidates = [
+        EntityCandidate("E1", capacity=1),
+        EntityCandidate("E2", capacity=1),
+    ]
+    instance = MDMInstance(records=records, entity_candidates=candidates)
+    # R1 can only go to E1; R2 can only go to E2.
+    def sim(rec, cand):
+        if rec.name == "R1" and cand.id == "E2":
+            return math.inf
+        if rec.name == "R2" and cand.id == "E1":
+            return math.inf
+        return 1.0
+    result = min_cost_dedup(instance, sim)
+    assert result.feasible
+    assert result.assignment["R1"] == "E1"
+    assert result.assignment["R2"] == "E2"
+    print("  test_v020a12_mdm_forbidden_via_inf_similarity: OK")
+
+
+def test_v020a12_mdm_empty_instance():
+    """Empty records list: feasible with cost 0."""
+    from holant_tools.mdm import MDMInstance, EntityCandidate, min_cost_dedup
+    instance = MDMInstance(
+        records=[], entity_candidates=[EntityCandidate("E1", capacity=1)],
+    )
+    result = min_cost_dedup(instance, lambda r, c: 1.0)
+    assert result.feasible
+    assert result.min_cost == 0.0
+    assert result.assignment == {}
+    print("  test_v020a12_mdm_empty_instance: OK")
+
+
+def test_v020a11_rostering_basic_assignment():
+    """Basic feasibility: enough qualified employees, every shift covered."""
+    from holant_tools.rostering import (
+        Employee, Shift, RosteringInstance, min_cost_roster,
+    )
+    employees = [
+        Employee("Alice", max_shifts=2, certifications={"RN"}),
+        Employee("Bob", max_shifts=2, certifications={"RN"}),
+    ]
+    shifts = [
+        Shift("Mon", headcount=1, required_certifications={"RN"}),
+        Shift("Tue", headcount=1, required_certifications={"RN"}),
+    ]
+    instance = RosteringInstance(employees=employees, shifts=shifts)
+    def pref(emp, shift):
+        return 1.0
+    r = min_cost_roster(instance, pref)
+    assert r.feasible
+    # Each employee covers exactly one shift; total cost = 2 (1 per assignment).
+    assert r.min_cost == 2.0
+    # Every shift covered.
+    all_assigned = sum(len(sh) for sh in r.roster.values())
+    assert all_assigned == 2
+    print(f"  test_v020a11_rostering_basic_assignment: OK (cost={r.min_cost})")
+
+
+def test_v020a11_rostering_certification_filters_unqualified():
+    """An employee without required certifications cannot be assigned."""
+    import math
+    from holant_tools.rostering import (
+        Employee, Shift, RosteringInstance, min_cost_roster,
+    )
+    employees = [
+        Employee("Alice", max_shifts=1, certifications={"LPN"}),  # no RN
+        Employee("Bob", max_shifts=1, certifications={"RN"}),
+    ]
+    shifts = [
+        Shift("RN-shift", headcount=1, required_certifications={"RN"}),
+    ]
+    instance = RosteringInstance(employees=employees, shifts=shifts)
+    def pref(emp, shift):
+        return 1.0 if emp.name == "Alice" else 100.0  # Alice is much cheaper
+    r = min_cost_roster(instance, pref)
+    assert r.feasible
+    # Alice cheaper but unqualified -> Bob must be assigned.
+    assert r.roster["Bob"] == ["RN-shift"]
+    assert r.roster["Alice"] == []
+    print(f"  test_v020a11_rostering_certification_filters_unqualified: OK")
+
+
+def test_v020a11_rostering_no_employee_assigned_to_same_shift_twice():
+    """Per-edge capacity 1 ensures each (employee, shift) appears at most once."""
+    from holant_tools.rostering import (
+        Employee, Shift, RosteringInstance, min_cost_roster,
+    )
+    employees = [Employee("Alice", max_shifts=3)]
+    shifts = [Shift("S1", headcount=2)]  # Alice can NOT cover 2 slots alone
+    instance = RosteringInstance(employees=employees, shifts=shifts)
+    def pref(e, s):
+        return 1.0
+    r = min_cost_roster(instance, pref)
+    # Insufficient employees (1 employee for headcount 2): infeasible.
+    assert not r.feasible
+    print(f"  test_v020a11_rostering_no_employee_assigned_to_same_shift_twice: OK (correctly infeasible)")
+
+
+def test_v020a11_rostering_unavailable_shifts_respected():
+    """An employee in `unavailable` for a shift is not assigned to it."""
+    from holant_tools.rostering import (
+        Employee, Shift, RosteringInstance, min_cost_roster,
+    )
+    employees = [
+        Employee("Alice", max_shifts=1, unavailable={"Mon"}),
+        Employee("Bob", max_shifts=1),
+    ]
+    shifts = [Shift("Mon", headcount=1)]
+    instance = RosteringInstance(employees=employees, shifts=shifts)
+    def pref(e, s):
+        return 1.0 if e.name == "Alice" else 100.0
+    r = min_cost_roster(instance, pref)
+    assert r.feasible
+    # Alice cheaper but unavailable -> Bob takes Mon.
+    assert r.roster["Bob"] == ["Mon"]
+    assert r.roster["Alice"] == []
+    print("  test_v020a11_rostering_unavailable_shifts_respected: OK")
+
+
+def test_v020a11_rostering_max_shifts_per_employee():
+    """An employee's max_shifts caps the number of shifts they can take."""
+    from holant_tools.rostering import (
+        Employee, Shift, RosteringInstance, min_cost_roster,
+    )
+    employees = [
+        Employee("Alice", max_shifts=2),  # at most 2 shifts
+        Employee("Bob", max_shifts=2),
+    ]
+    shifts = [
+        Shift("S1", headcount=1), Shift("S2", headcount=1),
+        Shift("S3", headcount=1), Shift("S4", headcount=1),
+    ]
+    instance = RosteringInstance(employees=employees, shifts=shifts)
+    def pref(e, s):
+        return 1.0 if e.name == "Alice" else 100.0
+    r = min_cost_roster(instance, pref)
+    assert r.feasible
+    # Each employee cannot exceed max_shifts.
+    assert len(r.roster["Alice"]) <= 2
+    assert len(r.roster["Bob"]) <= 2
+    # Alice cheaper -> takes her full 2 shifts.
+    assert len(r.roster["Alice"]) == 2
+    assert len(r.roster["Bob"]) == 2
+    print(f"  test_v020a11_rostering_max_shifts_per_employee: OK")
+
+
+def test_v020a11_rostering_insufficient_capacity_infeasible():
+    """Total capacity < total demand -> infeasible."""
+    import math
+    from holant_tools.rostering import (
+        Employee, Shift, RosteringInstance, min_cost_roster,
+    )
+    employees = [Employee("Alice", max_shifts=1), Employee("Bob", max_shifts=1)]
+    shifts = [Shift("S1", headcount=2), Shift("S2", headcount=1)]  # demand 3, supply 2
+    instance = RosteringInstance(employees=employees, shifts=shifts)
+    r = min_cost_roster(instance, lambda e, s: 1.0)
+    assert not r.feasible
+    assert r.min_cost == math.inf
+    print("  test_v020a11_rostering_insufficient_capacity_infeasible: OK")
+
+
 def test_v020a10_network_flow_transportation_problem():
     """Classic 2-factory, 2-warehouse transportation problem.
 
@@ -2960,7 +3184,20 @@ def run_all():
     test_v020a10_network_flow_max_flow_value()
     test_v020a10_network_flow_forbidden_edges_via_inf()
     test_v020a10_network_flow_empty_zero_supply()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10).")
+    print(" v0.2.0a11 -- rostering domain module:")
+    test_v020a11_rostering_basic_assignment()
+    test_v020a11_rostering_certification_filters_unqualified()
+    test_v020a11_rostering_no_employee_assigned_to_same_shift_twice()
+    test_v020a11_rostering_unavailable_shifts_respected()
+    test_v020a11_rostering_max_shifts_per_employee()
+    test_v020a11_rostering_insufficient_capacity_infeasible()
+    print(" v0.2.0a12 -- MDM domain module (entity resolution):")
+    test_v020a12_mdm_basic_dedup()
+    test_v020a12_mdm_cardinality_cap_enforced()
+    test_v020a12_mdm_insufficient_capacity_infeasible()
+    test_v020a12_mdm_forbidden_via_inf_similarity()
+    test_v020a12_mdm_empty_instance()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12).")
 
 
 if __name__ == "__main__":

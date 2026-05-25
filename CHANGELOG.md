@@ -2,6 +2,73 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a12] — 2026-05-25
+
+Two new domain modules — **rostering** and **MDM** (entity resolution) — completing the application-side coverage of the v0.2 line. The same `min_cost_flow` kernel (v0.2.0a10) handles workforce rostering with certifications + preferences (v0.2.0a11) and regulatory MDM with cardinality caps (v0.2.0a12). Engineering glue, not new algorithmic capability; the value is the domain-natural API surfacing the framework's structural advantage to non-scheduling application domains.
+
+### v0.2.0a10 bug fix — `min_cost_flow` now respects per-edge capacities
+
+While building rostering, an issue surfaced: the v0.2.0a10 token-reduction path **silently ignored per-edge capacity constraints**. This was masked by the v0.2.0a10 transportation tests because edges defaulted to high enough capacities. The fix:
+
+- `FlowEdge.capacity` now defaults to **`None` (unlimited)** rather than `1`. Users who want per-edge capacity 1 (e.g., assignment / matching) set it explicitly.
+- `min_cost_flow` now detects whether any edge has a binding capacity constraint (`capacity < min(source_supply, sink_demand)`). If so, it **dispatches to NetworkX's `min_cost_flow`** (the optional dep from v0.2.0a4) which respects capacities. Otherwise it uses the fast token reduction.
+- Transparent dispatch: callers don't need to know which path is used; results are identical.
+
+### Added — `holant_tools.rostering` (v0.2.0a11)
+
+The workforce-rostering domain module:
+
+```python
+from holant_tools.rostering import (
+    Employee, Shift, RosteringInstance, min_cost_roster,
+)
+```
+
+- **`Employee(name, max_shifts, certifications, unavailable)`** — `max_shifts` caps the number of shifts an employee can take; `certifications` is the set of held certifications; `unavailable` is the set of shift names the employee cannot work.
+- **`Shift(name, headcount, required_certifications)`** — each shift needs `headcount` qualified employees; `required_certifications` must be a subset of every assigned employee's certifications.
+- **`RosteringInstance(employees, shifts, name)`** — validated instance.
+- **`min_cost_roster(instance, preference_fn)`** — end-to-end via reduction to `MinCostFlowInstance` with employees as sources (supply = `max_shifts`), shifts as sinks (demand = `headcount`), and per-(employee, shift) edges with capacity 1 (each pair matched at most once). Eligibility (certifications + availability) filters edges before solving.
+
+Worked example in `examples/12-rostering/nurse_weekly_roster.py`: 5 nurses, 6 shifts, mixed certifications (RN / LPN / BLS / ACLS), per-nurse preferences, one nurse with a requested day off. Optimal min-preference roster computed end-to-end.
+
+### Added — `holant_tools.mdm` (v0.2.0a12)
+
+The Master Data Management entity-resolution domain module:
+
+```python
+from holant_tools.mdm import (
+    Record, EntityCandidate, MDMInstance, min_cost_dedup,
+)
+```
+
+- **`Record(name, features)`** — a source record with opaque feature dict.
+- **`EntityCandidate(id, capacity)`** — a canonical entity that can absorb at most `capacity` records.
+- **`MDMInstance(records, entity_candidates, name)`** — validated instance.
+- **`min_cost_dedup(instance, similarity_fn)`** — end-to-end via reduction to `MinCostFlowInstance` with records as supply-1 sources, candidates as sinks of supply = capacity, per-(record, candidate) edges with capacity 1 and cost = `similarity_fn`. Result includes per-record assignment AND per-entity match groups.
+
+Worked example in `examples/13-mdm/customer_dedup.py`: 8 customer records, 4 canonical entities each with cardinality cap 2 (regulatory dedup). All 4 expected match groups identified at min cost 8.
+
+### Tests
+
+- 6 new tests for rostering: basic assignment, certification filtering, no double-assignment to same shift (the bug-driving case), unavailability, max_shifts cap, insufficient-capacity infeasibility.
+- 5 new tests for MDM: basic dedup with name-affinity scoring, cardinality cap enforcement, insufficient-capacity infeasibility, math.inf similarity = forbidden pair, empty-instance edge case.
+- **177 tests total**, all passing.
+
+### v0.2 line application coverage (where we are now)
+
+| Domain | API | Status |
+|---|---|---|
+| HPC scheduling (SWF/PWA) | `min_cost_schedule` | ✅ v0.2.0a6 |
+| Bipartite supply-demand network flow | `min_cost_flow` | ✅ v0.2.0a10 |
+| Workforce rostering with certifications | `min_cost_roster` | ✅ v0.2.0a11 |
+| MDM entity resolution with cardinality | `min_cost_dedup` | ✅ v0.2.0a12 |
+| Encoding rewrite engine (auto-detect rank-1 sub-structures) | — | ⏳ v0.2.1 |
+| CP-SAT / Gurobi diagnostic-layer integration | — | ⏳ v0.2.1+ |
+
+All four domain APIs share the same Hungarian + Edmonds + tropical-Pfaffian kernel underneath. Counting (standard semiring) and optimisation (tropical semiring) are unified through the polymorphic apparatus from v0.2.0a1–a8.
+
+Version bumped to 0.2.0a12. This is the **last alpha before v0.2.0 stable** (which will drop the `a*` suffix and update the PyPI main page).
+
 ## [0.2.0a10] — 2026-05-25
 
 **First non-scheduling domain module.** `holant_tools.network_flow` re-exposes the v0.2.0a6 + v0.2.0a9 kernel + scheduling primitives in network-flow vocabulary — sources, sinks, edges with capacities and costs — for users who think in transportation/assignment/supply-demand terms rather than jobs/machines/slots. The kernel under both vocabularies is the same Hungarian dispatch from v0.2.0a3; v0.2.0a10 is *engineering glue*, not new algorithmic capability.
