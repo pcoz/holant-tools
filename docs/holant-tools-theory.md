@@ -4,6 +4,8 @@
 
 *Author: Edward Chalk (sapientronic.ai). Released under the holant-tools license; see `LICENSE`.*
 
+> **This document covers the mathematics.** If you're a working programmer looking for "when to call what and why," see [`programmers-guide.md`](programmers-guide.md). For domain applications, see [`holant-tools-applications.md`](holant-tools-applications.md).
+
 ## Abstract
 
 We describe the polynomial-time decision procedure implemented in `holant-tools` for the Simultaneous Realizability Problem (SRP) of Cai–Lu 2011 [CL11], extended to non-symmetric matchgate signatures of arity ≤ 4 via the Grassmann–Plücker matchgate identities (Valiant 2008 [Val08] Propositions 6.1–6.3). The procedure decides, given a finite collection of matchgate signatures, whether a common basis $\beta$ exists in the basis manifold $\mathcal{M} = \mathrm{GL}_2/\!\sim$ on which all signatures are simultaneously realizable. Where such a basis exists, a polynomial-time holographic algorithm for the associated $\mathrm{Holant}$ problem follows constructively via Valiant's Holant Theorem and the Fisher–Kasteleyn–Temperley reduction. The implementation reproduces Cai–Lu's #_7 Pl-Rtw-Mon-3CNF mod-7 result from independent first principles via a *parity-pullback* construction in a chart of $\mathcal{M}$, and ships a Galluccio–Loebl genus-$g$ Holant evaluator for matchgate networks on closed orientable surfaces.

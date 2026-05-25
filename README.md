@@ -6,6 +6,8 @@
 
 To the author's knowledge, this is the first published runnable implementation of Cai–Lu 2011's polynomial-time Simultaneous Realizability Problem solver — a result that has stood as paper-only since 2011.
 
+> **Working programmer in a hurry?** Skip to [`docs/programmers-guide.md`](docs/programmers-guide.md) — it answers "when do I reach for this library, what do I call, and how do I tell when it can't help me" with a cheat sheet at the end.
+
 ## Install
 
 ```bash
@@ -226,6 +228,8 @@ This is **exact counting**, not optimisation. So the class of currently-uncomput
 > The class unlocked: **#P-hard problems with bounded-rank structure under some encoding** — particularly counting / verification / reliability / partition-function problems on bounded-treewidth, bounded-genus, or bounded-capacity-per-resource constraint structures. The framework's job is identifying the right encoding; once found, exact-polynomial replaces exact-exponential or polynomial-approximate.
 
 For the empirical demonstration on real Parallel Workloads Archive traces, see `examples/09-swf-parser/`. For the structural rationale, see `docs/holant-tools-applications.md`.
+
+> **New to the library?** [`docs/programmers-guide.md`](docs/programmers-guide.md) is a working-programmer's tour: when to reach for the library, what to call for what kinds of problems, and how to tell when it can't help. Includes a cheat sheet.
 
 ## Math
 

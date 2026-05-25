@@ -108,6 +108,7 @@ This format covers symmetric signatures. Non-symmetric signatures (2^n-valued by
 ## Related documents
 
 - **[../README.md](../README.md)** — landing page, 30-second example, install, scope.
+- **[../docs/programmers-guide.md](../docs/programmers-guide.md)** — programmer-perspective guide: when to reach for the library, what calls to make for what kinds of problems, how to tell when it can't help.
 - **[../docs/holant-tools-theory.md](../docs/holant-tools-theory.md)** — the mathematics behind the decision procedure.
 - **[../docs/holant-tools-applications.md](../docs/holant-tools-applications.md)** — where Holant problems appear in practice (CS, quantum computing, statistical mechanics, combinatorics).
 - **[../CHANGELOG.md](../CHANGELOG.md)** — release notes and known limitations.
