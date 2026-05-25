@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.2.0a9 — current)
+## Scope (v0.2.0a10 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -133,6 +133,7 @@ The (δ) direction from the admissibility-geometry roadmap: optimisation as a *s
 
 - **One-call diagnostic (v0.2.0a8):** `holant_tools.scheduling.tropical_instance_coordinates(instance, cost_fn)` bundles the polymorphic four-coordinate apparatus for a weighted instance: underlying 0/1 admissibility coordinates + cost-matrix sparsity + per-row tropical matchgate rank + tractability flags (`admissibility_rank_1`, `all_cost_rows_concave`, `polynomial_time_optimisation`). The "is this instance structurally well-suited for tropical optimisation?" single-call answer.
 - **Per-edge restrictions for `min_cost_schedule` (v0.2.0a9):** optional kwargs `allowed_machines={job → set of machines}`, `time_windows={job → (earliest_slot, latest_slot)}`, `forbidden_edges=set of (job, machine, slot)`. All compile to `math.inf` in the cost matrix; Hungarian handles them natively. Polynomial-time exact. General precedence DAGs and same-machine-exclusion pairs are explicitly deferred (they're combinatorial-on-pairs, not per-edge; the counting path in v0.1.10 handles them via NAND signatures but the analogous optimisation path is research-grade).
+- **Network-flow domain module (v0.2.0a10):** `holant_tools.network_flow` — `MinCostFlowInstance`, `min_cost_flow`, `max_flow_value` provide source/sink/edge vocabulary for bipartite supply-demand transportation and assignment problems. Same Hungarian-backed kernel as `min_cost_schedule`; different domain-natural API. Worked example: 3-factory × 4-warehouse transportation in `examples/11-network-flow/`.
 
 ### The polymorphic four-coordinate apparatus — what lifts and what doesn't
 
@@ -159,7 +160,7 @@ The v0.1.5 structural-fingerprint apparatus has four coordinates over the standa
 - **Tropical-Plücker / tropical-Grassmannian specialisation for planar graphs.** v0.2.0a4 handles non-bipartite via Edmonds at O(n³); a planarity-aware algorithm could potentially achieve O(n^{3/2}) by exploiting planarity directly. Theoretical refinement.
 - **Tropical `matchgate_rank` for non-concave / +inf-bearing sequences** — v0.2.0a7 ships the concave-piecewise-linear case (which is the natural tropical-Form-1 representable family); the general case is a research-grade open problem.
 - **Weighted compilation with precedence / exclusion** — v0.2.0a6 covers assignment + capacity; combinatorial forbidden-pair constraints in weighted form are pending.
-- **Domain modules** — `holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm` — end-to-end glue from non-scheduling domain-native formats to the tropical Pfaffian primitive (scheduling is shipped in v0.2.0a6 via `min_cost_schedule`).
+- **Domain modules** — `holant_tools.rostering`, `holant_tools.mdm` — end-to-end glue from non-scheduling domain-native formats. `holant_tools.network_flow` shipped in v0.2.0a10; scheduling is shipped in v0.2.0a6 via `min_cost_schedule`.
 - **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 ## Why is this useful?
@@ -224,7 +225,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-160 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions).
+166 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module).
 
 ## License
 

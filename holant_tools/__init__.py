@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a9"
+__version__ = "0.2.0a10"
 
 from .semiring import (
     Semiring,
@@ -160,6 +160,15 @@ from .scheduling import (
     # v0.2.0a8: polymorphic four-coordinate diagnostic for weighted instances
     TropicalInstanceCoordinates,
     tropical_instance_coordinates,
+)
+from .network_flow import (
+    # v0.2.0a10: network_flow domain module
+    FlowNode,
+    FlowEdge,
+    MinCostFlowInstance,
+    MinCostFlowResult,
+    min_cost_flow,
+    max_flow_value,
 )
 from .swf import (
     SWFJob,
@@ -308,6 +317,13 @@ __all__ = [
     # v0.2.0a8 (polymorphic four-coordinate diagnostic for weighted instances)
     "TropicalInstanceCoordinates",
     "tropical_instance_coordinates",
+    # v0.2.0a10 (network_flow domain module)
+    "FlowNode",
+    "FlowEdge",
+    "MinCostFlowInstance",
+    "MinCostFlowResult",
+    "min_cost_flow",
+    "max_flow_value",
     # v0.1.7 (SWF parser: Parallel Workloads Archive traces -> SchedulingInstance)
     "SWFJob",
     "SWFHeader",

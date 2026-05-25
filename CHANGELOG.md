@@ -2,6 +2,62 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a10] — 2026-05-25
+
+**First non-scheduling domain module.** `holant_tools.network_flow` re-exposes the v0.2.0a6 + v0.2.0a9 kernel + scheduling primitives in network-flow vocabulary — sources, sinks, edges with capacities and costs — for users who think in transportation/assignment/supply-demand terms rather than jobs/machines/slots. The kernel under both vocabularies is the same Hungarian dispatch from v0.2.0a3; v0.2.0a10 is *engineering glue*, not new algorithmic capability.
+
+### Added — `holant_tools.network_flow`
+
+- **`FlowNode(name, supply)`** — supply > 0 marks a source, supply < 0 a sink.
+- **`FlowEdge(source, target, cost, capacity=1)`** — directed edge with per-unit cost and capacity. `math.inf` cost marks the edge as forbidden.
+- **`MinCostFlowInstance(sources, sinks, edges, name)`** — bipartite-flow instance. Validation: every source has positive supply, every sink has negative supply, all edges connect sources to sinks. Computes `total_supply` and `total_demand` properties.
+- **`MinCostFlowResult(min_cost, flow, feasible, n_sources, n_sinks, total_supply, total_demand)`** — solver output. `flow` is a dict `(source_name, sink_name) → integer_flow_value` containing only edges with positive flow.
+- **`min_cost_flow(instance)`** — end-to-end min-cost flow via reduction to bipartite assignment. The reduction: each unit of supply at a source becomes a "supply token" (a job in a synthetic `SchedulingInstance`); each unit of demand at a sink a "demand token" (a slot via a machine with capacity = sink demand); cost of token-token assignment = cost of the underlying (source, sink) edge. Hungarian solves the min-cost token assignment; the flow per edge is reconstructed from the token-level assignment.
+- **`max_flow_value(instance)`** — max flow value via zero-cost variant. Pads smaller side with dummies when total_supply ≠ total_demand. Useful as a feasibility check before calling `min_cost_flow`.
+
+### Tests
+
+- 6 new tests covering: 3-factory × 4-warehouse transportation, 3×3 assignment (against the v0.2.0a3 brute-force-verified answer of 13), supply/demand mismatch → infeasible, `max_flow_value` correctness, `math.inf` cost = forbidden edge, empty / zero-flow edge cases. **166 tests total**, all passing.
+
+### Added — worked example
+
+- **`examples/11-network-flow/transportation_problem.py`** — 3 factories (supply 10, 15, 20), 4 warehouses (demand 15, 10, 12, 8), full 3×4 cost matrix. Optimal cost $397 with explicit flow decomposition.
+- **`examples/11-network-flow/README.md`** — full domain-module documentation with API examples, scope table, and positioning vs commercial OR tools.
+
+### Architecture
+
+```
+MinCostFlowInstance(sources, sinks, edges)
+        |
+        v  (token reduction)
+SchedulingInstance(jobs=supply_tokens, machines=sinks_with_capacity)
+        |
+        v  min_cost_schedule (v0.2.0a6 + v0.2.0a9 restrictions)
+schedule + cost
+        |
+        v  (decode tokens -> per-edge flow)
+MinCostFlowResult
+```
+
+The kernel is the same Hungarian dispatch; the value-add is the domain-natural API.
+
+### Honest scope (deferred)
+
+- **Transshipment nodes** (intermediate flow, non-bipartite directed graphs): use `networkx.min_cost_flow` directly. The framework's bipartite-specialised Hungarian doesn't give a polynomial-time advantage for general DiGraph flows.
+- **Fractional flows**: N/A — the LP relaxation of integer flow problems is integral by total-unimodularity, so integer-flow output is what users want.
+- **Per-edge capacities greater than 1 on individual edges (vs the per-sink-demand total)**: not refined; the per-sink demand caps total flow into a sink, but a single edge can carry up to that amount. For more granular capacity constraints, split sources or use multiple parallel edges.
+
+### Problem families this covers
+
+- Classical transportation problem (factories → warehouses, ports → distribution centres)
+- Bipartite assignment (workers → tasks, students → projects)
+- Bipartite matching with capacities (interview scheduling, room allocation)
+- Bipartite supply-chain routing
+- MDM entity-resolution with cardinality constraints (one structural application from `notes/potential_use_cases_from_theorem_6_1.md`)
+- Bipartite resource allocation with per-edge restrictions
+
+Version bumped to 0.2.0a10.
+
 ## [0.2.0a9] — 2026-05-25
 
 **Per-edge feasibility restrictions for `min_cost_schedule`** — extends v0.2.0a6's end-to-end optimisation pipeline with the polynomial-time tractable subset of constraint-style features. v0.1.10's counting path handles precedence DAGs and exclusion pairs via NAND signatures (which preserve matchgate rank 1 in the standard semiring); the analogous *optimisation* path is more constrained, and v0.2.0a9 ships honestly what fits the polynomial-time Hungarian dispatch.

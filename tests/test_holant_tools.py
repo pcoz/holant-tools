@@ -2091,6 +2091,123 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a10_network_flow_transportation_problem():
+    """Classic 2-factory, 2-warehouse transportation problem.
+
+    Total supply = total demand = 5. Optimal cost computable by brute force.
+    """
+    from holant_tools.network_flow import (
+        FlowNode, FlowEdge, MinCostFlowInstance, min_cost_flow,
+    )
+    sources = [FlowNode('F1', supply=3), FlowNode('F2', supply=2)]
+    sinks = [FlowNode('W1', supply=-2), FlowNode('W2', supply=-3)]
+    edges = [
+        FlowEdge('F1', 'W1', cost=4),
+        FlowEdge('F1', 'W2', cost=2),
+        FlowEdge('F2', 'W1', cost=1),
+        FlowEdge('F2', 'W2', cost=3),
+    ]
+    instance = MinCostFlowInstance(sources=sources, sinks=sinks, edges=edges, name='transport')
+    result = min_cost_flow(instance)
+    # Optimal: F1->W2 (3 units * 2 = 6) + F2->W1 (2 units * 1 = 2) = 8
+    assert result.feasible
+    assert result.min_cost == 8.0
+    assert result.flow == {('F1', 'W2'): 3, ('F2', 'W1'): 2}
+    print(f"  test_v020a10_network_flow_transportation_problem: OK (min_cost={result.min_cost})")
+
+
+def test_v020a10_network_flow_assignment_1_to_1():
+    """Bipartite assignment problem with unit supplies and demands."""
+    from holant_tools.network_flow import (
+        FlowNode, FlowEdge, MinCostFlowInstance, min_cost_flow,
+    )
+    sources = [FlowNode(f'A{i}', supply=1) for i in range(3)]
+    sinks = [FlowNode(f'B{i}', supply=-1) for i in range(3)]
+    edges = [
+        FlowEdge('A0', 'B0', cost=7), FlowEdge('A0', 'B1', cost=5), FlowEdge('A0', 'B2', cost=9),
+        FlowEdge('A1', 'B0', cost=3), FlowEdge('A1', 'B1', cost=8), FlowEdge('A1', 'B2', cost=4),
+        FlowEdge('A2', 'B0', cost=6), FlowEdge('A2', 'B1', cost=2), FlowEdge('A2', 'B2', cost=7),
+    ]
+    instance = MinCostFlowInstance(sources=sources, sinks=sinks, edges=edges, name='assign')
+    result = min_cost_flow(instance)
+    # This is the canonical 3x3 cost-matrix problem from the v0.2.0a3 tests.
+    # Brute force min = 13 (A0->B2=9 no... let me check):
+    # Permutations:
+    # (0,1,2): 7+8+7 = 22
+    # (0,2,1): 7+4+2 = 13 <-- minimum
+    # (1,0,2): 5+3+7 = 15
+    # etc.
+    assert result.feasible
+    assert result.min_cost == 13.0
+    print(f"  test_v020a10_network_flow_assignment_1_to_1: OK (min_cost={result.min_cost})")
+
+
+def test_v020a10_network_flow_infeasible_supply_demand_mismatch():
+    """If total supply != total demand, the instance is infeasible."""
+    import math
+    from holant_tools.network_flow import (
+        FlowNode, FlowEdge, MinCostFlowInstance, min_cost_flow,
+    )
+    sources = [FlowNode('A', supply=5)]
+    sinks = [FlowNode('B', supply=-3)]  # demand only 3, supply 5
+    edges = [FlowEdge('A', 'B', cost=1)]
+    instance = MinCostFlowInstance(sources=sources, sinks=sinks, edges=edges, name='mismatch')
+    result = min_cost_flow(instance)
+    assert not result.feasible
+    assert result.min_cost == math.inf
+    assert result.flow == {}
+    print(f"  test_v020a10_network_flow_infeasible_supply_demand_mismatch: OK")
+
+
+def test_v020a10_network_flow_max_flow_value():
+    """max_flow_value matches min(total_supply, total_demand) when fully connected."""
+    from holant_tools.network_flow import (
+        FlowNode, FlowEdge, MinCostFlowInstance, max_flow_value,
+    )
+    sources = [FlowNode('A', supply=3), FlowNode('B', supply=2)]
+    sinks = [FlowNode('X', supply=-4), FlowNode('Y', supply=-1)]
+    edges = [
+        FlowEdge('A', 'X', cost=1), FlowEdge('A', 'Y', cost=1),
+        FlowEdge('B', 'X', cost=1), FlowEdge('B', 'Y', cost=1),
+    ]
+    instance = MinCostFlowInstance(sources=sources, sinks=sinks, edges=edges, name='maxflow')
+    # Total supply = 5, total demand = 5 (matched)
+    max_v = max_flow_value(instance)
+    assert max_v == 5, f"expected 5, got {max_v}"
+    print(f"  test_v020a10_network_flow_max_flow_value: OK ({max_v})")
+
+
+def test_v020a10_network_flow_forbidden_edges_via_inf():
+    """+inf cost on an edge effectively forbids it; flow routes around."""
+    from holant_tools.network_flow import (
+        FlowNode, FlowEdge, MinCostFlowInstance, min_cost_flow,
+    )
+    import math
+    sources = [FlowNode('A', supply=2)]
+    sinks = [FlowNode('X', supply=-1), FlowNode('Y', supply=-1)]
+    edges = [
+        FlowEdge('A', 'X', cost=math.inf),  # forbidden
+        FlowEdge('A', 'Y', cost=5),
+    ]
+    instance = MinCostFlowInstance(sources=sources, sinks=sinks, edges=edges, name='forbidden')
+    # Can't send 2 units of A's supply through; A->X forbidden, A->Y capacity 1 (default)
+    # ... but wait, capacity defaults to 1 per edge, and A has 2 units. So 1 unit can go A->Y,
+    # but the second unit has nowhere to go. Infeasible.
+    result = min_cost_flow(instance)
+    assert not result.feasible
+    print(f"  test_v020a10_network_flow_forbidden_edges_via_inf: OK (correctly infeasible)")
+
+
+def test_v020a10_network_flow_empty_zero_supply():
+    """Empty instance or zero-supply: feasible with cost 0."""
+    from holant_tools.network_flow import MinCostFlowInstance, min_cost_flow
+    instance = MinCostFlowInstance(sources=[], sinks=[], edges=[], name="empty")
+    result = min_cost_flow(instance)
+    assert result.feasible
+    assert result.min_cost == 0.0
+    print("  test_v020a10_network_flow_empty_zero_supply: OK")
+
+
 def test_v020a9_min_cost_schedule_allowed_machines():
     """allowed_machines whitelist restricts a job to a subset of machines."""
     from holant_tools.scheduling import (
@@ -2836,7 +2953,14 @@ def run_all():
     test_v020a9_min_cost_schedule_over_restricted_is_infeasible()
     test_v020a9_min_cost_schedule_combined_restrictions()
     test_v020a9_no_restrictions_unchanged_behaviour()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9).")
+    print(" v0.2.0a10 -- network_flow domain module (bipartite min-cost flow):")
+    test_v020a10_network_flow_transportation_problem()
+    test_v020a10_network_flow_assignment_1_to_1()
+    test_v020a10_network_flow_infeasible_supply_demand_mismatch()
+    test_v020a10_network_flow_max_flow_value()
+    test_v020a10_network_flow_forbidden_edges_via_inf()
+    test_v020a10_network_flow_empty_zero_supply()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10).")
 
 
 if __name__ == "__main__":
