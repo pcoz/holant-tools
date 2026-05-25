@@ -8,6 +8,8 @@ To the author's knowledge, this is the first published runnable implementation o
 
 > **Working programmer in a hurry?** Skip to [`docs/programmers-guide.md`](docs/programmers-guide.md) — it answers "when do I reach for this library, what do I call, and how do I tell when it can't help me" with a cheat sheet at the end.
 
+> **Citing this work / want to know what's original?** [`docs/original-techniques.md`](docs/original-techniques.md) catalogues the techniques this library contributed beyond standard prior literature, with the honest-scope flags (what's a runnable instantiation of known theory vs. a novel derivation vs. an open question).
+
 ## Install
 
 ```bash
