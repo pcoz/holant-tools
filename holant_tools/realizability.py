@@ -344,6 +344,7 @@ class Subvariety:
     odd_parity_equations: List
     tau: List = field(default_factory=list)  # raw pullback values for debugging
     is_trivial: bool = False  # signature realizable on all of M
+    chart: str = "primary"  # v0.3.0a1: which chart of M was used to build B(sigma)
 
     def branches(self) -> List[Tuple[str, List]]:
         """The parity branches as (label, equations) pairs."""
@@ -355,16 +356,42 @@ class Subvariety:
     def __repr__(self) -> str:
         name = self.signature.name or "<unnamed>"
         if self.is_trivial:
-            return f"Subvariety({name}: trivial, B = M)"
+            return f"Subvariety({name}: trivial, B = M, chart={self.chart})"
         n_even = len(self.even_parity_equations)
         n_odd = len(self.odd_parity_equations)
-        return f"Subvariety({name}: {n_even} even-eqs, {n_odd} odd-eqs)"
+        return f"Subvariety({name}: {n_even} even-eqs, {n_odd} odd-eqs, chart={self.chart})"
 
 
-def _pullback_tau(sig: Signature) -> List:
-    """Compute the standard-basis pullback tau of sigma in the chart beta = [[1,u],[1,v]].
+def _pullback_tau(sig: Signature, chart: str = "primary") -> List:
+    """Standard-basis pullback τ of σ in a chart of the basis manifold M.
 
-    Returns [tau_0, ..., tau_n] as sympy expressions in u, v.
+    Two charts of M = GL_2/~ are supported (v0.3.0a1: multi-chart coverage):
+
+    - **chart="primary"** (default; the v0.1+ behaviour):
+        β = [[1, u], [1, v]], with u ≠ v.
+        Column substitution: s → s + t, t → u·s + v·t.
+        Covers all bases where the first column can be rescaled to (1, 1)^T.
+        **Misses** bases where the first column has a zero entry (e.g.,
+        [[1, a], [0, b]]) — those cannot be rescaled to first column (1, 1).
+
+    - **chart="secondary"** (v0.3.0a1):
+        β = [[u, 1], [v, 1]], with u ≠ v.
+        Column substitution: s → u·s + v·t, t → s + t.
+        Same shape as primary but with **the second column fixed at (1, 1)^T**
+        and the first column variable. Covers bases that primary misses
+        (specifically, [[1, a], [0, b]] for any a, b ≠ 0; the basis equivalent
+        in chart 2 is [[1/a, 1], [0, 1]]).
+
+    The two charts together cover all of M except a measure-zero set
+    (essentially the identity-basis equivalence class), which is irrelevant
+    for SRP feasibility decisions on positive-dimensional realizability loci.
+
+    Returns:
+        [tau_0, ..., tau_n] as sympy expressions in U, V. The (U, V) symbols
+        are reused across charts but their *interpretation* differs (primary:
+        first column variable; secondary: first column variable but as the
+        non-(1,1) column). The Subvariety carries a `chart` field so callers
+        know which interpretation applies.
     """
     n = sig.arity
     s = Symbol("_s")
@@ -378,39 +405,53 @@ def _pullback_tau(sig: Signature) -> List:
         for k in range(n + 1)
     )
 
-    # Pullback: substitute s -> s2 + t2, t -> u s2 + v t2 (simultaneously).
-    P_tau_temp = P_sigma.subs([(s, s2 + t2), (t, U * s2 + V * t2)], simultaneous=True)
+    # Pullback: substitute (s, t) according to the chart.
+    if chart == "primary":
+        # β = [[1, u], [1, v]]: column 1 = (1, 1)^T, column 2 = (u, v)^T.
+        substitution = [(s, s2 + t2), (t, U * s2 + V * t2)]
+    elif chart == "secondary":
+        # β = [[u, 1], [v, 1]]: column 1 = (u, v)^T, column 2 = (1, 1)^T.
+        substitution = [(s, U * s2 + V * t2), (t, s2 + t2)]
+    else:
+        raise ValueError(f"unknown chart {chart!r}; expected 'primary' or 'secondary'")
+
+    P_tau_temp = P_sigma.subs(substitution, simultaneous=True)
     P_tau = expand(P_tau_temp.subs({s2: s, t2: t}))
 
     poly = Poly(P_tau, s, t)
     tau = []
     for k in range(n + 1):
-        # Coefficient of s^(n-k) * t^k. Poly.coeff_monomial expects a monomial.
         monom = s ** (n - k) * t ** k
         coef = poly.coeff_monomial(monom)
         tau.append(expand(sympify(coef) / binomial(n, k)))
     return tau
 
 
-def realizability_subvariety(sig: Signature) -> Subvariety:
-    """Build B(sigma) as polynomial equations in (u, v) on the chart of M.
+def realizability_subvariety(sig: Signature, chart: str = "primary") -> Subvariety:
+    """Build B(σ) as polynomial equations in (U, V) on a chart of M.
 
-    For non-trivial signatures (arity >= 2, non-zero), computes the pullback
-    tau(u, v) and extracts the parity equations:
-        - even branch: tau_k(u, v) = 0 for odd k.
-        - odd branch:  tau_k(u, v) = 0 for even k.
-    A basis (u, v) realizes sigma iff it satisfies one of the two branches.
+    For non-trivial signatures (arity ≥ 2, non-zero), computes the pullback
+    τ(u, v) in the requested chart and extracts the parity equations:
+        - even branch: τ_k(u, v) = 0 for odd k.
+        - odd branch:  τ_k(u, v) = 0 for even k.
+    A basis (u, v) realizes σ iff it satisfies one of the two branches.
 
-    For trivial signatures (zero, or arity <= 1), the subvariety is all of M
+    For trivial signatures (zero, or arity ≤ 1), the subvariety is all of M
     and is_trivial=True.
+
+    Args:
+        sig: a symmetric Signature.
+        chart: "primary" (β = [[1, u], [1, v]]; v0.1+ default) or
+            "secondary" (β = [[u, 1], [v, 1]]; v0.3.0a1). The two charts
+            together cover all of M except a measure-zero edge case.
     """
     n = sig.arity
     if n < 2 or sig.is_zero():
-        return Subvariety(sig, [], [], tau=[], is_trivial=True)
+        return Subvariety(sig, [], [], tau=[], is_trivial=True, chart=chart)
 
-    tau = _pullback_tau(sig)
+    tau = _pullback_tau(sig, chart=chart)
 
     even_eqs = [tau[k] for k in range(1, n + 1, 2)]  # odd k must be zero
     odd_eqs = [tau[k] for k in range(0, n + 1, 2)]   # even k must be zero
 
-    return Subvariety(sig, even_eqs, odd_eqs, tau=tau, is_trivial=False)
+    return Subvariety(sig, even_eqs, odd_eqs, tau=tau, is_trivial=False, chart=chart)

@@ -106,13 +106,28 @@ def _wire_variables(n: int):
     return s, t
 
 
-def pullback_tau_non_symmetric(sig: NonSymmetricSignature) -> Dict[BitString, object]:
-    """Compute the standard-basis pullback tau of sigma under beta = [[1, u], [1, v]].
+def pullback_tau_non_symmetric(
+    sig: NonSymmetricSignature, chart: str = "primary",
+) -> Dict[BitString, object]:
+    """Compute the standard-basis pullback tau of sigma under the basis β.
 
-    Each wire transforms identically: s_i -> s_i + t_i, t_i -> u s_i + v t_i.
-    The action is beta^{otimes n}, applied on the n wires of the matchgate.
+    Two charts of M (v0.3.0a1 multi-chart):
 
-    Returns a dict mapping bit strings to sympy expressions in U, V.
+    - **chart="primary"** (v0.1+ default):
+        β = [[1, u], [1, v]], each wire transforms as s_i → s_i + t_i,
+        t_i → u·s_i + v·t_i.
+    - **chart="secondary"** (v0.3.0a1):
+        β = [[u, 1], [v, 1]], each wire transforms as s_i → u·s_i + v·t_i,
+        t_i → s_i + t_i. Covers bases that primary misses (e.g., bases
+        with a zero in the first column).
+
+    Args:
+        sig: a non-symmetric matchgate signature.
+        chart: "primary" or "secondary".
+
+    Returns:
+        Dict mapping bit strings to sympy expressions in U, V. The (U, V)
+        interpretation is chart-dependent; callers must track the chart.
     """
     n = sig.arity
     if n == 0:
@@ -134,11 +149,20 @@ def pullback_tau_non_symmetric(sig: NonSymmetricSignature) -> Dict[BitString, ob
             monomial *= t[i] if bi == 1 else s[i]
         P_sigma += val * monomial
 
-    # Substitute s_i -> S_i + T_i, t_i -> u S_i + v T_i (simultaneously).
+    # Substitute according to chart.
     pairs = []
-    for i in range(n):
-        pairs.append((s[i], s_new[i] + t_new[i]))
-        pairs.append((t[i], U * s_new[i] + V * t_new[i]))
+    if chart == "primary":
+        # β = [[1, u], [1, v]]: column 1 = (1, 1), column 2 = (u, v).
+        for i in range(n):
+            pairs.append((s[i], s_new[i] + t_new[i]))
+            pairs.append((t[i], U * s_new[i] + V * t_new[i]))
+    elif chart == "secondary":
+        # β = [[u, 1], [v, 1]]: column 1 = (u, v), column 2 = (1, 1).
+        for i in range(n):
+            pairs.append((s[i], U * s_new[i] + V * t_new[i]))
+            pairs.append((t[i], s_new[i] + t_new[i]))
+    else:
+        raise ValueError(f"unknown chart {chart!r}; expected 'primary' or 'secondary'")
     P_tau = expand(P_sigma.subs(pairs, simultaneous=True))
     # Rename the new variables back to s_i, t_i for consistency.
     rename = {}
@@ -387,7 +411,9 @@ def matchgate_identities_arity_n_odd(
     return identities
 
 
-def realizability_subvariety_non_symmetric(sig: NonSymmetricSignature) -> Subvariety:
+def realizability_subvariety_non_symmetric(
+    sig: NonSymmetricSignature, chart: str = "primary",
+) -> Subvariety:
     """Build the realisability subvariety B(sigma) in the (u, v) chart of M.
 
     Two parity branches:
@@ -410,9 +436,9 @@ def realizability_subvariety_non_symmetric(sig: NonSymmetricSignature) -> Subvar
     if n < 2 or sig.is_zero():
         from .signatures import Signature
         proxy = Signature(values=(0,) * (n + 1), kind=sig.kind, name=sig.name)
-        return Subvariety(proxy, [], [], tau=[], is_trivial=True)
+        return Subvariety(proxy, [], [], tau=[], is_trivial=True, chart=chart)
 
-    tau = pullback_tau_non_symmetric(sig)
+    tau = pullback_tau_non_symmetric(sig, chart=chart)
 
     even_eqs = []  # weight-odd entries zero
     odd_eqs = []   # weight-even entries zero
@@ -447,5 +473,5 @@ def realizability_subvariety_non_symmetric(sig: NonSymmetricSignature) -> Subvar
 
     from .signatures import Signature
     proxy = Signature(values=(0,) * (n + 1), kind=sig.kind, name=sig.name or f"<non-sym arity {n}>")
-    sv = Subvariety(proxy, even_eqs, odd_eqs, tau=list(tau.values()), is_trivial=False)
+    sv = Subvariety(proxy, even_eqs, odd_eqs, tau=list(tau.values()), is_trivial=False, chart=chart)
     return sv

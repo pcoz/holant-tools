@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.3.0a0 — current alpha; v0.2.0 is current stable)
+## Scope (v0.3.0a1 — current alpha; v0.2.0 is current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -156,7 +156,7 @@ The v0.1.5 structural-fingerprint apparatus has four coordinates over the standa
 ### Not yet shipped (the v0.2+ roadmap)
 
 - Non-symmetric arity ≥ 5.
-- Multi-chart coverage of the basis manifold **M** (currently a single open chart u ≠ v).
+- ~~Multi-chart coverage of the basis manifold **M**~~ — shipped in v0.3.0a1 via `srp_solve_multi_chart`. Primary chart `[[1,u],[1,v]]` + secondary chart `[[u,1],[v,1]]` together cover all of M except a measure-zero edge case.
 - Holant* / Holant^c variants (auxiliary signatures available).
 - Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
 - **Tropical-Plücker / tropical-Grassmannian specialisation for planar graphs.** v0.2.0a4 handles non-bipartite via Edmonds at O(n³); a planarity-aware algorithm could potentially achieve O(n^{3/2}) by exploiting planarity directly. Theoretical refinement.
@@ -227,7 +227,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-181 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module + rostering domain module + MDM domain module).
+185 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow domain module + rostering domain module + MDM domain module).
 
 ## License
 

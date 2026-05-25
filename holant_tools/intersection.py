@@ -187,6 +187,17 @@ def intersect_subvarieties(
             notes="no signatures: vacuous SRP",
         )
 
+    # All subvarieties must share the same chart of M -- the (U, V) symbols
+    # have chart-dependent interpretation, so mixing charts would silently
+    # produce wrong results. (v0.3.0a1 multi-chart guard.)
+    charts = {getattr(sv, "chart", "primary") for sv in subvarieties}
+    if len(charts) > 1:
+        raise ValueError(
+            f"intersect_subvarieties received subvarieties from multiple charts "
+            f"{charts}; build all subvarieties with the same chart argument. Use "
+            f"srp_solve_multi_chart for automatic multi-chart dispatch."
+        )
+
     # Each subvariety B(sigma_i) is a *union* of parity branches (one for
     # even Hamming-weight, one for odd; see realizability.py for the
     # construction). The simultaneous realizability locus is therefore the

@@ -2,6 +2,53 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a1] — 2026-05-25 (alpha)
+
+**Multi-chart coverage of the basis manifold M.** Closes a long-standing v0.1 limitation: the SRP solver previously used only *one* chart of M (β = [[1, u], [1, v]]), missing bases where the first column has a zero entry. v0.3.0a1 adds a second chart (β = [[u, 1], [v, 1]]) and a multi-chart wrapper `srp_solve_multi_chart` that tries both and returns the first feasible result.
+
+### Added — `chart` parameter throughout the SRP pipeline
+
+- **`realizability_subvariety(sig, chart='primary'|'secondary')`** — symmetric pullback now supports both charts.
+- **`pullback_tau_non_symmetric(sig, chart=...)`** — non-symmetric pullback supports both charts.
+- **`realizability_subvariety_non_symmetric(sig, chart=...)`** — non-symmetric subvariety builder.
+- **`srp_solve(signatures, modulus=None, chart='primary')`** — gains chart kwarg (default 'primary' for backward compat).
+- **`Subvariety.chart`** — new field tracks which chart was used to build the subvariety. Defaults to 'primary'.
+- **`intersect_subvarieties`** — guards against mixed-chart input with a clear ValueError ((u, v) symbols have chart-dependent interpretation; mixing would silently produce wrong results).
+
+### Added — `srp_solve_multi_chart`
+
+```python
+def srp_solve_multi_chart(signatures, modulus=None) -> SRPResult
+```
+
+Tries the primary chart first (backwards compatible with v0.1+); if infeasible, falls back to the secondary chart; returns the first feasible result. The `notes` field describes which chart succeeded.
+
+### Coverage of M
+
+Chart 1 (primary, `[[1, u], [1, v]]`) covers all bases where both rows can be rescaled to have first column entry 1 — most of M.
+
+Chart 2 (secondary, `[[u, 1], [v, 1]]`) covers bases where both rows can be rescaled to have second column entry 1 — the complement.
+
+Together: all of M except the identity-basis equivalence class (one measure-zero point, irrelevant for positive-dimensional realizability loci). Documented gap from v0.1 closed.
+
+### Tests
+
+- 4 new tests covering: primary vs secondary charts produce distinct pullbacks for asymmetric signatures (regression vs the symmetric-invariant case); `srp_solve_multi_chart` is backward-compatible with primary-chart cases; `intersect_subvarieties` rejects mixed-chart input with a clear error; the chart-2 pullback formula for arity-2 EQ_2 matches expected `(u² + 1, uv + 1, v² + 1)`. **185 tests total**, all passing.
+
+### Honest scope (v0.3.0a1)
+
+- **Backward compatibility**: every existing API call defaults to `chart='primary'`. No existing code path changes. Multi-chart is opt-in via `srp_solve_multi_chart` or explicit `chart=` arguments.
+- **Augmented-Pfaffian framework for arity ≥ 5 odd parity** is NOT in this release. v0.3.0a0's standard Plücker enumeration may still over-approximate for some odd-parity arity ≥ 5 inputs; the augmented framework (extending v0.1's arity-4 odd technique) is the next v0.3 alpha.
+- **Edge case**: the identity basis [[1,0],[0,1]] is technically missed by *both* charts (it has zero on both first column row 2 and second column row 1). Not relevant for any positive-dimensional realizability locus; if anyone hits this they can manually construct the witness.
+
+### What this v0.3.0a1 alpha closes
+
+A documented gap that's been carried since v0.1 (the "single chart of M" limitation referenced in various README "Known limitations" sections). The SRP decision is now correct on all of M for positive-dimensional realizability loci; only the measure-zero identity-basis equivalence class remains.
+
+This alpha pairs with v0.3.0a0 (non-symmetric arity ≥ 5 Plücker identities) — together they substantially extend the SRP solver's coverage of the matchgate variety. v0.3.0a2 (augmented-Pfaffian for arity ≥ 5 odd) will close the remaining identity gap.
+
+Version bumped to 0.3.0a1. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable.
+
 ## [0.3.0a0] — 2026-05-25 (alpha)
 
 **Opens the v0.3 line: extending the SRP solver to non-symmetric matchgate signatures of arity ≥ 5.** The v0.1 / v0.2 SRP solver fully handles non-symmetric matchgate signatures up to arity 4 via the hand-coded Grassmann-Plücker matchgate identities (`matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`). For arity ≥ 5, the v0.2 solver returned a *parity-only* over-approximation of the realisability locus. v0.3.0a0 closes that gap for the standard (non-augmented) Plücker enumeration.

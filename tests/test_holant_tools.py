@@ -2091,6 +2091,76 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v030a1_secondary_chart_distinct_from_primary():
+    """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
+    from holant_tools.realizability import realizability_subvariety
+    from holant_tools.signatures import Signature
+    sig = Signature(values=(0, 1, 1, 1), name="OR_3", kind="generator")
+    sv_p = realizability_subvariety(sig, chart="primary")
+    sv_s = realizability_subvariety(sig, chart="secondary")
+    assert sv_p.chart == "primary"
+    assert sv_s.chart == "secondary"
+    # The tau lists must differ (otherwise chart 2 is the same as chart 1).
+    assert sv_p.tau != sv_s.tau
+    print(f"  test_v030a1_secondary_chart_distinct_from_primary: OK")
+
+
+def test_v030a1_srp_solve_multi_chart_backward_compat():
+    """A signature feasible on primary chart yields the same answer via multi-chart."""
+    from holant_tools.srp_solver import srp_solve, srp_solve_multi_chart
+    from holant_tools.signatures import Signature
+    sigs = [
+        Signature(values=(1, 0, 1), name="EQ_2"),
+        Signature(values=(0, 1, 1, 1), name="OR_3", kind="generator"),
+    ]
+    res_single = srp_solve(sigs, modulus=7)
+    res_multi = srp_solve_multi_chart(sigs, modulus=7)
+    assert res_single.feasible
+    assert res_multi.feasible
+    # Multi-chart should pick primary first; same witness.
+    assert res_single.witness == res_multi.witness
+    assert "chart=primary" in res_multi.notes
+    print(f"  test_v030a1_srp_solve_multi_chart_backward_compat: OK")
+
+
+def test_v030a1_intersect_subvarieties_rejects_mixed_charts():
+    """intersect_subvarieties refuses to mix primary and secondary subvarieties."""
+    from holant_tools.realizability import realizability_subvariety
+    from holant_tools.signatures import Signature
+    from holant_tools.intersection import intersect_subvarieties
+    sig = Signature(values=(1, 0, 1), name="EQ_2")
+    sv_p = realizability_subvariety(sig, chart="primary")
+    sv_s = realizability_subvariety(sig, chart="secondary")
+    try:
+        intersect_subvarieties([sv_p, sv_s])
+        assert False, "expected ValueError on mixed-chart input"
+    except ValueError as e:
+        assert "multiple charts" in str(e) or "chart" in str(e)
+    print(f"  test_v030a1_intersect_subvarieties_rejects_mixed_charts: OK")
+
+
+def test_v030a1_chart_2_pullback_arity_2_eq2():
+    """Chart 2 pullback of EQ_2 = (1, 0, 1) symmetric matches expectations.
+
+    Chart 2: β = [[u, 1], [v, 1]]. For arity 2, pullback computes
+    P_sigma(s, t) = 1·s^2 + 0·2st + 1·t^2 = s^2 + t^2, then substitutes
+    s -> u·s + v·t, t -> s + t. So P_tau = (u·s + v·t)^2 + (s + t)^2.
+    Expanding: u^2 s^2 + 2 u v s t + v^2 t^2 + s^2 + 2 s t + t^2.
+    Coefficients on s^2, st, t^2 divided by binom(2, 0)=1, binom(2, 1)=2,
+    binom(2, 2)=1: tau_0 = u^2 + 1, tau_1 = uv + 1, tau_2 = v^2 + 1.
+    """
+    from sympy import simplify
+    from holant_tools.realizability import realizability_subvariety, U, V
+    from holant_tools.signatures import Signature
+    sig = Signature(values=(1, 0, 1), name="EQ_2")
+    sv = realizability_subvariety(sig, chart="secondary")
+    assert sv.chart == "secondary"
+    assert simplify(sv.tau[0] - (U * U + 1)) == 0
+    assert simplify(sv.tau[1] - (U * V + 1)) == 0
+    assert simplify(sv.tau[2] - (V * V + 1)) == 0
+    print(f"  test_v030a1_chart_2_pullback_arity_2_eq2: OK")
+
+
 def test_v030a0_general_plucker_reproduces_arity_4_even():
     """The general matchgate_identities_arity_n_even formula at n=4 must reproduce
     the hand-coded matchgate_identity_arity_4_even exactly."""
@@ -3298,7 +3368,12 @@ def run_all():
     test_v030a0_arity_5_plucker_identity_counts()
     test_v030a0_arity_5_symmetric_reduction_realisable()
     test_v030a0_arity_5_zero_signature_trivial()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0).")
+    print(" v0.3.0a1 -- multi-chart M coverage (secondary chart):")
+    test_v030a1_secondary_chart_distinct_from_primary()
+    test_v030a1_srp_solve_multi_chart_backward_compat()
+    test_v030a1_intersect_subvarieties_rejects_mixed_charts()
+    test_v030a1_chart_2_pullback_arity_2_eq2()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1).")
 
 
 if __name__ == "__main__":

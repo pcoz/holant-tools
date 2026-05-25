@@ -43,6 +43,7 @@ class SRPResult:
 def srp_solve(
     signatures: Sequence[Signature],
     modulus: Optional[int] = None,
+    chart: str = "primary",
 ) -> SRPResult:
     """Decide the Simultaneous Realizability Problem (Cai-Lu 2011).
 
@@ -51,14 +52,19 @@ def srp_solve(
         modulus: optional finite-field modulus p. If given, search for a
             common basis in F_p; otherwise search over the algebraic closure
             of Q.
+        chart: which chart of M to search (v0.3.0a1):
+            - "primary" (default): β = [[1, u], [1, v]]. v0.1+ behaviour.
+            - "secondary": β = [[u, 1], [v, 1]]. Covers bases that primary
+              misses (first column has a zero entry).
+            Use `srp_solve_multi_chart` to try both automatically.
 
     Returns:
         SRPResult with:
             - feasible: True iff all signatures are individually realizable
               AND a common basis exists in M.
-            - witness: a basis (u, v) in M realizing all signatures.
-            - individual_results: per-signature Form classification (None if
-              individually non-realizable).
+            - witness: a basis (u, v) in M realizing all signatures, in
+              the requested chart's parameterisation.
+            - individual_results: per-signature Form classification.
             - subvarieties: per-signature B(sigma_i).
             - intersection: low-level IntersectionResult.
 
@@ -81,7 +87,7 @@ def srp_solve(
             notes=f"individual realizability fails for: {names}",
         )
 
-    subvarieties = [realizability_subvariety(sig) for sig in signatures]
+    subvarieties = [realizability_subvariety(sig, chart=chart) for sig in signatures]
     intersection = intersect_subvarieties(subvarieties, modulus=modulus)
 
     return SRPResult(
@@ -92,6 +98,51 @@ def srp_solve(
         intersection=intersection,
         notes=intersection.notes,
     )
+
+
+def srp_solve_multi_chart(
+    signatures: Sequence[Signature],
+    modulus: Optional[int] = None,
+) -> SRPResult:
+    """Decide SRP by trying both charts of M (v0.3.0a1).
+
+    The basis manifold M = GL_2/~ is 2-dimensional. The v0.1+ default chart
+    β = [[1, u], [1, v]] (here called "primary") covers all of M except a
+    measure-zero subset where the first column has a zero entry. The
+    "secondary" chart β = [[u, 1], [v, 1]] covers the complementary region.
+
+    Together, the two charts decide SRP completely (modulo a single edge
+    case — the identity basis equivalence class — which is irrelevant for
+    positive-dimensional realizability loci).
+
+    This function tries primary first (backwards compatible with v0.1+);
+    if infeasible, falls back to secondary; returns the first feasible
+    result. If neither succeeds, the secondary result is returned (with
+    its `notes` field describing the multi-chart attempt).
+
+    Args:
+        signatures: list of symmetric signatures.
+        modulus: optional finite-field modulus.
+
+    Returns:
+        SRPResult. The `notes` field describes which chart succeeded
+        (or that both failed).
+    """
+    result_primary = srp_solve(signatures, modulus=modulus, chart="primary")
+    if result_primary.feasible:
+        result_primary.notes = f"chart=primary; {result_primary.notes}"
+        return result_primary
+
+    result_secondary = srp_solve(signatures, modulus=modulus, chart="secondary")
+    if result_secondary.feasible:
+        result_secondary.notes = f"chart=secondary (primary failed); {result_secondary.notes}"
+        return result_secondary
+
+    result_secondary.notes = (
+        f"infeasible on both charts; primary: {result_primary.notes}; "
+        f"secondary: {result_secondary.notes}"
+    )
+    return result_secondary
 
 
 # ---------------------------------------------------------------------------

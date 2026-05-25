@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.3.0a0"
+__version__ = "0.3.0a1"
 
 from .semiring import (
     Semiring,
@@ -115,6 +115,8 @@ from .intersection import (
 from .srp_solver import (
     SRPResult,
     srp_solve,
+    # v0.3.0a1: multi-chart M coverage
+    srp_solve_multi_chart,
     FieldExtensionDistanceResult,
     field_extension_distance,
 )
@@ -279,6 +281,7 @@ __all__ = [
     "V",
     # Decision procedures
     "srp_solve",
+    "srp_solve_multi_chart",
     "hardness_candidate",
     "is_realizable_somewhere",
     "classify_form",
