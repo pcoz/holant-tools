@@ -2091,6 +2091,62 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v030a2_augmented_n4_reproduces_handcoded():
+    """The augmented weight-1-with-complement formula at n=4 reproduces
+    matchgate_identity_arity_4_odd exactly."""
+    from sympy import sympify, simplify, expand
+    from holant_tools.non_symmetric import (
+        matchgate_identity_arity_4_odd,
+        matchgate_identity_augmented_weight_1_arity_n_odd,
+    )
+    tau4 = {}
+    for mask in range(16):
+        b = tuple((mask >> i) & 1 for i in range(4))
+        tau4[b] = sympify(f"t_{mask}")
+    hand = expand(matchgate_identity_arity_4_odd(tau4))
+    augmented = matchgate_identity_augmented_weight_1_arity_n_odd(tau4, 4)
+    assert simplify(hand - augmented) == 0
+    print("  test_v030a2_augmented_n4_reproduces_handcoded: OK")
+
+
+def test_v030a2_augmented_n5_is_5_term():
+    """The augmented formula at n=5 produces a 5-term identity."""
+    from sympy import sympify, Symbol, Poly
+    from holant_tools.non_symmetric import (
+        matchgate_identity_augmented_weight_1_arity_n_odd,
+    )
+    tau5 = {}
+    for mask in range(32):
+        b = tuple((mask >> i) & 1 for i in range(5))
+        tau5[b] = sympify(f"t_{mask}")
+    expr = matchgate_identity_augmented_weight_1_arity_n_odd(tau5, 5)
+    syms = [Symbol(f"t_{m}") for m in range(32)]
+    poly = Poly(expr, *syms)
+    terms = poly.terms()
+    assert len(terms) == 5, f"expected 5 terms, got {len(terms)}: {terms}"
+    print(f"  test_v030a2_augmented_n5_is_5_term: OK ({len(terms)} terms)")
+
+
+def test_v030a2_arity_5_subvariety_includes_augmented():
+    """For arity 5 odd-parity, the subvariety now includes the augmented
+    identity in addition to the standard Plücker enumeration."""
+    from holant_tools.non_symmetric import (
+        NonSymmetricSignature, realizability_subvariety_non_symmetric,
+    )
+    vals = {}
+    for mask in range(32):
+        b = tuple((mask >> i) & 1 for i in range(5))
+        w = sum(b)
+        vals[b] = 1 if w <= 2 else 0
+    sig = NonSymmetricSignature(values=vals, arity=5, name="test")
+    sv = realizability_subvariety_non_symmetric(sig)
+    n_odd = len(sv.odd_parity_equations)
+    # v0.3.0a0 alone had 21 odd equations (parity-zero + 5 standard Plücker).
+    # v0.3.0a2 adds 1 augmented identity -> 22.
+    assert n_odd >= 22, f"expected >= 22 odd eqs with augmented identity, got {n_odd}"
+    print(f"  test_v030a2_arity_5_subvariety_includes_augmented: OK ({n_odd} odd eqs)")
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -3373,7 +3429,11 @@ def run_all():
     test_v030a1_srp_solve_multi_chart_backward_compat()
     test_v030a1_intersect_subvarieties_rejects_mixed_charts()
     test_v030a1_chart_2_pullback_arity_2_eq2()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1).")
+    print(" v0.3.0a2 -- augmented-Pfaffian framework for arity >= 5 odd parity:")
+    test_v030a2_augmented_n4_reproduces_handcoded()
+    test_v030a2_augmented_n5_is_5_term()
+    test_v030a2_arity_5_subvariety_includes_augmented()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2).")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,60 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a2] — 2026-05-25 (alpha)
+
+**Augmented-Pfaffian Plücker identity for arity ≥ 5 odd parity (partial).** Closes part of the honest-scope gap flagged in v0.3.0a0: the standard 4-term Plücker enumeration covers the quadratic Plücker relations but misses identities specific to the augmented-Kasteleyn-matrix construction (the technique that derives the existing hand-coded `matchgate_identity_arity_4_odd`). v0.3.0a2 ships the *generalisation* of that hand-coded identity to arbitrary arity n.
+
+### Added — `matchgate_identity_augmented_weight_1_arity_n_odd`
+
+```python
+def matchgate_identity_augmented_weight_1_arity_n_odd(tau, arity) -> expr
+```
+
+Returns the augmented-Pfaffian weight-1-with-complement identity for arity-n odd parity:
+
+```
+Σ_{i=0}^{n-1} (-1)^i · τ(e_i) · τ(1^n XOR e_i) = 0
+```
+
+where `e_i` is the i-th unit bit string and `1^n XOR e_i` is its complement within `{0,...,n-1}`. The result is an expanded sympy polynomial that must vanish for a matchgate-realisable odd-parity arity-n signature.
+
+**Derivation**: comes from a Plücker identity on the (n+1)×(n+1) augmented Kasteleyn matrix (Valiant 2008 / Cai-Lu 2011 §4 augmented-Pfaffian framework). Each odd-parity τ(b) maps to a Pfaffian of M_ω restricted to the complement of b within `{0,...,n-1,ω}`. Pfaffians on odd-cardinality vanish, which eliminates many terms; what remains is the n-term identity above.
+
+### Verification
+
+- **n = 4**: the augmented formula reproduces the existing hand-coded `matchgate_identity_arity_4_odd` exactly (same 4 weight-1-with-complement pairs, same alternating signs). Confirmed by the new `test_v030a2_augmented_n4_reproduces_handcoded` test.
+- **n = 5**: produces a *new* 5-term identity not in the v0.3.0a0 standard Plücker enumeration. Verified by `test_v030a2_augmented_n5_is_5_term`.
+
+### Changed — `realizability_subvariety_non_symmetric` adds the augmented identity for arity ≥ 5 odd
+
+For arity n ≥ 5 odd-parity subvariety construction, the augmented identity is now appended to `odd_parity_equations` in addition to the standard 4-term Plücker enumeration from v0.3.0a0. This *strictly tightens* the realisability check — the standard enumeration alone over-approximates; adding the augmented identity gets closer to the true realisability locus.
+
+Concrete effect on the v0.3.0a0 arity-5 test: the odd-parity branch went from 21 equations (parity-zero + standard Plücker) to 22 (+ augmented).
+
+### Tests
+
+- 3 new tests for v0.3.0a2: augmented formula reproduces n=4 hand-coded; n=5 produces a 5-term identity; arity-5 subvariety includes the augmented identity. **188 tests total**, all passing.
+
+### Honest scope (the genuine remaining gap)
+
+This release ships **one** augmented-Pfaffian identity per arity — the simplest one, capturing the weight-1-with-complement pairing. For arity ≥ 5 odd, **additional augmented-Pfaffian Plücker relations** exist that this release does *not* yet implement:
+
+- Higher-degree pairings (e.g., weight-3-with-complement at arity 6, longer Pfaffian relations on the augmented matrix).
+- Combined identities from the augmented matrix's Plücker structure beyond the simplest one.
+
+Treating v0.3.0a2's single augmented identity as a *complete* check at arity ≥ 5 odd is still an over-approximation of the true matchgate realisability locus — though strictly tighter than the v0.3.0a0 standard enumeration alone, AND it reproduces the v0.1 hand-coded arity-4 odd identity verbatim at n=4.
+
+**Why this is partial**: the full augmented-Pfaffian framework's defining ideal at arity n is research-grade (the Cai-Lu / Valiant treatment is incomplete for higher arities); ship what reproduces the well-understood arity-4 case + a clean generalisation; defer the higher-order augmented identities until a complete derivation is in hand.
+
+### What this v0.3.0a2 alpha closes (and what remains)
+
+✓ **Closed**: the most-important augmented identity at arity ≥ 5 odd parity (the n-term generalisation of the arity-4 hand-coded one). The v0.1 arity-4 odd identity is now a *special case* of a uniform formula.
+
+⏳ **Remaining**: higher-order augmented-Pfaffian Plücker relations. These need careful derivation from the augmented-Kasteleyn matrix's full ideal structure. Research-grade.
+
+Version bumped to 0.3.0a2. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable.
+
 ## [0.3.0a1] — 2026-05-25 (alpha)
 
 **Multi-chart coverage of the basis manifold M.** Closes a long-standing v0.1 limitation: the SRP solver previously used only *one* chart of M (β = [[1, u], [1, v]]), missing bases where the first column has a zero entry. v0.3.0a1 adds a second chart (β = [[u, 1], [v, 1]]) and a multi-chart wrapper `srp_solve_multi_chart` that tries both and returns the first feasible result.

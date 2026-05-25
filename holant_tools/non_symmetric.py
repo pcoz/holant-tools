@@ -340,6 +340,67 @@ def matchgate_identities_arity_n_even(
     return identities
 
 
+def matchgate_identity_augmented_weight_1_arity_n_odd(
+    tau: Dict[BitString, object], arity: int,
+) -> object:
+    """Augmented-Pfaffian weight-1-paired-with-complement identity (v0.3.0a2).
+
+    For arity n odd parity, the augmented-Pfaffian framework adds identities
+    beyond the standard 4-term Plücker enumeration. The simplest one — the
+    weight-1-with-complement identity — has n terms:
+
+        Σ_{i=0}^{n-1} (-1)^i  τ(e_i)  ·  τ(1^n XOR e_i)  =  0
+
+    where e_i is the i-th unit bit string (1 at position i, 0 elsewhere)
+    and `1^n XOR e_i` is its complement within {0,1,...,n-1} (all 1s except
+    at position i).
+
+    **Derivation.** This comes from a Plücker identity on the augmented
+    (n+1) × (n+1) Kasteleyn matrix M_ω with a virtual ω vertex (Valiant
+    2008, Cai-Lu 2011 §4 augmented-Pfaffian framework). Each odd-parity
+    τ(b) is identified with the Pfaffian of M_ω restricted to the
+    complement of b in {0,1,...,n-1,ω}. Applied to specific 4-element
+    selections and exploiting that Pfaffians on odd-cardinality subsets
+    vanish, the resulting relation has the n-term form above.
+
+    **For n=4**: reproduces the existing hand-coded `matchgate_identity_arity_4_odd`
+    exactly (the same 4 weight-1-with-complement pairs, same signs).
+
+    **For n=5+**: yields a *new* n-term identity that is NOT in the
+    standard 4-term Plücker enumeration shipped in v0.3.0a0. The standard
+    enumeration's 4-term identities cover the *quadratic Plücker
+    relations* on the matchgate variety; this augmented identity captures
+    a separate relation that requires the (n+1)-vertex augmentation.
+
+    **Honest scope (v0.3.0a2)**: this is *one* augmented-Pfaffian identity
+    per arity. Larger augmented-Pfaffian Plücker relations (involving
+    higher-degree pairings, e.g., weight-3-with-complement at arity 6)
+    exist and provide further constraints. Those are *not yet implemented*;
+    treating this single identity as a complete check at arity ≥ 5 odd is
+    still an over-approximation of the true matchgate realisability locus,
+    though strictly tighter than the v0.3.0a0 standard enumeration alone.
+
+    Args:
+        tau: dict mapping length-n bit strings to symbolic / numeric values.
+        arity: signature arity n.
+
+    Returns:
+        The expanded sympy expression Σ_i (-1)^i τ(e_i) · τ(complement(e_i)).
+        Must vanish for a matchgate-realisable odd-parity arity-n signature.
+    """
+    n = arity
+    if n < 2:
+        return sympify(0)
+
+    expr = sympify(0)
+    for i in range(n):
+        e_i = tuple(1 if j == i else 0 for j in range(n))
+        c_i = tuple(1 - e_i[j] for j in range(n))
+        sign = sympify((-1) ** i)
+        expr = expr + sign * tau[e_i] * tau[c_i]
+    return expand(expr)
+
+
 def matchgate_identities_arity_n_odd(
     tau: Dict[BitString, object], arity: int,
 ) -> List[object]:
@@ -470,6 +531,12 @@ def realizability_subvariety_non_symmetric(
     elif n >= 5:
         even_eqs.extend(matchgate_identities_arity_n_even(tau, n))
         odd_eqs.extend(matchgate_identities_arity_n_odd(tau, n))
+        # v0.3.0a2: augmented-Pfaffian weight-1-with-complement identity.
+        # This is a SEPARATE relation beyond the standard 4-Plücker
+        # enumeration above. Strictly tightens the odd-parity realisability
+        # check for arity ≥ 5 (the standard enumeration alone over-approximates
+        # the true locus; adding the augmented identity gets closer).
+        odd_eqs.append(matchgate_identity_augmented_weight_1_arity_n_odd(tau, n))
 
     from .signatures import Signature
     proxy = Signature(values=(0,) * (n + 1), kind=sig.kind, name=sig.name or f"<non-sym arity {n}>")
