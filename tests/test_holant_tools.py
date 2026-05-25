@@ -2557,6 +2557,139 @@ def test_v030a6_rewrite_summary_format():
     print(f"  test_v030a6_rewrite_summary_format: OK")
 
 
+def _ortools_or_skip(test_name):
+    """Helper: return True if ortools available; otherwise print SKIPPED + return False."""
+    try:
+        from ortools.sat.python import cp_model  # type: ignore  # noqa: F401
+        return True
+    except ImportError:
+        print(f"  {test_name}: SKIPPED (ortools not installed)")
+        return False
+
+
+def test_v040a0_rewrite_cpsat_helped_on_at_most_k():
+    """A model with AT_MOST_K (k>1) should be rewritten; helped=True."""
+    if not _ortools_or_skip("test_v040a0_rewrite_cpsat_helped_on_at_most_k"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model, HELP_REASON_REWROTE
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(20)]
+    model.AddLessOrEqual(sum(xs), 10)
+    result = rewrite_cpsat_model(model)
+    assert result.helped is True
+    assert result.help_reason_code == HELP_REASON_REWROTE
+    # n*K = 20 * 10 = 200 aux booleans
+    assert result.aux_variable_count == 200
+    assert result.rewrites_applied_to_indices == [0]
+    print(f"  test_v040a0_rewrite_cpsat_helped_on_at_most_k: OK")
+
+
+def test_v040a0_rewrite_cpsat_all_already_rank_1():
+    """A model with only EXACT_1 constraints should report all_already_rank_1."""
+    if not _ortools_or_skip("test_v040a0_rewrite_cpsat_all_already_rank_1"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model, HELP_REASON_ALL_ALREADY_RANK_1
+    model = cp_model.CpModel()
+    for _ in range(3):
+        vars_ = [model.NewBoolVar("") for _ in range(5)]
+        model.AddExactlyOne(vars_)
+    result = rewrite_cpsat_model(model)
+    assert result.helped is False
+    assert result.help_reason_code == HELP_REASON_ALL_ALREADY_RANK_1
+    assert result.aux_variable_count == 0
+    assert result.rewrites_applied_to_indices == []
+    print(f"  test_v040a0_rewrite_cpsat_all_already_rank_1: OK")
+
+
+def test_v040a0_rewrite_cpsat_empty_model():
+    """An empty model should report HELP_REASON_EMPTY_MODEL."""
+    if not _ortools_or_skip("test_v040a0_rewrite_cpsat_empty_model"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model, HELP_REASON_EMPTY_MODEL
+    model = cp_model.CpModel()
+    result = rewrite_cpsat_model(model)
+    assert result.helped is False
+    assert result.help_reason_code == HELP_REASON_EMPTY_MODEL
+    print(f"  test_v040a0_rewrite_cpsat_empty_model: OK")
+
+
+def test_v040a0_rewrite_cpsat_rewrites_disabled():
+    """rewrite_kinds=[] should explicitly disable rewrites with the proper reason code."""
+    if not _ortools_or_skip("test_v040a0_rewrite_cpsat_rewrites_disabled"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model, HELP_REASON_REWRITES_DISABLED
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(20)]
+    model.AddLessOrEqual(sum(xs), 10)
+    result = rewrite_cpsat_model(model, rewrite_kinds=[])
+    assert result.helped is False
+    assert result.help_reason_code == HELP_REASON_REWRITES_DISABLED
+    assert result.aux_variable_count == 0
+    print(f"  test_v040a0_rewrite_cpsat_rewrites_disabled: OK")
+
+
+def test_v040a0_rewrite_cpsat_original_var_indices_preserved():
+    """Original variables retain indices [0, num_original) in the rewritten model."""
+    if not _ortools_or_skip("test_v040a0_rewrite_cpsat_original_var_indices_preserved"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(20)]
+    model.AddLessOrEqual(sum(xs), 10)
+    result = rewrite_cpsat_model(model)
+    assert result.num_original_variables == 20
+    new_vars = list(result.rewritten_model.Proto().variables)
+    # First 20 are originals; check name preservation
+    for i in range(20):
+        assert new_vars[i].name == f"x{i}"
+    # The rest are auxiliary
+    assert len(new_vars) == 20 + result.aux_variable_count
+    print(f"  test_v040a0_rewrite_cpsat_original_var_indices_preserved: OK")
+
+
+def test_v040a0_rewrite_cpsat_solution_equivalence_small():
+    """A small model: solve both original and rewritten; verify same optimal value."""
+    if not _ortools_or_skip("test_v040a0_rewrite_cpsat_solution_equivalence_small"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model
+    # 4 projects, 2 teams; each team AT_MOST_3; each project EXACT_1; minimize cost
+    n_projects = 4
+    n_teams = 2
+    cost = [[1, 5], [3, 2], [4, 1], [2, 6]]  # cost[project][team]
+    model = cp_model.CpModel()
+    x = [[model.NewBoolVar(f"x_{p}_{t}") for t in range(n_teams)]
+         for p in range(n_projects)]
+    for p in range(n_projects):
+        model.AddExactlyOne([x[p][t] for t in range(n_teams)])
+    for t in range(n_teams):
+        model.AddLessOrEqual(sum(x[p][t] for p in range(n_projects)), 3)
+    model.Minimize(sum(cost[p][t] * x[p][t]
+                        for p in range(n_projects) for t in range(n_teams)))
+
+    solver_orig = cp_model.CpSolver()
+    status_orig = solver_orig.Solve(model)
+    assert status_orig == cp_model.OPTIMAL
+
+    result = rewrite_cpsat_model(model)
+    assert result.helped is True
+    solver_new = cp_model.CpSolver()
+    status_new = solver_new.Solve(result.rewritten_model)
+    assert status_new == cp_model.OPTIMAL
+
+    # Objective must match.
+    assert solver_orig.ObjectiveValue() == solver_new.ObjectiveValue()
+    print(
+        f"  test_v040a0_rewrite_cpsat_solution_equivalence_small: OK "
+        f"(orig_obj={solver_orig.ObjectiveValue()}, new_obj={solver_new.ObjectiveValue()})"
+    )
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -3874,7 +4007,14 @@ def run_all():
     test_v030a6_rewrite_all_different()
     test_v030a6_rewrite_constraints_aggregate()
     test_v030a6_rewrite_summary_format()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3 + v0.3.0a4 + v0.3.0a5 + v0.3.0a6).")
+    print(" v0.4.0a0 -- rewrite_cpsat_model (CP-SAT model construction with 'we can't help' signal):")
+    test_v040a0_rewrite_cpsat_helped_on_at_most_k()
+    test_v040a0_rewrite_cpsat_all_already_rank_1()
+    test_v040a0_rewrite_cpsat_empty_model()
+    test_v040a0_rewrite_cpsat_rewrites_disabled()
+    test_v040a0_rewrite_cpsat_original_var_indices_preserved()
+    test_v040a0_rewrite_cpsat_solution_equivalence_small()
+    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0).")
 
 
 if __name__ == "__main__":

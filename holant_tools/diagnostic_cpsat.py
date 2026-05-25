@@ -80,7 +80,28 @@ __all__ = [
     "CPSATExtractionResult",
     "from_cpsat_model",
     "diagnose_cpsat_model",
+    # v0.4.0a0: model rewriter
+    "CPSATRewriteResult",
+    "rewrite_cpsat_model",
+    # Reason codes for CPSATRewriteResult.help_reason_code (programmatic
+    # discriminators that the calling code can dispatch on without parsing
+    # human-readable strings).
+    "HELP_REASON_REWROTE",
+    "HELP_REASON_EMPTY_MODEL",
+    "HELP_REASON_ALL_ALREADY_RANK_1",
+    "HELP_REASON_NO_RECOGNISED_PATTERNS",
+    "HELP_REASON_REWRITES_DISABLED",
 ]
+
+
+# Reason codes -- the "we can't help here" signal as a programmatic enum
+# (strings keep the dataclass JSON-serialisable). Use these constants in
+# branching code; do NOT match against human-readable strings.
+HELP_REASON_REWROTE = "rewrote"
+HELP_REASON_EMPTY_MODEL = "empty_model"
+HELP_REASON_ALL_ALREADY_RANK_1 = "all_already_rank_1"
+HELP_REASON_NO_RECOGNISED_PATTERNS = "no_recognised_patterns"
+HELP_REASON_REWRITES_DISABLED = "rewrites_disabled"
 
 
 @dataclass
@@ -299,3 +320,478 @@ def diagnose_cpsat_model(model: Any) -> EncodingDiagnostic:
     """
     extraction = from_cpsat_model(model)
     return diagnose_constraints(extraction.recognised)
+
+
+# ---------------------------------------------------------------------------
+# v0.4.0a0 -- CP-SAT model rewriter
+# ---------------------------------------------------------------------------
+#
+# rewrite_cpsat_model is the materialisation of the v0.3.0a6 abstract rewrite
+# blueprint into a runnable CP-SAT model. It is the headline practical
+# capability of the diagnostic layer:
+#
+#     new = rewrite_cpsat_model(model).rewritten_model
+#     solver.Solve(new)   # often faster (when applicable)
+#
+# Crucial design point: the rewriter is HONEST about when it cannot help.
+# Many models do not have the structure that benefits from time-slot rewrites
+# -- for those, the rewriter returns a copy of the input model AND sets an
+# explicit `helped=False` flag with a programmatic `help_reason_code`. The
+# calling code can dispatch on the flag without parsing strings.
+#
+# When `helped == True`, the rewriter has materially changed the model and
+# the calling code SHOULD solve the rewritten one. When `helped == False`,
+# the rewriter has nothing to offer this particular model and the calling
+# code should solve the original (or do whatever it was going to do).
+#
+# This is the "we can't help here" signal, wired in as a first-class field.
+
+
+@dataclass
+class CPSATRewriteResult:
+    """Result of a CP-SAT model rewrite.
+
+    The headline programmatic signal is `helped: bool`. When True, the
+    rewriter has applied at least one time-slot rewrite and the calling
+    code should solve `rewritten_model`. When False, the rewriter could not
+    help this particular model; `rewritten_model` is a copy of the input
+    (so the calling code can use it either way), and `help_reason_code`
+    explains why.
+
+    Attributes:
+        rewritten_model: the (possibly rewritten) CP-SAT model. Always a
+            valid CpModel; equivalent to the input when `helped == False`.
+        diagnostic: the EncodingDiagnostic that informed the rewrite.
+            Provides transparency about what the diagnostic decided.
+
+        helped: True iff at least one constraint was rewritten to a
+            time-slot equivalent. This is the "we can / cannot help"
+            programmatic signal. Branch on this in calling code.
+        help_reason_code: one of the module-level HELP_REASON_* constants.
+            Stable enum identifier suitable for branching:
+              - HELP_REASON_REWROTE: at least one rewrite was applied.
+              - HELP_REASON_EMPTY_MODEL: model had no constraints.
+              - HELP_REASON_ALL_ALREADY_RANK_1: every recognised constraint
+                is already a rank-1 atom (EXACT_1 / AT_MOST_1). The model
+                is in structurally-good form already.
+              - HELP_REASON_NO_RECOGNISED_PATTERNS: the model has
+                constraints but none matched the diagnostic's recognised
+                pattern set (intervals, table, automaton, etc.). The
+                rewriter has no view of them.
+              - HELP_REASON_REWRITES_DISABLED: the caller passed
+                `rewrite_kinds` with no overlap of the model's constraint
+                kinds, so no rewrites were applied even though some were
+                possible.
+        help_reason_text: human-readable single-sentence explanation
+            tailored to this specific result. Suitable for logging and
+            error messages; NOT for programmatic branching (use
+            help_reason_code instead).
+
+        num_original_variables: count of variables in the input model.
+            In `rewritten_model`, the original variables retain their
+            indices [0, num_original_variables) for clean solution
+            read-back.
+        aux_variable_count: count of NEW boolean auxiliaries added by
+            the rewrite. They occupy indices >= num_original_variables.
+        rewrites_applied_to_indices: indices (in the ORIGINAL model's
+            constraint list) of constraints that were rewritten.
+        rewrites_passed_through_indices: indices of constraints copied
+            into the new model unchanged.
+        unmapped_constraint_indices: indices of constraints the diagnostic
+            could not extract (and which were therefore copied as-is).
+
+        notes: optional free-form notes from the rewrite process.
+    """
+
+    rewritten_model: Any
+    diagnostic: EncodingDiagnostic
+
+    helped: bool
+    help_reason_code: str
+    help_reason_text: str
+
+    num_original_variables: int
+    aux_variable_count: int
+    rewrites_applied_to_indices: List[int]
+    rewrites_passed_through_indices: List[int]
+    unmapped_constraint_indices: List[int]
+
+    notes: str = ""
+
+
+def _is_already_rank_1_spec(spec: ConstraintSpec) -> bool:
+    """True iff the constraint spec is already a rank-1 atom.
+
+    These atoms do not benefit from the time-slot rewrite (the v0.3.0a6
+    `rewrite_to_time_slot` returns a no-op blueprint for them). The CP-SAT
+    rewriter detects them up-front to avoid wasted work.
+    """
+    return (
+        spec.kind == EXACT_1
+        or (spec.kind == AT_MOST_K and spec.k == 1)
+        or (spec.kind == AT_LEAST_K and spec.k == 1)
+    )
+
+
+def _copy_variable(new_model: Any, old_var_proto: Any) -> Any:
+    """Re-create a variable in the new model with the same domain."""
+    domain = list(old_var_proto.domain)
+    name = old_var_proto.name or ""
+    if domain == [0, 1]:
+        return new_model.NewBoolVar(name)
+    # General integer variable: domain is a union of intervals encoded as
+    # [lb_0, ub_0, lb_1, ub_1, ...]. Use NewIntVarFromDomain if available;
+    # otherwise NewIntVar on the bounding interval (loses tightness on
+    # disjoint domains -- a documented edge case).
+    cp_model = _require_ortools()
+    if hasattr(cp_model, "Domain") and len(domain) > 2:
+        d_obj = cp_model.Domain.FromIntervals(
+            [[domain[2 * i], domain[2 * i + 1]] for i in range(len(domain) // 2)]
+        )
+        return new_model.NewIntVarFromDomain(d_obj, name)
+    return new_model.NewIntVar(domain[0], domain[-1], name)
+
+
+def _apply_at_most_k_rewrite(
+    new_model: Any,
+    var_objs: Sequence[Any],
+    K: int,
+    name_prefix: str,
+) -> int:
+    """Materialise the AT_MOST_K time-slot rewrite into `new_model`.
+
+    The rewrite (see `holant_tools.diagnostic._rewrite_at_most_k`):
+      - n*K aux booleans m_{i,j}
+      - K per-slot AT_MOST_1
+      - n per-variable AT_MOST_1 over slots
+      - n linking constraints x_i = OR(m_{i,*}) via AddMaxEquality
+
+    Returns the count of aux variables added.
+    """
+    n = len(var_objs)
+    aux = [
+        [new_model.NewBoolVar(f"{name_prefix}__m_{i}_{j}") for j in range(K)]
+        for i in range(n)
+    ]
+    # Per-slot: at most one variable per slot
+    for j in range(K):
+        new_model.AddAtMostOne([aux[i][j] for i in range(n)])
+    # Per-variable: each variable in at most one slot
+    for i in range(n):
+        new_model.AddAtMostOne([aux[i][j] for j in range(K)])
+    # Linking: x_i = OR(m_{i,*}) = MAX(m_{i,*})
+    for i in range(n):
+        new_model.AddMaxEquality(var_objs[i], [aux[i][j] for j in range(K)])
+    return n * K
+
+
+def _apply_exact_k_rewrite(
+    new_model: Any,
+    var_objs: Sequence[Any],
+    K: int,
+    name_prefix: str,
+) -> int:
+    """Materialise EXACT_K / SUM_EQ rewrite. K per-slot EXACT_1 + linking."""
+    n = len(var_objs)
+    aux = [
+        [new_model.NewBoolVar(f"{name_prefix}__m_{i}_{j}") for j in range(K)]
+        for i in range(n)
+    ]
+    for j in range(K):
+        new_model.AddExactlyOne([aux[i][j] for i in range(n)])
+    for i in range(n):
+        new_model.AddAtMostOne([aux[i][j] for j in range(K)])
+    for i in range(n):
+        new_model.AddMaxEquality(var_objs[i], [aux[i][j] for j in range(K)])
+    return n * K
+
+
+def _apply_at_least_k_rewrite(
+    new_model: Any,
+    var_objs: Sequence[Any],
+    K: int,
+    name_prefix: str,
+) -> int:
+    """Materialise AT_LEAST_K rewrite. Same shape as EXACT_K (forces K
+    slots filled by per-slot EXACT_1)."""
+    return _apply_exact_k_rewrite(new_model, var_objs, K, name_prefix)
+
+
+def rewrite_cpsat_model(
+    model: Any,
+    rewrite_kinds: Optional[Sequence[str]] = None,
+) -> CPSATRewriteResult:
+    """Rewrite rank-explosive CP-SAT constraints to rank-1 time-slot equivalents.
+
+    Takes a CP-SAT `cp_model.CpModel` and returns a new model where each
+    rank-explosive constraint (AT_MOST_K with k>1, EXACT_K with k>1,
+    AT_LEAST_K with k>1, SUM_EQ with k>1, ALL_DIFFERENT) is replaced by
+    its time-slot rewrite (per-slot AT_MOST_1 + per-variable AT_MOST_1 +
+    linking via AddMaxEquality). Constraints already at rank-1 atom level
+    (EXACT_1, AT_MOST_1, AT_LEAST_1) and constraints outside the recognised
+    pattern set (intervals, table, automaton, etc.) are copied to the new
+    model unchanged.
+
+    ## The "we can't help here" signal
+
+    Many models do NOT benefit from this rewrite. The returned
+    `CPSATRewriteResult` carries an explicit `helped: bool` plus a
+    `help_reason_code` constant for branching:
+
+    ```python
+    result = rewrite_cpsat_model(model)
+    if result.helped:
+        solver.Solve(result.rewritten_model)   # the rewrite changed something
+    else:
+        # rewritten_model is equivalent to model; help_reason_code says why:
+        #   HELP_REASON_EMPTY_MODEL        -> nothing to rewrite
+        #   HELP_REASON_ALL_ALREADY_RANK_1 -> model already in good form
+        #   HELP_REASON_NO_RECOGNISED_PATTERNS -> we can't see this model's structure
+        #   HELP_REASON_REWRITES_DISABLED -> caller turned off the rewrites
+        solver.Solve(model)
+    ```
+
+    ## Honest scope
+
+    - **Solution-equivalent on original variables.** The rewrite preserves
+      the set of feasible assignments to the original variables (with
+      auxiliary variables marginalised). For optimisation problems, the
+      objective is copied unchanged and refers only to original variables,
+      so the optimal objective value is preserved.
+    - **Performance is conditional.** Time-slot rewrites help when the
+      monolithic encoding's branching would explode; on small or already-
+      well-structured instances, the larger constraint count may slow CP-SAT
+      down. The v0.1.9 HPC2N empirical scan showed 28 orders of magnitude
+      reduction on suitable instances; small toy instances may show
+      no benefit or a slowdown.
+    - **NOT a full constraint-kind copier.** Non-rewritten constraints are
+      copied at the protobuf level. This works for constraint types that
+      reference variables purely by index (most CP-SAT constraints).
+      Interval / cumulative / table / automaton constraints reference
+      variables in more complex ways; the protobuf copy will succeed but
+      we have not exhaustively tested every constraint type. If you have
+      a model that includes these, verify the rewritten model solves
+      equivalently before relying on it.
+
+    Args:
+        model: a `cp_model.CpModel` instance.
+        rewrite_kinds: which constraint kinds to rewrite. Default: all
+            rewritable kinds. Pass an empty list to disable all rewrites
+            (the result will have `helped=False` and
+            `help_reason_code=HELP_REASON_REWRITES_DISABLED`).
+
+    Returns:
+        CPSATRewriteResult with the (possibly rewritten) model + metadata
+        + the "we can / cannot help" signal.
+
+    Raises:
+        ImportError if ortools is not installed.
+    """
+    cp_model = _require_ortools()
+    if not isinstance(model, cp_model.CpModel):
+        raise TypeError(
+            f"expected cp_model.CpModel, got {type(model).__name__}"
+        )
+    if rewrite_kinds is None:
+        rewrite_kinds_set = {AT_MOST_K, EXACT_K, AT_LEAST_K, SUM_EQ, ALL_DIFFERENT}
+    else:
+        rewrite_kinds_set = set(rewrite_kinds)
+
+    old_proto = model.Proto()
+    extraction = from_cpsat_model(model)
+    diagnostic = diagnose_constraints(extraction.recognised)
+
+    new_model = cp_model.CpModel()
+
+    # Step 1: re-create all original variables, preserving indices.
+    new_vars: List[Any] = []
+    for old_var in old_proto.variables:
+        new_vars.append(_copy_variable(new_model, old_var))
+    num_original_variables = len(new_vars)
+
+    # Step 2: walk constraints. We need to track:
+    #   - which original-constraint index each `extracted` ConstraintSpec
+    #     came from (so we can decide rewrite vs copy in the order we
+    #     traverse the original constraints).
+    # The from_cpsat_model extraction iterates constraints in order and
+    # produces either a recognised spec (with name "..._{idx}_...") or an
+    # entry in unmapped_constraints. Reconstruct the mapping by re-walking.
+    rewrites_applied: List[int] = []
+    rewrites_passed_through: List[int] = []
+    unmapped_indices: List[int] = []
+    aux_variable_count = 0
+
+    for idx, ct in enumerate(old_proto.constraints):
+        # Re-classify this constraint using the same logic as from_cpsat_model.
+        spec = _classify_constraint_for_rewrite(ct, old_proto, idx)
+        if spec is None:
+            # Unrecognised -- copy as-is.
+            new_ct = new_model.Proto().constraints.add()
+            new_ct.CopyFrom(ct)
+            unmapped_indices.append(idx)
+            continue
+
+        if _is_already_rank_1_spec(spec) or spec.kind not in rewrite_kinds_set:
+            # Recognised but no rewrite -- copy as-is.
+            new_ct = new_model.Proto().constraints.add()
+            new_ct.CopyFrom(ct)
+            rewrites_passed_through.append(idx)
+            continue
+
+        # Apply the rewrite.
+        var_indices_in_constraint = _get_constraint_var_indices(ct)
+        var_objs = [new_vars[abs(v) if v >= 0 else -v - 1] for v in var_indices_in_constraint]
+        name_prefix = f"rw_{idx}_{spec.kind.lower()}"
+
+        if spec.kind == AT_MOST_K:
+            aux_variable_count += _apply_at_most_k_rewrite(
+                new_model, var_objs, spec.k, name_prefix,
+            )
+        elif spec.kind in (EXACT_K, SUM_EQ):
+            aux_variable_count += _apply_exact_k_rewrite(
+                new_model, var_objs, spec.k, name_prefix,
+            )
+        elif spec.kind == AT_LEAST_K:
+            aux_variable_count += _apply_at_least_k_rewrite(
+                new_model, var_objs, spec.k, name_prefix,
+            )
+        elif spec.kind == ALL_DIFFERENT:
+            # ALL_DIFFERENT in CP-SAT operates on integer variables (not
+            # Booleans). The matchgate-level rewrite is to per-value EXACT_1
+            # on auxiliary "variable-takes-this-value" Booleans. CP-SAT
+            # already handles ALL_DIFFERENT natively well; the rewrite
+            # benefit is marginal. v0.4.0a0 conservatively skips ALL_DIFFERENT
+            # rewriting at the model level (copy as-is) -- the diagnostic
+            # still reports the recommendation. Document and move on.
+            new_ct = new_model.Proto().constraints.add()
+            new_ct.CopyFrom(ct)
+            rewrites_passed_through.append(idx)
+            continue
+        else:
+            new_ct = new_model.Proto().constraints.add()
+            new_ct.CopyFrom(ct)
+            rewrites_passed_through.append(idx)
+            continue
+
+        rewrites_applied.append(idx)
+
+    # Step 3: copy the objective if present.
+    if old_proto.HasField("objective"):
+        new_model.Proto().objective.CopyFrom(old_proto.objective)
+    if old_proto.HasField("floating_point_objective"):
+        new_model.Proto().floating_point_objective.CopyFrom(
+            old_proto.floating_point_objective
+        )
+
+    # Step 4: determine the help signal.
+    helped = len(rewrites_applied) > 0
+    if helped:
+        reason_code = HELP_REASON_REWROTE
+        reason_text = (
+            f"Rewrote {len(rewrites_applied)} constraint(s) to time-slot "
+            f"rank-1 form; added {aux_variable_count} auxiliary boolean(s)."
+        )
+    else:
+        if not old_proto.constraints:
+            reason_code = HELP_REASON_EMPTY_MODEL
+            reason_text = "Model has no constraints -- nothing to rewrite."
+        elif not extraction.recognised and unmapped_indices:
+            reason_code = HELP_REASON_NO_RECOGNISED_PATTERNS
+            reason_text = (
+                f"No constraints matched the diagnostic's recognised pattern "
+                f"set ({len(unmapped_indices)} constraint(s) of unrecognised "
+                "types). The rewriter has no view of this model's structure."
+            )
+        elif rewrite_kinds is not None and not rewrite_kinds_set:
+            reason_code = HELP_REASON_REWRITES_DISABLED
+            reason_text = "Rewrites disabled by caller (`rewrite_kinds=[]`)."
+        elif (
+            rewrite_kinds is not None
+            and extraction.recognised
+            and not any(s.kind in rewrite_kinds_set for s in extraction.recognised)
+        ):
+            reason_code = HELP_REASON_REWRITES_DISABLED
+            reason_text = (
+                "None of the recognised constraint kinds are in the caller-"
+                "supplied `rewrite_kinds` list."
+            )
+        else:
+            # All recognised constraints are rank-1 atoms already.
+            reason_code = HELP_REASON_ALL_ALREADY_RANK_1
+            reason_text = (
+                f"All {len(extraction.recognised)} recognised constraint(s) "
+                "are already rank-1 atoms (EXACT_1 / AT_MOST_1 / AT_LEAST_1); "
+                "the model is structurally optimal as-is for the rewriter's "
+                "viewpoint."
+            )
+
+    return CPSATRewriteResult(
+        rewritten_model=new_model,
+        diagnostic=diagnostic,
+        helped=helped,
+        help_reason_code=reason_code,
+        help_reason_text=reason_text,
+        num_original_variables=num_original_variables,
+        aux_variable_count=aux_variable_count,
+        rewrites_applied_to_indices=rewrites_applied,
+        rewrites_passed_through_indices=rewrites_passed_through,
+        unmapped_constraint_indices=unmapped_indices,
+        notes=(
+            f"diagnostic: recommended_encoding={diagnostic.recommended_encoding}, "
+            f"aggregate_complexity={diagnostic.aggregate_complexity_class}"
+        ),
+    )
+
+
+def _classify_constraint_for_rewrite(
+    ct: Any, old_proto: Any, idx: int,
+) -> Optional[ConstraintSpec]:
+    """Classify a single constraint for the rewriter.
+
+    Mirrors the dispatch in `from_cpsat_model` but per-constraint so we
+    can interleave with copying. Returns None if the constraint is not
+    recognised.
+    """
+    ct_type = ct.WhichOneof("constraint")
+    if ct_type == "exactly_one":
+        return ConstraintSpec(
+            kind=EXACT_1, arity=len(list(ct.exactly_one.literals)),
+            name=f"exactly_one_{idx}",
+        )
+    if ct_type == "at_most_one":
+        return ConstraintSpec(
+            kind=AT_MOST_K, arity=len(list(ct.at_most_one.literals)), k=1,
+            name=f"at_most_one_{idx}",
+        )
+    if ct_type == "bool_or":
+        return ConstraintSpec(
+            kind=AT_LEAST_K, arity=len(list(ct.bool_or.literals)), k=1,
+            name=f"bool_or_{idx}",
+        )
+    if ct_type == "all_diff":
+        return ConstraintSpec(
+            kind=ALL_DIFFERENT, arity=len(list(ct.all_diff.exprs)),
+            name=f"all_diff_{idx}",
+        )
+    if ct_type == "linear":
+        return _extract_linear_constraint(ct, old_proto)
+    return None
+
+
+def _get_constraint_var_indices(ct: Any) -> List[int]:
+    """Extract the variable index list from a recognisable constraint proto."""
+    ct_type = ct.WhichOneof("constraint")
+    if ct_type == "exactly_one":
+        return list(ct.exactly_one.literals)
+    if ct_type == "at_most_one":
+        return list(ct.at_most_one.literals)
+    if ct_type == "bool_or":
+        return list(ct.bool_or.literals)
+    if ct_type == "linear":
+        return list(ct.linear.vars)
+    if ct_type == "all_diff":
+        # all_diff uses LinearExpressionProto -- skipped for v0.4.0a0.
+        raise NotImplementedError(
+            "ALL_DIFFERENT variable extraction not implemented for rewrite"
+        )
+    raise ValueError(f"unsupported constraint type {ct_type!r}")

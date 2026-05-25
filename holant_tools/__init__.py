@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0a0"
 
 from .semiring import (
     Semiring,
@@ -146,6 +146,21 @@ from .diagnostic import (
     RewriteSetBlueprint,
     rewrite_to_time_slot,
     rewrite_constraints,
+)
+# v0.4.0a0: CP-SAT model rewriter (materialises the rewrite blueprint).
+# Note: this re-exports from diagnostic_cpsat, which has an optional ortools
+# dependency. Importing the names doesn't trigger the ortools import; only
+# *calling* rewrite_cpsat_model does. The names are always available so
+# downstream code can write `from holant_tools import rewrite_cpsat_model`
+# even before installing ortools.
+from .diagnostic_cpsat import (
+    CPSATRewriteResult,
+    rewrite_cpsat_model,
+    HELP_REASON_REWROTE,
+    HELP_REASON_EMPTY_MODEL,
+    HELP_REASON_ALL_ALREADY_RANK_1,
+    HELP_REASON_NO_RECOGNISED_PATTERNS,
+    HELP_REASON_REWRITES_DISABLED,
 )
 from .holant import (
     pfaffian,

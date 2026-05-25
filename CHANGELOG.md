@@ -2,6 +2,93 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a0] — 2026-05-25 (alpha)
+
+**`rewrite_cpsat_model`: the v0.3.0a6 abstract rewrite blueprint materialised into a runnable CP-SAT model.** This is the **headline practical capability** the v0.3 diagnostic-layer line was preparing: an average programmer can now do `result = rewrite_cpsat_model(model)` and get back a rewritten CP-SAT model (or a clear "we can't help here" signal).
+
+### Added — `holant_tools.diagnostic_cpsat.rewrite_cpsat_model`
+
+```python
+result = rewrite_cpsat_model(model)
+if result.helped:
+    solver.Solve(result.rewritten_model)   # we materially improved the model
+else:
+    solver.Solve(model)                    # we can't help; result.help_reason_code says why
+```
+
+The rewriter:
+- Takes a `cp_model.CpModel`, returns a `CPSATRewriteResult`.
+- Detects rank-explosive constraints (`AT_MOST_K` with k>1, `EXACT_K` with k>1, `AT_LEAST_K` with k>1, `SUM_EQ` with k>1) via the v0.3.0a5 extractor.
+- Materialises the v0.3.0a6 time-slot blueprint into actual CP-SAT calls: per-slot `AddAtMostOne` (or `AddExactlyOne`) + per-variable `AddAtMostOne` + linking via `AddMaxEquality`.
+- Preserves original variable indices (originals at `[0, num_original_variables)`; auxiliaries after).
+- Preserves the objective.
+- Copies non-rewritten constraints at the protobuf level.
+
+### The "we can't help here" signal — wired in as a first-class field
+
+`CPSATRewriteResult.helped: bool` is the headline programmatic signal:
+- **`True`**: rewriter applied at least one rewrite; calling code should solve `rewritten_model`.
+- **`False`**: rewriter could not improve this model; `rewritten_model` is equivalent to the input.
+
+`CPSATRewriteResult.help_reason_code: str` is a stable enum (use module-level constants for branching):
+
+| Constant | Meaning |
+|---|---|
+| `HELP_REASON_REWROTE` | At least one rewrite applied (`helped=True`) |
+| `HELP_REASON_EMPTY_MODEL` | Model has no constraints |
+| `HELP_REASON_ALL_ALREADY_RANK_1` | Every recognised constraint is already a rank-1 atom (EXACT_1 / AT_MOST_1 / AT_LEAST_1) |
+| `HELP_REASON_NO_RECOGNISED_PATTERNS` | Model has constraints but none match the diagnostic's recognised patterns (intervals, table, automaton, etc.) |
+| `HELP_REASON_REWRITES_DISABLED` | Caller passed `rewrite_kinds=[]` (or none of the model's kinds are in the caller's allowlist) |
+
+`CPSATRewriteResult.help_reason_text: str` is a human-readable single-sentence explanation suitable for logging.
+
+### Why the explicit signal matters
+
+Many models do not benefit from time-slot rewrites. Without the explicit `helped` flag, calling code would have to either (a) trust the rewriter blindly (sometimes slower than the original), or (b) compare constraint counts heuristically (fragile). With the flag, calling code can dispatch cleanly:
+
+```python
+result = rewrite_cpsat_model(model)
+model_to_solve = result.rewritten_model if result.helped else model
+solver.Solve(model_to_solve)
+```
+
+### Added — worked example `examples/14-cpsat-rewrite/`
+
+End-to-end demo: 8 projects × 4 teams assignment with `AT_MOST_3` capacity. Shows extract → diagnose → rewrite → solve both → verify equivalence. README documents the workflow and is honest about when the rewrite delivers a real speedup (large instances with deep AT_MOST_K-driven search) vs when it doesn't (small/already-well-structured).
+
+### Honest scope
+
+What this release ships:
+- ✓ `rewrite_cpsat_model` for the linear-sum AT_MOST_K / EXACT_K / AT_LEAST_K / SUM_EQ patterns.
+- ✓ Explicit `helped` / `help_reason_code` signal for clean dispatch.
+- ✓ Preservation of original variable indices and the objective.
+- ✓ Pass-through of non-rewritten constraints via protobuf copy.
+- ✓ Worked example with full extract / diagnose / rewrite / solve / verify cycle.
+
+What this release does NOT ship:
+- ❌ ALL_DIFFERENT model-level rewrite. The diagnostic flags it but the rewriter conservatively copies it as-is (CP-SAT handles ALL_DIFFERENT natively; the rewrite benefit is marginal and risks bugs around integer-variable semantics).
+- ❌ Exhaustive coverage of all CP-SAT constraint kinds for pass-through. Intervals / cumulative / table / automaton are copied at the protobuf level (works for index-only variable references; not exhaustively tested across every constraint type).
+- ❌ Solution-equivalence verifier (sample solutions on original and rewritten, marginalise aux variables, check). The single small-instance test in this release establishes a foundation; a general verifier is a follow-on.
+- ❌ Gurobi / MiniZinc / Z3 / DIMACS equivalents.
+
+### Tests
+
+6 new tests for v0.4.0a0, **225 tests total** when run with `ortools` installed; all v0.4.0a0 tests skip cleanly when ortools is absent:
+- AT_MOST_K rewrite produces `helped=True` with `HELP_REASON_REWROTE`
+- All-EXACT_1 input yields `helped=False` with `HELP_REASON_ALL_ALREADY_RANK_1`
+- Empty model yields `HELP_REASON_EMPTY_MODEL`
+- `rewrite_kinds=[]` yields `HELP_REASON_REWRITES_DISABLED`
+- Original variable indices preserved in rewritten model
+- **Solution-equivalence verified**: on a small 4-project / 2-team / AT_MOST_3 / minimize-cost instance, both original and rewritten models solve to the same optimal objective value (the most direct correctness test we can run; broader instances require a dedicated verifier).
+
+### What v0.4.0a0 closes (and what remains)
+
+✓ **Closed**: the diagnostic-layer arc end-to-end. Average programmers can now go `model → diagnose → rewrite → solve` with one function call per step, and the library is honest about when it can't help.
+
+⏳ **Remaining**: Gurobi / MiniZinc / Z3 / DIMACS wrappers; solution-equivalence verifier; ALL_DIFFERENT model-level rewrite; programmer's guide doc.
+
+Version bumped to 0.4.0a0 (back to alpha for the v0.4 line). **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.3.0 stable.
+
 ## [0.3.0] — 2026-05-25 (stable)
 
 **v0.3 line graduates to stable.** Promotes the v0.3 work (seven alphas a0–a6) to the new default `pip install holant-tools` target, replacing v0.2.0. Development status raised from "3 - Alpha" to "4 - Beta" (still 0.x semantic version: the API has stabilised for the v0.3 line but may evolve in v0.4).

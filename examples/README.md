@@ -19,6 +19,7 @@ Worked examples for `holant-tools`, organised by application area. Each subfolde
 | 11 | [`11-network-flow/`](11-network-flow/) | Transportation problem domain module: factory → warehouse with cost matrix and capacities (v0.2.0a10) | §10 |
 | 12 | [`12-rostering/`](12-rostering/) | Weekly nurse roster with certifications, preferences, unavailability (v0.2.0a11) | §10, §11 |
 | 13 | [`13-mdm/`](13-mdm/) | Master Data Management entity-resolution / dedup with regulatory cardinality (v0.2.0a12) | §10, §11 |
+| 14 | [`14-cpsat-rewrite/`](14-cpsat-rewrite/) | CP-SAT model rewrite: extract → diagnose → rewrite → solve, with explicit "we can / cannot help" signal (v0.4.0a0) | (any) |
 
 ## Reading order
 
@@ -47,9 +48,10 @@ If you have specific applied interests: jump to the relevant section of [holant-
 - scheduling and the structural-fingerprint coordinates → §9 *(v0.1.9 addition)*
 - tropical optimisation: argmin via semiring choice → §10 *(v0.2 line)*
 
-## v0.3 line — no new example directories yet
+## v0.3 and v0.4 lines — example coverage
 
-The v0.3 line ships several new capabilities (multi-chart M coverage, Holant^c variant, non-symmetric arity ≥ 5, planar Pfaffian API, encoding-selection diagnostic + optional CP-SAT integration, pattern-rewriting transformer) but does NOT yet have dedicated `examples/14-*` directories. The features are usable directly via the Python API:
+- **Example 14** (`examples/14-cpsat-rewrite/`) demonstrates the v0.4.0a0 headline workflow: `rewrite_cpsat_model` on a CP-SAT model with rank-explosive `AT_MOST_K` constraints, including the explicit `helped: bool` signal for the "we can / cannot help" dispatch.
+- The remaining v0.3 capabilities (multi-chart M coverage, Holant^c variant, non-symmetric arity ≥ 5, planar Pfaffian API, encoding-selection diagnostic, abstract pattern-rewriting transformer) do not yet have dedicated example directories. They are usable directly via the Python API:
 
 ```python
 # Encoding-selection diagnostic (the headline v0.3 practical capability)
