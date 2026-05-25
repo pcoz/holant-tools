@@ -2,6 +2,56 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0] — 2026-05-25 (stable)
+
+**v0.3 line graduates to stable.** Promotes the v0.3 work (seven alphas a0–a6) to the new default `pip install holant-tools` target, replacing v0.2.0. Development status raised from "3 - Alpha" to "4 - Beta" (still 0.x semantic version: the API has stabilised for the v0.3 line but may evolve in v0.4).
+
+### What v0.3 adds over v0.2.0
+
+| Capability | Module | Added in |
+|---|---|---|
+| General-arity Plücker matchgate identities (non-symmetric arity ≥ 5) | `non_symmetric.py` | v0.3.0a0 |
+| Multi-chart M coverage (primary + secondary charts) | `realizability.py`, `srp_solver.py` | v0.3.0a1 |
+| Augmented-Pfaffian weight-1 identity (arity ≥ 5 odd, partial) | `non_symmetric.py` | v0.3.0a2 |
+| **Holant^c variant** (free pinning {δ_0, δ_1}) | `srp_solver.py` | v0.3.0a3 |
+| **Planar tropical Pfaffian API** (signpost; not yet O(n^{3/2})) | `tropical.py` | v0.3.0a4 |
+| **Encoding-selection diagnostic** + **optional CP-SAT wrapper** | `diagnostic.py`, `diagnostic_cpsat.py` | v0.3.0a5 |
+| **Pattern-rewriting transformer** (abstract time-slot blueprints) | `diagnostic.py` | v0.3.0a6 |
+
+### Honest scope (what v0.3.0 stable DOES and DOES NOT ship)
+
+**Genuine new capabilities**:
+- Multi-chart M coverage closes the v0.2 known limitation about chart-1-only.
+- Holant^c variant API at the matchgate-SRP level (semantically correct, even though the current 2-chart system makes it provably infeasible for any F — a correct Cai-Lu finding).
+- Encoding-selection diagnostic: per-constraint matchgate rank + monolithic/time-slot/hybrid recommendation. CP-SAT extraction for 7 common call patterns.
+- Pattern-rewriting transformer: structural blueprint for time-slot rewrites of AT_MOST_K / EXACT_K / AT_LEAST_K / SUM_EQ / ALL_DIFFERENT, with rank-1 atomic rewritten constraints + auxiliary variable counts.
+
+**API stubs and signposts** (intentional, documented):
+- Planar tropical Pfaffian dispatches to Edmonds O(n³); the Klein O(n^{3/2}) algorithm is future work. The API is stable for downstream code.
+- Augmented-Pfaffian: the *most-important* identity at arity ≥ 5 odd is shipped (a strict tightening over standard Plücker alone); higher-order augmented relations remain research-grade.
+
+**Deferred research / engineering**:
+- Holant* variant (different basis framework — identity-basis matchgate realisability).
+- CP-SAT model construction from the rewrite blueprint (requires faithful copying of all CP-SAT constraint kinds; v0.3.0a7+).
+- Gurobi / MiniZinc / Z3 / DIMACS translation layers.
+- Solution-equivalence verifier for rewritten models.
+- Klein 2007 / Borradaile-Klein planar matching algorithm.
+- Higher-order augmented-Pfaffian Plücker relations.
+
+### Tests
+
+**219 tests passing** across all v0.1 + v0.2 + v0.3 modules. No new tests in this stable graduation commit (the alpha-line tests are the ones that establish stability).
+
+### Compatibility
+
+- **Backward-compatible with v0.2.0** for all public APIs that were present in v0.2.0. The v0.3 alphas only added new modules (`diagnostic.py`, `diagnostic_cpsat.py`) and new functions/dataclasses in existing modules; no removals or signature changes.
+- **`pip install holant-tools`** now resolves to v0.3.0 (default stable).
+- **`pip install holant-tools==0.2.0`** still works for users who want to pin to v0.2.0.
+
+### Versioning
+
+Version bumped to **0.3.0**. Development status classifier changed from "3 - Alpha" to "4 - Beta".
+
 ## [0.3.0a6] — 2026-05-25 (alpha)
 
 **Pattern-rewriting transformer (abstract time-slot rewrites).** The v0.3.0a5 diagnostic identifies WHICH constraints should be rewritten to escape rank-explosive monolithic encodings; v0.3.0a6 ships the rewriter that produces the rewrite blueprint. Each rank-explosive constraint is mapped to a list of rank-1 atomic constraints (AT_MOST_1 / EXACT_1) plus auxiliary variables and linking constraints.
