@@ -1916,11 +1916,16 @@ def test_v020a3_polymorphic_pfaffian_consistent_with_v020a1_enumeration():
 
 
 def test_v020a3_non_bipartite_falls_back_to_enumeration():
-    """A non-bipartite tropical matrix still works (falls back to enumeration)."""
+    """A non-bipartite tropical matrix still works (falls back path).
+
+    NOTE: as of v0.2.0a4, the non-bipartite path uses NetworkX Edmonds if
+    available, falling back to enumeration only if NetworkX is missing.
+    Either path must give 5 on this 4-cycle.
+    """
     import math
     from holant_tools.semiring import TropicalMinPlusSemiring
-    # 4-vertex graph with edges (0,1), (0,2), (1,3), (2,3).
-    # The only perfect matchings are {(0,1),(2,3)} and {(0,2),(1,3)}.
+    # 4-vertex 4-cycle: edges (0,1), (1,2), (2,3), (3,0).
+    # Perfect matchings: {(0,1),(2,3)} and {(0,3),(1,2)}.
     INF = math.inf
     M = [[INF,   3,   5, INF],
          [3,   INF, INF,   7],
@@ -1929,11 +1934,188 @@ def test_v020a3_non_bipartite_falls_back_to_enumeration():
     # Matchings:
     #   {(0,1),(2,3)}: 3 + 2 = 5
     #   {(0,2),(1,3)}: 5 + 7 = 12
-    # Min = 5. Note: this is NOT bipartite-block-structured (same-side
-    # entries can be finite), so it falls back to enumeration.
+    # Min = 5.
     result = pfaffian(M, semiring=TropicalMinPlusSemiring)
     assert result == 5, f"expected 5, got {result}"
     print("  test_v020a3_non_bipartite_falls_back_to_enumeration: OK")
+
+
+# ---------------------------------------------------------------------------
+# v0.2.0a4 -- polynomial-time tropical Pfaffian for non-bipartite case via Edmonds
+# ---------------------------------------------------------------------------
+
+
+def _has_networkx() -> bool:
+    try:
+        import networkx  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def test_v020a4_min_weight_perfect_matching_4_cycle():
+    """4-cycle: min-weight perfect matching = 5, matching = [(0,1),(2,3)]."""
+    if not _has_networkx():
+        print("  test_v020a4_min_weight_perfect_matching_4_cycle: SKIPPED (networkx not installed)")
+        return
+    import math
+    from holant_tools.tropical import min_weight_perfect_matching
+    INF = math.inf
+    M = [[INF, 3, INF, 7],
+         [3, INF, 5, INF],
+         [INF, 5, INF, 2],
+         [7, INF, 2, INF]]
+    min_cost, matching = min_weight_perfect_matching(M)
+    assert min_cost == 5, f"expected 5, got {min_cost}"
+    assert matching == [(0, 1), (2, 3)], f"unexpected matching: {matching}"
+    print("  test_v020a4_min_weight_perfect_matching_4_cycle: OK")
+
+
+def test_v020a4_min_weight_perfect_matching_K4():
+    """Complete K_4 with finite weights. Brute-force min == NetworkX min."""
+    if not _has_networkx():
+        print("  test_v020a4_min_weight_perfect_matching_K4: SKIPPED (networkx not installed)")
+        return
+    import math
+    from holant_tools.tropical import min_weight_perfect_matching
+    INF = math.inf
+    M = [[INF, 3, 5, 7],
+         [3, INF, 4, 6],
+         [5, 4, INF, 2],
+         [7, 6, 2, INF]]
+    # Matchings of K_4: {(0,1),(2,3)} = 5, {(0,2),(1,3)} = 11, {(0,3),(1,2)} = 11
+    # Min = 5
+    min_cost, _ = min_weight_perfect_matching(M)
+    assert min_cost == 5
+    print("  test_v020a4_min_weight_perfect_matching_K4: OK (min=5)")
+
+
+def test_v020a4_min_weight_perfect_matching_no_perfect_returns_inf():
+    """If no perfect matching exists, return +inf."""
+    if not _has_networkx():
+        print("  test_v020a4_min_weight_perfect_matching_no_perfect_returns_inf: SKIPPED")
+        return
+    import math
+    from holant_tools.tropical import min_weight_perfect_matching
+    INF = math.inf
+    # 4 vertices, edges only (0,1) and (2,?) -- vertex 2 and 3 have no edge between them.
+    # Wait, simpler: 4 vertices with edges only (0,1) and (0,2) -- vertex 3 isolated.
+    M = [[INF, 1, 2, INF],
+         [1, INF, INF, INF],
+         [2, INF, INF, INF],
+         [INF, INF, INF, INF]]
+    min_cost, matching = min_weight_perfect_matching(M)
+    assert min_cost == math.inf
+    assert matching is None
+    print("  test_v020a4_min_weight_perfect_matching_no_perfect_returns_inf: OK")
+
+
+def test_v020a4_min_weight_perfect_matching_odd_dim_returns_inf():
+    """Odd-dim has no perfect matching; return +inf."""
+    if not _has_networkx():
+        print("  test_v020a4_min_weight_perfect_matching_odd_dim_returns_inf: SKIPPED")
+        return
+    import math
+    from holant_tools.tropical import min_weight_perfect_matching
+    M = [[math.inf, 1, 2], [1, math.inf, 3], [2, 3, math.inf]]
+    min_cost, matching = min_weight_perfect_matching(M)
+    assert min_cost == math.inf
+    assert matching is None
+    print("  test_v020a4_min_weight_perfect_matching_odd_dim_returns_inf: OK")
+
+
+def test_v020a4_pfaffian_dispatches_to_edmonds_for_non_bipartite():
+    """pfaffian(M, semiring=TropicalMinPlusSemiring) uses Edmonds for non-bipartite."""
+    if not _has_networkx():
+        print("  test_v020a4_pfaffian_dispatches_to_edmonds_for_non_bipartite: SKIPPED")
+        return
+    import math
+    import time
+    import random
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    # n=20 vertices, K_20 with random weights -- non-bipartite (no block structure).
+    # 19!! = 6.5e8 matchings; brute-force would take minutes. Edmonds takes ms.
+    random.seed(0xED1A)
+    n = 20
+    M = [[INF] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            w = random.randint(1, 100)
+            M[i][j] = w
+            M[j][i] = w
+    t0 = time.perf_counter()
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 0.5, f"too slow ({elapsed:.3f}s) -- Edmonds path may not be active"
+    assert result < math.inf, "K_20 has many perfect matchings; expected finite result"
+    print(f"  test_v020a4_pfaffian_dispatches_to_edmonds_for_non_bipartite: OK "
+          f"(n={n}, min cost = {result}, t={elapsed*1000:.1f}ms)")
+
+
+def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
+    """On small non-bipartite K_6, Edmonds and brute-force enumeration agree."""
+    if not _has_networkx():
+        print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: SKIPPED")
+        return
+    import math
+    import random
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    random.seed(2026)
+    n = 6
+    for trial in range(10):
+        M = [[INF] * n for _ in range(n)]
+        for i in range(n):
+            for j in range(i + 1, n):
+                w = random.randint(1, 100)
+                M[i][j] = w
+                M[j][i] = w
+
+        # Brute-force enumerate perfect matchings of K_n via recursive pairing.
+        def all_perfect_matchings(verts):
+            if not verts:
+                yield []
+                return
+            first = verts[0]
+            for k in range(1, len(verts)):
+                partner = verts[k]
+                rest = verts[1:k] + verts[k + 1:]
+                for sub in all_perfect_matchings(rest):
+                    yield [(first, partner)] + sub
+
+        brute = min(sum(M[i][j] for i, j in m)
+                    for m in all_perfect_matchings(tuple(range(n))))
+        via = pfaffian(M, semiring=TropicalMinPlusSemiring)
+        assert via == brute, f"trial {trial}: brute={brute}, pfaffian={via}"
+    print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
+
+
+def test_v020a4_bipartite_still_uses_hungarian_not_edmonds():
+    """v0.2.0a3 Hungarian path is unaffected by v0.2.0a4 -- bipartite still dispatches there."""
+    import math
+    import time
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    # Build a moderate bipartite instance. Hungarian should be very fast
+    # (no networkx import in this path).
+    n = 15
+    import random
+    random.seed(0xB17A)
+    costs = [[random.randint(1, 100) for _ in range(n)] for _ in range(n)]
+    M = [[INF] * (2 * n) for _ in range(2 * n)]
+    for i in range(n):
+        for j in range(n):
+            M[i][n + j] = costs[i][j]
+            M[n + j][i] = costs[i][j]
+    t0 = time.perf_counter()
+    result = pfaffian(M, semiring=TropicalMinPlusSemiring)
+    elapsed = time.perf_counter() - t0
+    # Hungarian on n=15 should be well under 10ms.
+    assert elapsed < 0.05
+    assert result < math.inf
+    print(f"  test_v020a4_bipartite_still_uses_hungarian_not_edmonds: OK "
+          f"(n={n}, result={result}, t={elapsed*1000:.1f}ms)")
 
 
 def run_all():
@@ -2087,7 +2269,15 @@ def run_all():
     test_v020a3_polymorphic_pfaffian_dispatches_to_hungarian()
     test_v020a3_polymorphic_pfaffian_consistent_with_v020a1_enumeration()
     test_v020a3_non_bipartite_falls_back_to_enumeration()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3).")
+    print(" v0.2.0a4 -- polynomial-time non-bipartite tropical Pfaffian (Edmonds via NetworkX):")
+    test_v020a4_min_weight_perfect_matching_4_cycle()
+    test_v020a4_min_weight_perfect_matching_K4()
+    test_v020a4_min_weight_perfect_matching_no_perfect_returns_inf()
+    test_v020a4_min_weight_perfect_matching_odd_dim_returns_inf()
+    test_v020a4_pfaffian_dispatches_to_edmonds_for_non_bipartite()
+    test_v020a4_pfaffian_non_bipartite_matches_brute_force()
+    test_v020a4_bipartite_still_uses_hungarian_not_edmonds()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4).")
 
 
 if __name__ == "__main__":

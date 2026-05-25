@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a3"
+__version__ = "0.2.0a4"
 
 from .semiring import (
     Semiring,
@@ -88,6 +88,7 @@ from .semiring import (
 )
 from .tropical import (
     hungarian_min_cost,
+    min_weight_perfect_matching,
     detect_bipartite_block_structure,
     extract_bipartite_cost_matrix,
 )
@@ -301,6 +302,8 @@ __all__ = [
     "hungarian_min_cost",
     "detect_bipartite_block_structure",
     "extract_bipartite_cost_matrix",
+    # v0.2.0a4 (non-bipartite polynomial-time tropical Pfaffian: Edmonds via NetworkX)
+    "min_weight_perfect_matching",
     # Examples module
     "examples",
 ]

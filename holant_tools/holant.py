@@ -32,6 +32,7 @@ from sympy import Matrix, Rational, S, Symbol, sympify
 from .semiring import Semiring, StandardSemiring, TropicalMinPlusSemiring
 from .tropical import (
     hungarian_min_cost,
+    min_weight_perfect_matching,
     detect_bipartite_block_structure,
     extract_bipartite_cost_matrix,
 )
@@ -150,19 +151,26 @@ def _tropical_pfaffian(M, semiring: Semiring):
 
         TropPf(M) = min_{matchings pi} sum_{(i,j) in pi} M[i,j].
 
-    Dispatch (v0.2.0a3):
+    Dispatch (v0.2.0a4):
 
     - **Bipartite K_{n,n} (auto-detected):** if M is 2n x 2n with M[i, j]
       = tropical-zero whenever i and j are in the same partition
       ({0, ..., n - 1} or {n, ..., 2n - 1}), the matrix encodes a
       bipartite assignment problem. Hungarian (Jonker-Volgenant) runs in
-      **O(n^3)** -- the polynomial-time tropical Pfaffian for this case.
+      **O(n^3)** -- the polynomial-time tropical Pfaffian for this case
+      (v0.2.0a3). No external dependencies.
 
-    - **Otherwise:** falls back to the v0.2.0a1 recursive enumeration over
-      perfect matchings (O((n - 1)!!)). Correct for any input, but
-      practical only for small n (<= 8 ish). The polynomial-time tropical
-      Pfaffian for general planar matchgate networks (tropical Plucker /
-      tropical Grassmannian) is the v0.2.x kernel deliverable.
+    - **Non-bipartite, NetworkX available (v0.2.0a4):** Edmonds' blossom
+      algorithm via `min_weight_perfect_matching` (NetworkX's
+      `max_weight_matching` with negated weights). **O(n^3)** for general
+      weighted matching -- including planar matchgate networks. Closes
+      the kernel polynomialisation: every planar matchgate Holant network
+      now gets polynomial-time tropical evaluation.
+
+    - **Non-bipartite, no NetworkX:** falls back to the v0.2.0a1 recursive
+      enumeration over perfect matchings (O((n - 1)!!)). Correct for any
+      input, but practical only for small n. NetworkX is an optional
+      dependency -- install via `pip install holant-tools[networkx]`.
 
     Args:
         M: a 2D iterable (list-of-lists, sympy Matrix, or array-like) of
@@ -194,16 +202,26 @@ def _tropical_pfaffian(M, semiring: Semiring):
     if n == 0:
         return semiring.one
 
-    # ------ Fast path: bipartite K_{n,n} via Hungarian (v0.2.0a3). ------
     if semiring is TropicalMinPlusSemiring or (
         not semiring.has_additive_inverse and semiring.zero == math.inf
         and semiring.one == 0
     ):
+        # ------ Fast path 1: bipartite K_{n,n} via Hungarian (v0.2.0a3). ------
         bipartite_n = detect_bipartite_block_structure(A, tropical_zero=semiring.zero)
         if bipartite_n is not None and bipartite_n > 0:
             cost = extract_bipartite_cost_matrix(A, bipartite_n)
             min_cost, _ = hungarian_min_cost(cost)
             return min_cost
+
+        # ------ Fast path 2: non-bipartite via NetworkX-Edmonds (v0.2.0a4). ------
+        try:
+            min_cost, matching = min_weight_perfect_matching(
+                A, tropical_zero=semiring.zero
+            )
+            return min_cost if matching is not None else semiring.zero
+        except ImportError:
+            # NetworkX not installed; fall through to enumeration.
+            pass
 
     # ------ Fallback: recursive enumeration over perfect matchings. ------
     active = tuple(range(n))

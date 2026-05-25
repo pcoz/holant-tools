@@ -41,6 +41,7 @@ from typing import List, Optional, Sequence, Tuple
 
 __all__ = [
     "hungarian_min_cost",
+    "min_weight_perfect_matching",
     "detect_bipartite_block_structure",
     "extract_bipartite_cost_matrix",
 ]
@@ -218,6 +219,125 @@ def _is_tropical_zero(x: float, tropical_zero: float) -> bool:
         # Both inf -- check same sign.
         return (x > 0) == (tropical_zero > 0)
     return x == tropical_zero
+
+
+# ---------------------------------------------------------------------------
+# Edmonds blossom (non-bipartite min-weight perfect matching) via NetworkX
+# ---------------------------------------------------------------------------
+#
+# v0.2.0a4 closes the kernel polynomialisation: the bipartite case (v0.2.0a3)
+# uses Hungarian, the general case (here) uses Edmonds' blossom algorithm
+# (O(n^3) on general graphs, including planar matchgate networks).
+#
+# Implementation note. A correct from-scratch Edmonds blossom is one of the
+# more intricate graph algorithms in CS (500-1000 lines of careful code with
+# subtle invariants on blossoms, dual variables, and augmenting paths). The
+# pragmatic engineering choice is to delegate to NetworkX's `max_weight_matching`
+# (a well-tested implementation of Galil's variant of Edmonds), which we
+# negate to obtain min-weight matching.
+#
+# NetworkX is a soft optional dependency. If it is not installed, this
+# function raises ImportError with the install instructions; the
+# `pfaffian(M, semiring=TropicalMinPlusSemiring)` dispatch catches the
+# ImportError and falls back to the v0.2.0a1 enumeration (correct but
+# exponential).
+#
+# The tropical-Plucker / tropical-Grassmannian construction specific to
+# planar graphs (potentially yielding asymptotically faster O(n^{3/2})
+# algorithms by exploiting planarity directly) is the theoretical refinement
+# we have not yet shipped. Edmonds at O(n^3) is the right engineering
+# answer for now -- "every planar matchgate Holant network gets polynomial-
+# time tropical evaluation," as the v0.2.0a4 deliverable says.
+
+
+def min_weight_perfect_matching(
+    weights: Sequence[Sequence[float]],
+    tropical_zero: float = math.inf,
+) -> Tuple[float, Optional[List[Tuple[int, int]]]]:
+    """Min-weight perfect matching on a (possibly non-bipartite) weighted graph.
+
+    Solves: given a 2n x 2n weight matrix M, find a perfect matching
+    pi minimising sum_{(i,j) in pi} M[i, j]. This is the tropical
+    (min, +) Pfaffian of M -- *not* restricted to bipartite block structure
+    as in `hungarian_min_cost`.
+
+    The algorithm: build a graph with finite-weight edges, negate weights,
+    call NetworkX's `max_weight_matching` (Galil's variant of Edmonds'
+    blossom algorithm, O(n^3)), then negate the result back. The total
+    is the sum of original (positive-direction) weights.
+
+    Args:
+        weights: a 2n x 2n nested sequence of numeric values. M[i, j] is
+            the weight of edge (i, j); entries equal to `tropical_zero`
+            mark absent edges (no edge in the graph). The diagonal is
+            ignored. The matrix should be symmetric in absolute value
+            (the algorithm uses only the upper triangle).
+        tropical_zero: the marker for absent edges. Defaults to math.inf
+            (the additive identity of (min, +)).
+
+    Returns:
+        (min_cost, matching) where matching is a list of (i, j) edge
+        tuples with i < j. Returns (math.inf, None) if no perfect
+        matching exists.
+
+    Raises:
+        ImportError: NetworkX is required for this polynomial-time path.
+            Install via `pip install holant-tools[networkx]` or
+            `pip install networkx`. The bipartite path
+            (`hungarian_min_cost`) does NOT require NetworkX.
+
+    Examples:
+        >>> import math
+        >>> INF = math.inf
+        >>> # 4-cycle with weights: edges (0,1)=3, (1,2)=5, (2,3)=2, (3,0)=7
+        >>> # Perfect matchings: {(0,1),(2,3)} = 5; {(0,3),(1,2)} = 12
+        >>> M = [[INF, 3, INF, 7], [3, INF, 5, INF],
+        ...      [INF, 5, INF, 2], [7, INF, 2, INF]]
+        >>> min_weight_perfect_matching(M)[0]
+        5
+    """
+    try:
+        import networkx as nx
+    except ImportError as e:
+        raise ImportError(
+            "min_weight_perfect_matching requires networkx (optional dependency). "
+            "Install via: pip install 'holant-tools[networkx]' or pip install networkx. "
+            "The bipartite hungarian_min_cost path does NOT require networkx."
+        ) from e
+
+    n = len(weights)
+    if n == 0:
+        return 0, []
+    if n % 2 != 0:
+        return math.inf, None
+    if any(len(row) != n for row in weights):
+        raise ValueError("weight matrix must be square")
+
+    G = nx.Graph()
+    G.add_nodes_from(range(n))
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            w = weights[i][j]
+            if not _is_tropical_zero(w, tropical_zero):
+                # Negate so that max_weight_matching finds min-weight matching.
+                G.add_edge(i, j, weight=-float(w))
+
+    matching = nx.max_weight_matching(G, maxcardinality=True)
+
+    # Check perfect matching: must have n/2 edges covering all n vertices.
+    if len(matching) != n // 2:
+        return math.inf, None
+
+    edges: List[Tuple[int, int]] = []
+    total: float = 0.0
+    for u, v in matching:
+        i, j = (u, v) if u < v else (v, u)
+        edges.append((i, j))
+        total += weights[i][j]
+
+    edges.sort()
+    return total, edges
 
 
 def extract_bipartite_cost_matrix(

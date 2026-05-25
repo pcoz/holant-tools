@@ -65,17 +65,29 @@ Optimal assignment (from brute force):
   total = 22
 ```
 
-## What v0.2.0a1 + v0.2.0a3 ship
+## What v0.2.0a1 + v0.2.0a3 + v0.2.0a4 ship
 
 - **`holant_tools.semiring`** (v0.2.0a1) — `Semiring` dataclass + `StandardSemiring` + `TropicalMinPlusSemiring`.
 - **`pfaffian(M, semiring=...)`** (v0.2.0a1) — polymorphic dispatch. With `StandardSemiring` (default) the behaviour is the v0.1.x Parlett-Reid path, byte-for-byte unchanged. With `TropicalMinPlusSemiring` the signed-sum-over-matchings collapses to **min-weight perfect matching**.
-- **`holant_tools.tropical`** (v0.2.0a3) — `hungarian_min_cost`, `detect_bipartite_block_structure`, `extract_bipartite_cost_matrix`. The Hungarian algorithm (Jonker-Volgenant variant) as the polynomial-time replacement for v0.2.0a1's enumeration, **O(n³)** for the bipartite case.
-- **Auto-dispatch in `pfaffian(M, semiring=TropicalMinPlusSemiring)`** (v0.2.0a3) — bipartite block structure in M is detected automatically and the call routes to Hungarian. Non-bipartite inputs still use the enumeration fallback (correct but slow).
+- **`holant_tools.tropical`** (v0.2.0a3 + v0.2.0a4) — `hungarian_min_cost` (Hungarian / Jonker-Volgenant, O(n³), no external deps), `min_weight_perfect_matching` (Edmonds via NetworkX, O(n³) for non-bipartite — optional install: `pip install holant-tools[networkx]`), plus bipartite-detection helpers.
+- **Three-tier auto-dispatch in `pfaffian(M, semiring=TropicalMinPlusSemiring)`** (v0.2.0a4):
+  1. Bipartite K_{n,n} → Hungarian, always available.
+  2. Non-bipartite + NetworkX installed → Edmonds, O(n³).
+  3. Non-bipartite + no NetworkX → enumeration fallback (correct but slow).
 
-## Honest scope
+## Kernel status
 
-- **Polynomial-time path: bipartite only.** v0.2.0a3 handles bipartite K_{n,n} via Hungarian in O(n³). For non-bipartite planar matchgate networks (the FKT / Galluccio–Loebl setting), the kernel still enumerates — the polynomial-time tropical-Plücker / tropical-Grassmannian algorithm for that case is the next kernel deliverable.
-- **General matchings on non-bipartite graphs** would require Edmonds' blossom algorithm (O(n³) but considerably more complex to implement); deferred to later v0.2.x.
+The tropical Pfaffian kernel is now **polynomial-time on every input it accepts** when NetworkX is available — the (δ) kernel polynomialisation arc is closed at v0.2.0a4. This means: the polynomial-time tropical Pfaffian is a *drop-in primitive* for any application currently using Hungarian, a generic min-weight-matching routine, or an exact-optimisation solver for assignment problems.
+
+## Honest scope (end-to-end pipelines)
+
+The kernel is industrial. The **domain glue** is not yet shipped:
+
+- **Weighted-signature scheduling compiler.** v0.1.9's `compile_to_holant_time_slot` emits 0/1-valued signatures for counting; an analogous weighted compiler for optimisation is the v0.2.x deliverable that closes the loop from real PWA traces to minimum-makespan computation end-to-end.
+- **Domain modules** (`holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm`) — end-to-end glue from domain-native formats to the kernel primitive. Today, callers can call the kernel directly with a hand-built weight matrix.
+- **Tropical sum-of-Pfaffians + tropical matchgate_rank** — extending the kernel from a single Pfaffian to the v0.1.5 multilinear evaluator over (min, +). The four-coordinate apparatus lifted to argmin.
+
+The headline change in v0.2.0a4: **every planar matchgate Holant network now gets polynomial-time tropical evaluation**, when NetworkX is available. The next direction (v0.2.1) is the *encoding rewrite engine* that exploits the v0.2.0a2 conservation→rank-1 theorem, now built on a polynomial-time kernel.
 
 - **No weighted-compilation layer yet.** The v0.1.6–v0.1.10 scheduling compiler (`compile_to_holant`, `compile_to_holant_time_slot`) currently emits 0/1-valued signatures suitable for counting. Composing weighted-signature compilation with tropical evaluation — end-to-end optimisation on real PWA traces — is the v0.2.x deliverable that closes the loop.
 

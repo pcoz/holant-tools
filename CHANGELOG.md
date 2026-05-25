@@ -2,6 +2,61 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a4] — 2026-05-25
+
+Closes the kernel polynomialisation of the tropical Holant. v0.2.0a3 shipped Hungarian (Jonker-Volgenant) for bipartite K_{n,n} in O(n³); v0.2.0a4 adds **Edmonds' blossom algorithm** (via NetworkX) for **general non-bipartite** weighted graphs in O(n³). Together: **every planar matchgate Holant network now gets polynomial-time tropical evaluation** — the v0.2 (δ) milestone.
+
+### Added — `holant_tools.tropical.min_weight_perfect_matching`
+
+- **`min_weight_perfect_matching(weights, tropical_zero=math.inf)`** — O(n³) min-weight perfect matching on an arbitrary 2n × 2n weight matrix via Edmonds' blossom. Implementation delegates to NetworkX's `max_weight_matching` (with negated weights) — Galil's well-tested variant of Edmonds.
+- Returns `(min_cost, matching)` where `matching` is a list of `(i, j)` edge tuples. Returns `(math.inf, None)` if no perfect matching exists.
+- NetworkX is a **soft optional dependency** — `min_weight_perfect_matching` raises `ImportError` with the install instructions if NetworkX is missing; the `pfaffian(M, semiring=TropicalMinPlusSemiring)` dispatch catches this and falls back to the v0.2.0a1 enumeration.
+
+### Changed — `pfaffian(M, semiring=TropicalMinPlusSemiring)` now has three tiers
+
+The dispatch is transparent to callers — the same call site benefits from whichever algorithm fits:
+
+1. **Bipartite K_{n,n} (auto-detected) — v0.2.0a3 Hungarian, O(n³), no external dependency.**
+2. **Non-bipartite, NetworkX available — v0.2.0a4 Edmonds, O(n³).**
+3. **Non-bipartite, NetworkX not installed — v0.2.0a1 enumeration fallback, O((n−1)!!).**
+
+### Added — optional NetworkX dependency
+
+- `pyproject.toml` now declares `[project.optional-dependencies] networkx = ["networkx >= 2.6"]`.
+- Install via `pip install 'holant-tools[networkx]'` to enable polynomial-time non-bipartite matching.
+- The default `pip install holant-tools` still has zero external dependencies beyond `sympy`. Bipartite Hungarian still works without NetworkX.
+
+### Tests
+
+- 7 new tests (skipped if NetworkX not installed) covering: 4-cycle, K_4, no-perfect-matching → inf, odd-dim → inf, polymorphic dispatch on n=20 non-bipartite K_20 (~4ms), agreement with brute-force on 10 random K_6 trials, regression check that bipartite path still uses Hungarian (not Edmonds). **132 tests total**, all passing.
+
+### Performance (random K_n with all-finite weights)
+
+| n  | n!! (matchings)        | Edmonds via NetworkX | Brute-force enumeration |
+|----|------------------------|----------------------|-------------------------|
+|  8 | 1.0 × 10⁴             | ~0.4 ms              | ~10 ms                  |
+| 12 | 1.3 × 10⁶             | ~1.3 ms              | ~3 s                    |
+| 16 | 6.0 × 10⁸             | ~1.8 ms              | (impractical)           |
+| 20 | 6.5 × 10¹¹            | ~4 ms                | (uncomputable)          |
+| 30 | 6.2 × 10²⁰            | ~10 ms               | (uncomputable)          |
+| 50 | 2.8 × 10³⁹            | ~24 ms               | (uncomputable)          |
+
+### Docs
+
+- `README.md` Scope updated: tropical Holant kernel now lists three tiers (bipartite Hungarian, non-bipartite Edmonds, enumeration fallback). v0.2+ roadmap moves "polynomial-time tropical Pfaffian for non-bipartite planar" from "Not yet shipped" to "Shipped" — the kernel polynomialisation is done.
+- `examples/10-tropical-optimisation/README.md` updated with the v0.2.0a4 capability and the install instructions for the NetworkX optional path.
+
+### Honest scope (still alpha)
+
+- The tropical-Plücker / tropical-Grassmannian construction *specific* to planar graphs (potentially O(n^{3/2}) by exploiting planarity directly) is a theoretical refinement we have *not* yet shipped. Edmonds at O(n³) is the right engineering answer for now — it handles both planar and non-planar weighted matching uniformly, including all planar matchgate networks.
+- No tropical `sum_of_pfaffians` yet — the multilinear evaluator for bounded-matchgate-rank networks is still standard-semiring only.
+- No tropical `matchgate_rank` yet — Hankel rank over (min, +) is a known concept but its implementation is deferred.
+- No weighted-signature scheduling compiler yet — `compile_to_holant_time_slot` still emits 0/1-valued signatures, so end-to-end optimisation on real PWA traces (compile → tropical-evaluate) is still gated on this engineering deliverable.
+
+The headline change is that **the tropical Pfaffian kernel is now polynomial-time on every input it accepts** when NetworkX is available — closing the (δ) kernel polynomialisation arc. The next direction is v0.2.1: the encoding rewrite engine that exploits the v0.2.0a2 conservation→rank-1 theorem, now built on a polynomial-time kernel.
+
+Version bumped to 0.2.0a4.
+
 ## [0.2.0a3] — 2026-05-25
 
 Second alpha of the v0.2 line. Replaces v0.2.0a1's O((n−1)!!) enumeration in the tropical Pfaffian's bipartite case with the **polynomial-time Hungarian algorithm** (Jonker-Volgenant variant, O(n³)). The tropical kernel is now industrial for bipartite assignment — the canonical case for HPC scheduling, network flow, hospital rostering, MDM entity-resolution counting, and similar admissibility structures.

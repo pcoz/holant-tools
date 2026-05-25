@@ -12,7 +12,7 @@ To the author's knowledge, this is the first published runnable implementation o
 pip install holant-tools
 ```
 
-Requires Python ≥ 3.9 and `sympy`.
+Requires Python ≥ 3.9 and `sympy`. **Optional:** `pip install 'holant-tools[networkx]'` enables polynomial-time non-bipartite tropical Pfaffian via Edmonds' blossom (v0.2.0a4); without NetworkX, the non-bipartite case falls back to enumeration.
 
 ## 30-second example: Cai–Lu §5.1 reproduced
 
@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.2.0a3 — current)
+## Scope (v0.2.0a4 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -117,16 +117,17 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - Per exclusion pair `(A, B)`: arity-2 NAND per machine (bipartite encoding) or per same-machine slot pair (time-slot encoding).
 - The full set of standard HPC scheduling primitives — assignment, capacity, precedence, exclusion — is now compilable. Real PWA traces with `preceding_job_number` dependencies can be compiled in full.
 
-### Tropical Holant kernel (v0.2.0a1, v0.2.0a3 — alpha)
+### Tropical Holant kernel (v0.2.0a1, v0.2.0a3, v0.2.0a4 — alpha)
 
 The (δ) direction from the admissibility-geometry roadmap: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
 
 - **`holant_tools.semiring`** (v0.2.0a1) — `Semiring` dataclass + `StandardSemiring` + `TropicalMinPlusSemiring`.
 - **`pfaffian(M, semiring=...)`** (v0.2.0a1) — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett-Reid path (every existing call site unaffected). The `TropicalMinPlusSemiring` path computes **min-weight perfect matching**: the signed Pfaffian sum collapses (no additive inverse → no signs) to the unsigned tropical permanent.
-- **`holant_tools.tropical`** (v0.2.0a3) — `hungarian_min_cost`, `detect_bipartite_block_structure`, `extract_bipartite_cost_matrix`. The Hungarian algorithm (Jonker-Volgenant variant) as the polynomial-time replacement for v0.2.0a1's enumeration, O(n³).
-- **Polynomial-time dispatch (v0.2.0a3)** — `pfaffian(M, semiring=TropicalMinPlusSemiring)` now auto-detects bipartite block structure in M and routes to Hungarian. Bipartite assignment at n = 30 in ~1 ms (vs 2.7 × 10³² brute-force matchings — uncomputable).
+- **`holant_tools.tropical`** (v0.2.0a3 + v0.2.0a4) — `hungarian_min_cost` (Hungarian / Jonker-Volgenant, O(n³), no external dependency), `min_weight_perfect_matching` (Edmonds via NetworkX, O(n³) for non-bipartite — optional install: `pip install holant-tools[networkx]`), plus the bipartite-detection helpers.
+- **Three-tier dispatch in `pfaffian(M, semiring=TropicalMinPlusSemiring)`** (v0.2.0a4) — auto-detects (1) bipartite K_{n,n} → Hungarian, (2) non-bipartite + NetworkX → Edmonds, (3) non-bipartite no NetworkX → v0.2.0a1 enumeration fallback. All transparent to the caller.
 - **Worked examples** — `examples/10-tropical-optimisation/`: `hpc_assignment_min_makespan.py` (v0.2.0a1, n=5) and `hpc_assignment_polynomial.py` (v0.2.0a3, n=5..30 with timing comparison).
-- **Honest scope:** the polynomial-time path covers **bipartite assignment** (the canonical scheduling / network-flow case). Non-bipartite planar matchgate networks still use enumeration; the tropical-Plücker / tropical-Grassmannian polynomial-time algorithm for that case is the next kernel deliverable.
+- **Kernel status (v0.2.0a4):** the polynomial-time tropical Pfaffian is now complete for *every* input — bipartite (Hungarian, always available) and non-bipartite (Edmonds, NetworkX-optional). The kernel is a drop-in replacement wherever you'd call Hungarian or a generic min-weight-matching routine, exposed through the Holant-conformant API.
+- **End-to-end pipelines not yet shipped.** The kernel is industrial; the *domain glue* (weighted-signature scheduling compiler, network-flow / rostering / MDM domain modules) is the v0.2.x continuation. Today, callers can supply cost matrices directly; end-to-end "PWA trace → minimum-makespan schedule" requires the weighted compiler in a later release.
 
 ### Not yet shipped (the v0.2+ roadmap)
 
@@ -134,9 +135,10 @@ The (δ) direction from the admissibility-geometry roadmap: optimisation as a *s
 - Multi-chart coverage of the basis manifold **M** (currently a single open chart u ≠ v).
 - Holant* / Holant^c variants (auxiliary signatures available).
 - Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
-- **Polynomial-time tropical Pfaffian for non-bipartite planar matchgate networks** — the tropical-Plücker / tropical-Grassmannian construction. v0.2.0a3 ships the bipartite case (Hungarian); the general planar case is the next kernel deliverable.
+- **Tropical-Plücker / tropical-Grassmannian specialisation for planar graphs.** v0.2.0a4 handles non-bipartite via Edmonds at O(n³); a planarity-aware algorithm could potentially achieve O(n^{3/2}) by exploiting planarity directly. Theoretical refinement.
 - **Polymorphic tropical `sum_of_pfaffians` + tropical `matchgate_rank`** — lifts the full v0.1.5 four-coordinate apparatus from counting to argmin once they exist.
-- **Weighted-signature scheduling compiler** — extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end.
+- **Weighted-signature scheduling compiler** — extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end. *Highest-leverage next step on the application side.*
+- **Domain modules** — `holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm` — end-to-end glue from domain-native formats to the tropical Pfaffian primitive.
 - **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 ## Why is this useful?
@@ -201,7 +203,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-125 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian).
+132 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom).
 
 ## License
 
