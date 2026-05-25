@@ -2,6 +2,88 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a6] — 2026-05-25 (alpha)
+
+**Pattern-rewriting transformer (abstract time-slot rewrites).** The v0.3.0a5 diagnostic identifies WHICH constraints should be rewritten to escape rank-explosive monolithic encodings; v0.3.0a6 ships the rewriter that produces the rewrite blueprint. Each rank-explosive constraint is mapped to a list of rank-1 atomic constraints (AT_MOST_1 / EXACT_1) plus auxiliary variables and linking constraints.
+
+### The time-slot rewrite (the v0.1.9 refinement, generalised)
+
+A constraint `AT_MOST_K(x_1, ..., x_n)` is monolithically rank ≈ `ceil(K/2) + 1` (rank-explosive). The rewrite:
+
+1. Introduce `n × K` auxiliary boolean variables `m_{i,j}` for `i ∈ [n], j ∈ [K]`. Read `m_{i,j}` as "variable i occupies slot j".
+2. Replace the original with `K` per-slot `AT_MOST_1` constraints + `n` per-variable `AT_MOST_1` constraints + `n` linking constraints (`x_i = OR(m_{i,*})`).
+3. The original `AT_MOST_K` is implied: K slots × at most 1 occupant each = at most K active original variables.
+
+The total constraint count goes UP (`K + 2n` constraints replacing 1), but each individual constraint becomes rank-1. The v0.1.9 empirical demonstration on HPC2N scheduling showed 28 orders of magnitude reduction from this style of rewrite — the structural-fingerprint coordinates predicted it.
+
+### Added — `holant_tools.diagnostic`
+
+```python
+RewriteBlueprint(
+    original: ConstraintSpec,
+    rewritten_constraints: List[ConstraintSpec],
+    aux_variable_count: int,
+    aux_variable_naming: str,
+    aux_constraints_description: List[str],
+    is_noop: bool,
+    explanation: str,
+)
+
+RewriteSetBlueprint(
+    per_constraint: List[RewriteBlueprint],
+    total_aux_variable_count: int,
+    total_rewritten_constraint_count: int,
+    original_constraint_count: int,
+    rewrite_summary: str,
+)
+
+rewrite_to_time_slot(spec) -> RewriteBlueprint
+rewrite_constraints(constraints) -> RewriteSetBlueprint
+```
+
+Per-kind rewrite behaviour:
+
+| Kind | Rewrite output | Aux vars |
+|---|---|---|
+| `EXACT_1` | No-op (already rank-1) | 0 |
+| `AT_MOST_K` with `k=1` | No-op (small-rank atom; cleaner semantics) | 0 |
+| `AT_MOST_K` with `k>1` | `K` per-slot `AT_MOST_1` + `n` per-variable `AT_MOST_1` | `n*K` |
+| `EXACT_K` / `SUM_EQ` | `K` per-slot `EXACT_1` + `n` per-variable `AT_MOST_1` | `n*K` |
+| `AT_LEAST_K` | `K` per-slot `EXACT_1` (forces K slots filled) + `n` per-variable `AT_MOST_1` | `n*K` |
+| `ALL_DIFFERENT` | `D` per-value `AT_MOST_1` + `n` per-variable `EXACT_1` | `n*D` |
+
+All rewritten constraints are rank-1 by construction (AT_MOST_1 or EXACT_1 families).
+
+### Honest scope
+
+What this release ships:
+- ✓ Structural rewrite blueprint for all six diagnostic constraint kinds.
+- ✓ Aggregate `rewrite_constraints` with per-constraint blueprints + counts + human-readable summary.
+
+What this release does NOT ship (deferred):
+- ❌ **CP-SAT model construction** (`rewrite_cpsat_model`). The blueprint describes the rewrite at the matchgate level; producing a runnable rewritten CP-SAT model also requires faithfully copying ALL the constraint kinds that are NOT being rewritten (intervals, cumulative, table, automaton, etc.) — a larger engineering surface. Deferred to v0.3.0a7+.
+- ❌ **Solution-equivalence verifier.** The rewrites are designed to be solution-equivalent on the original variables (with auxiliaries marginalised), but a separate verifier — sample solutions, check equivalence on originals — would be a useful follow-on.
+- ❌ **Concrete auxiliary-variable construction.** `aux_constraints_description` is textual (human-readable). Materialising those into actual ConstraintSpecs would need a richer auxiliary-variable model than the current spec supports.
+
+### Tests
+
+7 new tests for v0.3.0a6, **219 tests total**, all passing:
+- AT_MOST_K rewrite produces `K + n` rewritten constraints + `n*K` aux vars (with all rewritten constraints rank-1)
+- EXACT_1 is a no-op
+- AT_MOST_K with k=1 is a documented no-op (small-rank atom)
+- EXACT_K rewrite uses per-slot EXACT_1
+- ALL_DIFFERENT rewrite produces D AT_MOST_1 + n EXACT_1
+- `rewrite_constraints` aggregates correctly over mixed input
+- Summary format includes input/output counts + aux booleans
+
+### What this v0.3.0a6 alpha closes (and what remains)
+
+✓ **Closed**: the structural rewriter side of the encoding-selection direction. The diagnostic identifies the WHAT; this release provides the HOW (at the matchgate-structural level).
+
+⏳ **Remaining**: concrete model construction (CP-SAT, Gurobi, MiniZinc); auxiliary-variable materialisation; solution-equivalence verifier.
+
+Version bumped to 0.3.0a6. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable.
+
 ## [0.3.0a5] — 2026-05-25 (alpha)
 
 **Encoding-selection diagnostic layer (with optional CP-SAT integration).** Adds an explicit *diagnostic LAYER above industrial schedulers* — the headline practical role for the matchgate-rank apparatus. A user describes their constraint structure (or hands in an OR-Tools CP-SAT model), and the diagnostic returns per-constraint matchgate-rank under candidate encodings plus an aggregate **monolithic / time-slot / hybrid** encoding recommendation, BEFORE the underlying solver runs.

@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.3.0a5"
+__version__ = "0.3.0a6"
 
 from .semiring import (
     Semiring,
@@ -141,6 +141,11 @@ from .diagnostic import (
     ALL_DIFFERENT,
     diagnose_constraints,
     constraint_to_signature,
+    # v0.3.0a6: pattern-rewriting transformer
+    RewriteBlueprint,
+    RewriteSetBlueprint,
+    rewrite_to_time_slot,
+    rewrite_constraints,
 )
 from .holant import (
     pfaffian,

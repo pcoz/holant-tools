@@ -2455,6 +2455,108 @@ def test_v030a5_cpsat_extraction():
     print(f"  test_v030a5_cpsat_extraction: OK")
 
 
+def test_v030a6_rewrite_at_most_k_counts():
+    """AT_MOST_K(n=50, k=25): rewrite to K + n constraints, nK aux vars."""
+    from holant_tools import (
+        ConstraintSpec, rewrite_to_time_slot, AT_MOST_K, EXACT_1,
+    )
+    spec = ConstraintSpec(kind=AT_MOST_K, arity=50, k=25, name="capacity")
+    b = rewrite_to_time_slot(spec)
+    assert b.is_noop is False
+    # K per-slot + n per-variable = 25 + 50 = 75 rewritten constraints
+    assert len(b.rewritten_constraints) == 75
+    # n*K = 50*25 = 1250 aux vars
+    assert b.aux_variable_count == 1250
+    # All rewritten constraints are rank-1 atoms (AT_MOST_1 in matchgate
+    # vocabulary, which is k=1)
+    assert all(rc.k == 1 for rc in b.rewritten_constraints)
+    print(f"  test_v030a6_rewrite_at_most_k_counts: OK")
+
+
+def test_v030a6_rewrite_exact_1_is_noop():
+    """EXACT_1 is already rank-1; rewrite is a no-op."""
+    from holant_tools import ConstraintSpec, rewrite_to_time_slot, EXACT_1
+    spec = ConstraintSpec(kind=EXACT_1, arity=10, name="assn")
+    b = rewrite_to_time_slot(spec)
+    assert b.is_noop is True
+    assert b.aux_variable_count == 0
+    assert len(b.rewritten_constraints) == 1
+    assert b.rewritten_constraints[0] is spec
+    print(f"  test_v030a6_rewrite_exact_1_is_noop: OK")
+
+
+def test_v030a6_rewrite_at_most_1_is_noop():
+    """AT_MOST_1 is small-rank and gets a documented no-op (cleaner semantics)."""
+    from holant_tools import ConstraintSpec, rewrite_to_time_slot, AT_MOST_K
+    spec = ConstraintSpec(kind=AT_MOST_K, arity=10, k=1, name="amo")
+    b = rewrite_to_time_slot(spec)
+    assert b.is_noop is True
+    assert "k=1" in b.explanation
+    print(f"  test_v030a6_rewrite_at_most_1_is_noop: OK")
+
+
+def test_v030a6_rewrite_exact_k_uses_exact_1_per_slot():
+    """EXACT_K(n=20, k=5): each slot becomes EXACT_1 (forces K slots filled)."""
+    from holant_tools import ConstraintSpec, rewrite_to_time_slot, EXACT_K, EXACT_1, AT_MOST_K
+    spec = ConstraintSpec(kind=EXACT_K, arity=20, k=5, name="ek")
+    b = rewrite_to_time_slot(spec)
+    # K=5 EXACT_1 per slot + n=20 AT_MOST_1 per variable
+    n_exact_1 = sum(1 for rc in b.rewritten_constraints if rc.kind == EXACT_1)
+    n_at_most_1 = sum(1 for rc in b.rewritten_constraints
+                       if rc.kind == AT_MOST_K and rc.k == 1)
+    assert n_exact_1 == 5
+    assert n_at_most_1 == 20
+    print(f"  test_v030a6_rewrite_exact_k_uses_exact_1_per_slot: OK")
+
+
+def test_v030a6_rewrite_all_different():
+    """ALL_DIFFERENT(n=10, D=10): rewrite to D AT_MOST_1 (per value) + n EXACT_1 (per var)."""
+    from holant_tools import ConstraintSpec, rewrite_to_time_slot, ALL_DIFFERENT, EXACT_1, AT_MOST_K
+    spec = ConstraintSpec(kind=ALL_DIFFERENT, arity=10, value_domain=10, name="ad")
+    b = rewrite_to_time_slot(spec)
+    n_exact_1 = sum(1 for rc in b.rewritten_constraints if rc.kind == EXACT_1)
+    n_at_most_1 = sum(1 for rc in b.rewritten_constraints
+                       if rc.kind == AT_MOST_K and rc.k == 1)
+    assert n_exact_1 == 10  # one per variable
+    assert n_at_most_1 == 10  # one per value
+    assert b.aux_variable_count == 100  # n*D = 10*10
+    print(f"  test_v030a6_rewrite_all_different: OK")
+
+
+def test_v030a6_rewrite_constraints_aggregate():
+    """rewrite_constraints aggregates over a mixed input."""
+    from holant_tools import (
+        ConstraintSpec, rewrite_constraints, AT_MOST_K, EXACT_1,
+    )
+    cs = [
+        ConstraintSpec(kind=AT_MOST_K, arity=50, k=25, name="capacity"),
+        ConstraintSpec(kind=EXACT_1, arity=10, name="assignment"),
+    ]
+    rs = rewrite_constraints(cs)
+    assert rs.original_constraint_count == 2
+    # AT_MOST_K rewrite: 75 constraints + 1250 aux. EXACT_1: 1 (no-op).
+    assert rs.total_rewritten_constraint_count == 76
+    assert rs.total_aux_variable_count == 1250
+    assert "1 constraints rewritten" in rs.rewrite_summary
+    assert "1 constraints passed through" in rs.rewrite_summary
+    print(f"  test_v030a6_rewrite_constraints_aggregate: OK")
+
+
+def test_v030a6_rewrite_summary_format():
+    """The rewrite summary must contain both counts and human-readable lines."""
+    from holant_tools import (
+        ConstraintSpec, rewrite_constraints, AT_MOST_K,
+    )
+    rs = rewrite_constraints([
+        ConstraintSpec(kind=AT_MOST_K, arity=20, k=10, name="c"),
+    ])
+    # The summary mentions input -> output counts AND aux booleans
+    assert "input constraints" in rs.rewrite_summary
+    assert "rewritten constraints" in rs.rewrite_summary
+    assert "aux booleans" in rs.rewrite_summary
+    print(f"  test_v030a6_rewrite_summary_format: OK")
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -3764,7 +3866,15 @@ def run_all():
     test_v030a5_diagnose_all_different_is_advisory_only()
     test_v030a5_cpsat_wrapper_graceful_degradation()
     test_v030a5_cpsat_extraction()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3 + v0.3.0a4 + v0.3.0a5).")
+    print(" v0.3.0a6 -- pattern-rewriting transformer (abstract time-slot rewrites):")
+    test_v030a6_rewrite_at_most_k_counts()
+    test_v030a6_rewrite_exact_1_is_noop()
+    test_v030a6_rewrite_at_most_1_is_noop()
+    test_v030a6_rewrite_exact_k_uses_exact_1_per_slot()
+    test_v030a6_rewrite_all_different()
+    test_v030a6_rewrite_constraints_aggregate()
+    test_v030a6_rewrite_summary_format()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3 + v0.3.0a4 + v0.3.0a5 + v0.3.0a6).")
 
 
 if __name__ == "__main__":
