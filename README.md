@@ -8,7 +8,7 @@ To the author's knowledge, this is the first published runnable implementation o
 
 > **Working programmer in a hurry?** Skip to [`docs/programmers-guide.md`](docs/programmers-guide.md) — it answers "when do I reach for this library, what do I call, and how do I tell when it can't help me" with a cheat sheet at the end.
 
-> **Citing this work / want to know what's original?** [`docs/original-techniques.md`](docs/original-techniques.md) catalogues the techniques this library contributed beyond standard prior literature, with the honest-scope flags (what's a runnable instantiation of known theory vs. a novel derivation vs. an open question).
+> **Citing this work / mathematician audience?** [`docs/original-techniques.md`](docs/original-techniques.md) catalogues the **mathematical techniques** original to this library: parity-pullback SRP construction, two-chart cover of **M**, general-arity Plücker enumeration, the closed-form augmented-Pfaffian weight-1 identity for arity ≥ 5, the four structural-fingerprint coordinates, the tropical-rank concavity theorem, the Holant^c chart-aware infeasibility finding, and the matchgate-rank analysis of the classical time-slot encoding. Each entry includes definitions, derivation sketches, and explicit citations.
 
 ## Install
 

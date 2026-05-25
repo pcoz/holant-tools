@@ -4,7 +4,7 @@
 
 *Author: Edward Chalk (sapientronic.ai). Released under the holant-tools license; see `LICENSE`.*
 
-> **This document covers the mathematics.** If you're a working programmer looking for "when to call what and why," see [`programmers-guide.md`](programmers-guide.md). For domain applications, see [`holant-tools-applications.md`](holant-tools-applications.md). For a catalogue of original techniques in this library (vs. prior literature), see [`original-techniques.md`](original-techniques.md).
+> **This document covers the SRP procedure in detail.** For a mathematician-oriented catalogue of all original mathematical techniques in this library (definitions, theorems, derivations), see [`original-techniques.md`](original-techniques.md). For a working-programmer's API tour, see [`programmers-guide.md`](programmers-guide.md). For domain applications, see [`holant-tools-applications.md`](holant-tools-applications.md).
 
 ## Abstract
 

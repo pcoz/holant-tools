@@ -421,6 +421,6 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 - [`docs/holant-tools-applications.md`](holant-tools-applications.md) — domain-by-domain application catalogue.
 - [`examples/`](../examples/) — fourteen worked examples, runnable.
 - [`CHANGELOG.md`](../CHANGELOG.md) — release notes with honest scope flags for every alpha.
-- [`docs/original-techniques.md`](original-techniques.md) — catalogue of original techniques in this library vs. prior literature; useful if you're citing this work or want to know what's library-novel vs. standard matchgate framework.
+- [`docs/original-techniques.md`](original-techniques.md) — mathematician-oriented catalogue of original mathematical techniques (definitions, theorems, derivations). Useful if you're citing this work; not needed for day-to-day API use.
 
 If something in this guide is wrong or unclear, that's a documentation bug — please open an issue.
