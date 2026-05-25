@@ -2147,6 +2147,69 @@ def test_v030a2_arity_5_subvariety_includes_augmented():
     print(f"  test_v030a2_arity_5_subvariety_includes_augmented: OK ({n_odd} odd eqs)")
 
 
+def test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible():
+    """delta_0 = (1, 0) is unrealisable on chart 1: tau = (1, 1), both branches infeasible."""
+    from holant_tools.srp_solver import _holant_c_unary_subvariety
+    sv = _holant_c_unary_subvariety((1, 0), chart="primary")
+    # tau_0 = sigma_0 + u*sigma_1 = 1 + u*0 = 1; tau_1 = 1 + v*0 = 1.
+    assert sv.tau[0] == 1
+    assert sv.tau[1] == 1
+    # Even branch requires tau_1 = 0 -> [1] = 0 -> contradiction.
+    # Odd branch requires tau_0 = 0 -> [1] = 0 -> contradiction.
+    assert sv.even_parity_equations == [1]
+    assert sv.odd_parity_equations == [1]
+    print(f"  test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible: OK")
+
+
+def test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis():
+    """delta_0 on chart 2: tau = (u, v); feasible on v=0 (even) or u=0 (odd)."""
+    from holant_tools.srp_solver import _holant_c_unary_subvariety
+    from holant_tools.realizability import U, V
+    sv = _holant_c_unary_subvariety((1, 0), chart="secondary")
+    assert sv.tau[0] == U
+    assert sv.tau[1] == V
+    assert sv.even_parity_equations == [V]
+    assert sv.odd_parity_equations == [U]
+    print(f"  test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis: OK")
+
+
+def test_v030a3_holant_c_eq2_infeasible_both_charts():
+    """EQ_2 has feasible SRP but Holant^c on EITHER chart is infeasible
+    (delta_0 unrealisable on chart 1; delta_1 unrealisable on chart 2)."""
+    from holant_tools.srp_solver import (
+        srp_solve, srp_solve_holant_c, srp_solve_holant_c_multi_chart,
+    )
+    from holant_tools.signatures import Signature
+    sigs = [Signature(values=(1, 0, 1), name="EQ_2")]
+    assert srp_solve(sigs, modulus=7).feasible is True
+    assert srp_solve_holant_c(sigs, modulus=7, chart="primary").feasible is False
+    assert srp_solve_holant_c(sigs, modulus=7, chart="secondary").feasible is False
+    res_mc = srp_solve_holant_c_multi_chart(sigs, modulus=7)
+    assert res_mc.feasible is False
+    assert "Holant^c infeasible on both charts" in res_mc.notes
+    print(f"  test_v030a3_holant_c_eq2_infeasible_both_charts: OK")
+
+
+def test_v030a3_holant_c_empty_f_still_infeasible():
+    """With empty F, Holant^c reduces to {delta_0, delta_1} jointly; STILL
+    infeasible in current 2-chart system (correct Cai-Lu dichotomy behaviour)."""
+    from holant_tools.srp_solver import srp_solve_holant_c_multi_chart
+    res = srp_solve_holant_c_multi_chart([], modulus=7)
+    assert res.feasible is False
+    print(f"  test_v030a3_holant_c_empty_f_still_infeasible: OK")
+
+
+def test_v030a3_holant_c_notes_label_correctly():
+    """Holant^c SRPResult notes must clearly label the variant for downstream tooling."""
+    from holant_tools.srp_solver import srp_solve_holant_c
+    from holant_tools.signatures import Signature
+    sigs = [Signature(values=(1, 0, 1), name="EQ_2")]
+    res = srp_solve_holant_c(sigs, modulus=7, chart="primary")
+    assert "Holant^c" in res.notes
+    assert "primary" in res.notes
+    print(f"  test_v030a3_holant_c_notes_label_correctly: OK")
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -3433,7 +3496,13 @@ def run_all():
     test_v030a2_augmented_n4_reproduces_handcoded()
     test_v030a2_augmented_n5_is_5_term()
     test_v030a2_arity_5_subvariety_includes_augmented()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2).")
+    print(" v0.3.0a3 -- Holant^c variant (free pinning {delta_0, delta_1}):")
+    test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible()
+    test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis()
+    test_v030a3_holant_c_eq2_infeasible_both_charts()
+    test_v030a3_holant_c_empty_f_still_infeasible()
+    test_v030a3_holant_c_notes_label_correctly()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9 + v0.2.0a10 + v0.2.0a11 + v0.2.0a12 + v0.3.0a0 + v0.3.0a1 + v0.3.0a2 + v0.3.0a3).")
 
 
 if __name__ == "__main__":

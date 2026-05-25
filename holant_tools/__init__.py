@@ -117,6 +117,9 @@ from .srp_solver import (
     srp_solve,
     # v0.3.0a1: multi-chart M coverage
     srp_solve_multi_chart,
+    # v0.3.0a3: Holant^c variant (free pinning)
+    srp_solve_holant_c,
+    srp_solve_holant_c_multi_chart,
     FieldExtensionDistanceResult,
     field_extension_distance,
 )

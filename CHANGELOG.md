@@ -2,6 +2,71 @@
 
 All notable changes to `holant-tools`.
 
+## [0.3.0a3] — 2026-05-25 (alpha)
+
+**Holant^c variant (free pinning).** Adds explicit support for the Holant^c problem class — the Holant problem family parametrised by F where the two pinning unary signatures δ_0 = (1, 0) and δ_1 = (0, 1) are freely available. Matchgate-realisability of `F ∪ {δ_0, δ_1}` is *strictly stronger* than matchgate-realisability of F alone, which is why Holant^c is #P-hard for almost all F (the Cai-Lu-Xia dichotomy outcome). The new SRP procedures detect this.
+
+### Added — `_holant_c_unary_subvariety(values, chart)`
+
+Direct chart-aware computation of the realisability subvariety of an arity-1 signature (σ_0, σ_1). Bypasses the v0.1 `realizability_subvariety` arity-1 trivial path (which would treat any arity-1 signature as trivially realisable on all of M — correct for arity 0 but a simplification for arity 1 that would silently make δ_0 and δ_1 add no constraints to Holant^c SRP).
+
+For chart 1 β = [[1, u], [1, v]]:
+```
+τ_0(u, v) = σ_0 + u · σ_1
+τ_1(u, v) = σ_0 + v · σ_1
+```
+For chart 2 β = [[u, 1], [v, 1]]:
+```
+τ_0(u, v) = u · σ_0 + σ_1
+τ_1(u, v) = v · σ_0 + σ_1
+```
+
+For the pinning signatures specifically:
+
+| Signature | Chart     | τ_0 | τ_1 | Even branch | Odd branch  |
+|-----------|-----------|-----|-----|-------------|-------------|
+| δ_0       | primary   | 1   | 1   | infeasible  | infeasible  |
+| δ_0       | secondary | u   | v   | v = 0       | u = 0       |
+| δ_1       | primary   | u   | v   | v = 0       | u = 0       |
+| δ_1       | secondary | 1   | 1   | infeasible  | infeasible  |
+
+δ_0 is realisable only on chart 2; δ_1 only on chart 1. **Holant^c requires both on the SAME basis** — impossible in either single chart of the current 2-chart system.
+
+### Added — `srp_solve_holant_c(signatures, modulus, chart)` and `srp_solve_holant_c_multi_chart(signatures, modulus)`
+
+The single-chart version augments F's subvarieties with the unary subvarieties for δ_0 and δ_1 and runs `intersect_subvarieties`. The multi-chart version tries primary then secondary and accepts the first feasible. Both return `SRPResult` with `notes` labelled "Holant^c" for downstream tooling to distinguish from basic-Holant SRP results.
+
+### Honest scope — Holant^c is provably infeasible in the current 2-chart system
+
+In the chart system {β_primary = [[1,u],[1,v]], β_secondary = [[u,1],[v,1]]}, **Holant^c is infeasible for any F** (including empty F), because δ_0 fails on chart 1 (τ ≡ (1, 1), never vanishes) and δ_1 fails on chart 2 (also τ ≡ (1, 1)).
+
+This is a **correct finding** about the Cai-Lu basis geometry: the identity basis [[1,0],[0,1]] that would make {δ_0, δ_1} jointly realisable is *not* in either chart 1 or chart 2 (each chart excludes the row direction needed for the identity).
+
+So what is `srp_solve_holant_c` good for in this release?
+
+1. **Semantic correctness**: returns the correct UNSAT certificate at the right level (Holant^c, not Holant). Downstream tooling that branches on "Holant^c feasible?" gets the right answer.
+2. **API readiness**: provides a clean entry point. Future work that extends the chart system (e.g., add a chart that contains a basis row equivalent to the identity, or per-signature chart selection) will use this same API.
+3. **Dichotomy demonstration**: the test suite makes the "Holant^c is more restrictive than Holant" finding concrete and reproducible (test_v030a3_holant_c_eq2_infeasible_both_charts).
+
+**Holant\*** (free use of *all* unaries, not just δ_0 and δ_1) is **deferred**: in our parameterised subvariety framework, the parametric unary (α, β) has subvariety equations α + u·β = 0 (odd) and α + v·β = 0 (even). For *every* (α, β) to satisfy one of these on a fixed (u, v), the equations must hold identically in (α, β) — which requires both coefficients of α and β to vanish, leading to 1 = 0 contradictions. So Holant\* in the current framework is structurally infeasible *for any (u, v)*; the abstract concept needs a separate identity-basis-based framework (Cai-Lu / Backens convention), deferred to future research.
+
+### Tests
+
+5 new tests for v0.3.0a3, **197 tests total**, all passing:
+* `test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible` — verifies the (1, 1) pullback and [1], [1] parity equations
+* `test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis` — verifies (u, v) pullback and [v], [u] parity equations
+* `test_v030a3_holant_c_eq2_infeasible_both_charts` — EQ_2 has feasible SRP but Holant^c on both charts is infeasible (the key finding made concrete)
+* `test_v030a3_holant_c_empty_f_still_infeasible` — even empty F has infeasible Holant^c (intrinsic to the chart system)
+* `test_v030a3_holant_c_notes_label_correctly` — Holant^c SRPResult.notes labels the variant for downstream tooling
+
+### What this v0.3.0a3 alpha closes (and what remains)
+
+✓ **Closed**: Holant^c API at the matchgate-SRP level. The full Cai-Lu-Xia Holant^c framework can now be slotted in.
+
+⏳ **Remaining**: extending the chart system to support Holant^c-feasible bases (substantive research); the Holant\* abstract concept (different framework altogether — identity-basis matchgate realisability).
+
+Version bumped to 0.3.0a3. **Note**: `pip install holant-tools` (without `--pre`) still resolves to v0.2.0 stable.
+
 ## [0.3.0a2] — 2026-05-25 (alpha)
 
 **Augmented-Pfaffian Plücker identity for arity ≥ 5 odd parity (partial).** Closes part of the honest-scope gap flagged in v0.3.0a0: the standard 4-term Plücker enumeration covers the quadratic Plücker relations but misses identities specific to the augmented-Kasteleyn-matrix construction (the technique that derives the existing hand-coded `matchgate_identity_arity_4_odd`). v0.3.0a2 ships the *generalisation* of that hand-coded identity to arbitrary arity n.

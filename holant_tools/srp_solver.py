@@ -100,6 +100,159 @@ def srp_solve(
     )
 
 
+def _holant_c_unary_subvariety(values: Tuple, chart: str = "primary") -> Subvariety:
+    """Realisability subvariety of an arity-1 signature on the given chart.
+
+    Computed directly via the chart's pullback formula, bypassing the v0.1
+    `realizability_subvariety` arity-1 trivial path (which would treat any
+    arity-1 signature as trivially realisable on all of M -- correct for
+    arity 0 but a simplification for arity 1).
+
+    For chart 1 (β = [[1, u], [1, v]]):
+        τ_0(u, v) = σ_0 + u · σ_1
+        τ_1(u, v) = σ_0 + v · σ_1
+    For chart 2 (β = [[u, 1], [v, 1]]):
+        τ_0(u, v) = u · σ_0 + σ_1
+        τ_1(u, v) = v · σ_0 + σ_1
+
+    The two parity branches:
+      - even (τ_k = 0 for odd k):  τ_1 = 0
+      - odd  (τ_k = 0 for even k): τ_0 = 0
+
+    For the pinning signatures δ_0 = (1, 0) and δ_1 = (0, 1):
+
+    | Sig    | Chart    | τ_0       | τ_1       | Even branch | Odd branch  |
+    |--------|----------|-----------|-----------|-------------|-------------|
+    | δ_0    | primary  | 1         | 1         | infeasible  | infeasible  |
+    | δ_0    | secondary| U         | V         | V = 0       | U = 0       |
+    | δ_1    | primary  | U         | V         | V = 0       | U = 0       |
+    | δ_1    | secondary| 1         | 1         | infeasible  | infeasible  |
+
+    So δ_0 is realisable only on chart 2; δ_1 only on chart 1. **Holant^c
+    requires BOTH on the SAME basis** — which is impossible in either single
+    chart. Multi-chart Holant^c is the operational primitive: try each chart
+    independently and accept the result. (In practice, Holant^c on a single
+    chart with non-trivial F is often infeasible, which is the expected
+    Cai-Lu-Xia dichotomy behaviour for #P-hard Holant problems.)
+    """
+    from sympy import sympify
+    from .realizability import U, V, Subvariety
+    from .signatures import Signature
+
+    if len(values) != 2:
+        raise ValueError(f"unary signature must have length 2, got {len(values)}")
+    sig_0, sig_1 = sympify(values[0]), sympify(values[1])
+
+    if chart == "primary":
+        tau_0 = sig_0 + U * sig_1
+        tau_1 = sig_0 + V * sig_1
+    elif chart == "secondary":
+        tau_0 = U * sig_0 + sig_1
+        tau_1 = V * sig_0 + sig_1
+    else:
+        raise ValueError(f"unknown chart {chart!r}; expected 'primary' or 'secondary'")
+
+    # Even branch: odd-weight tau (= tau_1) must vanish.
+    # Odd branch: even-weight tau (= tau_0) must vanish.
+    even_eqs = [tau_1]
+    odd_eqs = [tau_0]
+
+    # Proxy signature for the Subvariety dataclass (the actual arity-1
+    # signature isn't a symmetric Signature in our dataclass sense, but the
+    # proxy preserves consistency for intersect_subvarieties).
+    proxy = Signature(values=(sig_0, sig_1), kind="recognizer",
+                      name=f"unary({sig_0}, {sig_1})")
+    return Subvariety(
+        proxy, even_eqs, odd_eqs,
+        tau=[tau_0, tau_1], is_trivial=False, chart=chart,
+    )
+
+
+def srp_solve_holant_c(
+    signatures: Sequence[Signature],
+    modulus: Optional[int] = None,
+    chart: str = "primary",
+) -> SRPResult:
+    """Solve the Holant^c SRP: F augmented with the two pinning unary signatures.
+
+    Holant^c is the Holant problem class where the unary signatures δ_0 = (1, 0)
+    and δ_1 = (0, 1) are freely available (free pinning of any variable to 0
+    or 1). For matchgate realisability, this requires F ∪ {δ_0, δ_1} to be
+    jointly realisable on a common basis -- typically a *much stronger*
+    constraint than F alone, which is why Holant^c is #P-hard for most F
+    where Holant(F) might be polynomial.
+
+    Args:
+        signatures: F = list of symmetric signatures.
+        modulus: optional finite-field modulus.
+        chart: 'primary' or 'secondary' chart of M. Use srp_solve_holant_c_multi_chart
+            to try both.
+
+    Returns:
+        SRPResult. Note that even when srp_solve(F) is feasible,
+        srp_solve_holant_c(F) may be infeasible.
+
+    Implementation: builds F's subvarieties as usual, plus the unary
+    subvarieties for δ_0 and δ_1 via `_holant_c_unary_subvariety`, then
+    intersects.
+    """
+    from .realizability import realizability_subvariety
+
+    individual: List[Tuple[Signature, Optional[FormClassification]]] = []
+    infeasible_individually: List[Signature] = []
+    for sig in signatures:
+        fc = classify_form(sig)
+        individual.append((sig, fc))
+        if fc is None:
+            infeasible_individually.append(sig)
+    if infeasible_individually:
+        names = [s.name or "<unnamed>" for s in infeasible_individually]
+        return SRPResult(
+            feasible=False,
+            individual_results=individual,
+            notes=f"individual realizability fails for: {names}",
+        )
+
+    f_subvarieties = [realizability_subvariety(sig, chart=chart) for sig in signatures]
+    delta_0 = _holant_c_unary_subvariety((1, 0), chart=chart)
+    delta_1 = _holant_c_unary_subvariety((0, 1), chart=chart)
+    all_subvarieties = f_subvarieties + [delta_0, delta_1]
+    intersection = intersect_subvarieties(all_subvarieties, modulus=modulus)
+
+    return SRPResult(
+        feasible=intersection.feasible,
+        witness=intersection.witness if intersection.feasible else None,
+        individual_results=individual,
+        subvarieties=all_subvarieties,
+        intersection=intersection,
+        notes=f"Holant^c (chart={chart}): {intersection.notes}",
+    )
+
+
+def srp_solve_holant_c_multi_chart(
+    signatures: Sequence[Signature],
+    modulus: Optional[int] = None,
+) -> SRPResult:
+    """Multi-chart Holant^c SRP: try both charts, return first feasible.
+
+    See `srp_solve_holant_c` for the Holant^c semantics, and
+    `srp_solve_multi_chart` for the multi-chart pattern.
+    """
+    res_p = srp_solve_holant_c(signatures, modulus=modulus, chart="primary")
+    if res_p.feasible:
+        res_p.notes = f"chart=primary; {res_p.notes}"
+        return res_p
+    res_s = srp_solve_holant_c(signatures, modulus=modulus, chart="secondary")
+    if res_s.feasible:
+        res_s.notes = f"chart=secondary (primary failed); {res_s.notes}"
+        return res_s
+    res_s.notes = (
+        f"Holant^c infeasible on both charts; primary: {res_p.notes}; "
+        f"secondary: {res_s.notes}"
+    )
+    return res_s
+
+
 def srp_solve_multi_chart(
     signatures: Sequence[Signature],
     modulus: Optional[int] = None,
