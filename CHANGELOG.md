@@ -2,6 +2,59 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a9] — 2026-05-25
+
+**Per-edge feasibility restrictions for `min_cost_schedule`** — extends v0.2.0a6's end-to-end optimisation pipeline with the polynomial-time tractable subset of constraint-style features. v0.1.10's counting path handles precedence DAGs and exclusion pairs via NAND signatures (which preserve matchgate rank 1 in the standard semiring); the analogous *optimisation* path is more constrained, and v0.2.0a9 ships honestly what fits the polynomial-time Hungarian dispatch.
+
+### Added — three optional restriction kwargs on `min_cost_schedule`
+
+```python
+min_cost_schedule(
+    instance, cost_fn,
+    *,
+    allowed_machines: Optional[Dict[str, set]] = None,
+    time_windows: Optional[Dict[str, Tuple[int, int]]] = None,
+    forbidden_edges: Optional[set] = None,
+)
+```
+
+- **`allowed_machines: {job_name → set of machine_names}`** — per-job machine whitelist. Jobs in the dict are restricted to assignments on whitelisted machines; jobs not in the dict have no restriction. Useful for hardware-job compatibility (GPU jobs only on GPU machines, etc.).
+- **`time_windows: {job_name → (earliest_global_slot, latest_global_slot)}`** — per-job slot window. Inclusive bounds on the global slot index (0..n_slots-1). Useful for "job must finish by time T" or "job cannot start before time T" patterns.
+- **`forbidden_edges: set of (job_name, machine_name, slot_idx_within_machine)`** — explicit blacklist of forbidden (job, machine, slot) assignments. Useful for ad-hoc constraints (maintenance windows, manual overrides).
+
+All three compile to `math.inf` in the cost matrix; Hungarian handles `math.inf` natively (forbidden edges are excluded from the matching). Composition: multiple restrictions apply simultaneously and combine straightforwardly.
+
+### Honest scope: what's NOT shipped
+
+Two of v0.1.10's COUNTING-path constraints are explicitly deferred for the OPTIMISATION pipeline because they are not per-edge restrictions:
+
+1. **General precedence DAGs.** "Job A's slot ≤ job B's slot" is a combinatorial constraint on pairs of assignments. The v0.1.10 counting path encodes this via NAND signatures (rank 1 in standard semiring). The TROPICAL encoding of NAND has `+inf` entries, which makes `tropical_matchgate_rank = +inf` and breaks the polynomial-time bound for the multilinear evaluation route. *Research-grade gap.*
+2. **Same-machine-exclusion pairs.** "Jobs A and B cannot share a machine" is a constraint on the joint machine assignment. Not expressible per-edge.
+
+For instances requiring these constraints, the user options are:
+- **Counting path** (`compile_to_holant_time_slot`, v0.1.10): exact polynomial-time *counting* of valid schedules. Doesn't give the cost-optimal one but tells you how many exist.
+- **External CP/MIP solver** (CP-SAT, Gurobi, OR-Tools): general constraint handling with non-polynomial worst-case complexity. The framework's diagnostic-layer integration pattern (upstream of the solver — see `admissibility-geometry/FUTURE_DIRECTIONS.md` §"Does this replace industrial constraint solvers?") fits here.
+
+### Tests
+
+- 6 new tests covering: each restriction kwarg in isolation, over-restriction → infeasible, multiple restrictions composed, no-restrictions backwards compat. **160 tests total**, all passing.
+
+### Where this fits
+
+The v0.2 line's HPC primitive coverage now stands at:
+
+| Primitive | Counting (v0.1.10) | Optimisation (v0.2 line) |
+|---|---|---|
+| Assignment (EXACT_1 per job) | ✅ | ✅ v0.2.0a6 |
+| Capacity (AT_MOST_1 per slot) | ✅ | ✅ v0.2.0a6 |
+| Per-edge restrictions (allowed_machines, time_windows, forbidden_edges) | (implicit in cost / signature choice) | ✅ **v0.2.0a9** |
+| Precedence DAGs (cross-job slot order) | ✅ (NAND) | ❌ deferred (rank-∞ issue) |
+| Same-machine-exclusion pairs | ✅ (NAND) | ❌ deferred (not per-edge) |
+
+The polynomial-time path covers everything except the genuinely combinatorial precedence/exclusion constraints, which need non-Hungarian methods.
+
+Version bumped to 0.2.0a9.
+
 ## [0.2.0a8] — 2026-05-25
 
 **Bundles the polymorphic four-coordinate apparatus into a single diagnostic call.** v0.1.5's `instance_coordinates` reports the standard (counting) coordinates for a `SchedulingInstance`; v0.2.0a8 adds the parallel `tropical_instance_coordinates(instance, cost_fn)` that reports both the underlying 0/1 admissibility coordinates and the cost-matrix-side analysis (sparsity, per-row tropical matchgate rank) in one call.

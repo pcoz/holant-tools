@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.2.0a8 — current)
+## Scope (v0.2.0a9 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -117,7 +117,7 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - Per exclusion pair `(A, B)`: arity-2 NAND per machine (bipartite encoding) or per same-machine slot pair (time-slot encoding).
 - The full set of standard HPC scheduling primitives — assignment, capacity, precedence, exclusion — is now compilable. Real PWA traces with `preceding_job_number` dependencies can be compiled in full.
 
-### Tropical Holant kernel + end-to-end scheduling optimisation (v0.2.0a1, a3, a4, a5, a6, a7, a8 — alpha)
+### Tropical Holant kernel + end-to-end scheduling optimisation (v0.2.0a1, a3, a4, a5, a6, a7, a8, a9 — alpha)
 
 The (δ) direction from the admissibility-geometry roadmap: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
 
@@ -132,6 +132,7 @@ The (δ) direction from the admissibility-geometry roadmap: optimisation as a *s
 - **Tropical `matchgate_rank` (v0.2.0a7):** `holant_tools.tropical_matchgate_rank(values)` computes the min number of tropical-line components (`L(w) = alpha + beta * w`) whose tropical sum (= min) equals the input sequence. For concave finite sequences this equals the number of piecewise-linear segments; for non-concave finite sequences the rank is genuinely `+inf` (cannot be expressed as a min of lines). Completes the four-coordinate structural-fingerprint apparatus for the weighted-signature case (alongside the polymorphic `sum_of_pfaffians` and the unchanged `signature_coverage`).
 
 - **One-call diagnostic (v0.2.0a8):** `holant_tools.scheduling.tropical_instance_coordinates(instance, cost_fn)` bundles the polymorphic four-coordinate apparatus for a weighted instance: underlying 0/1 admissibility coordinates + cost-matrix sparsity + per-row tropical matchgate rank + tractability flags (`admissibility_rank_1`, `all_cost_rows_concave`, `polynomial_time_optimisation`). The "is this instance structurally well-suited for tropical optimisation?" single-call answer.
+- **Per-edge restrictions for `min_cost_schedule` (v0.2.0a9):** optional kwargs `allowed_machines={job → set of machines}`, `time_windows={job → (earliest_slot, latest_slot)}`, `forbidden_edges=set of (job, machine, slot)`. All compile to `math.inf` in the cost matrix; Hungarian handles them natively. Polynomial-time exact. General precedence DAGs and same-machine-exclusion pairs are explicitly deferred (they're combinatorial-on-pairs, not per-edge; the counting path in v0.1.10 handles them via NAND signatures but the analogous optimisation path is research-grade).
 
 ### The polymorphic four-coordinate apparatus — what lifts and what doesn't
 
@@ -223,7 +224,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-154 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates).
+160 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions).
 
 ## License
 

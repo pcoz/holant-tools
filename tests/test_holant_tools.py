@@ -2091,6 +2091,125 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a9_min_cost_schedule_allowed_machines():
+    """allowed_machines whitelist restricts a job to a subset of machines."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}", walltime=10 * (i + 1)) for i in range(3)]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="restr")
+    def cost(j, m, s):
+        return float(j.walltime)
+    # J0 must be on M1 (not its natural cheapest machine).
+    r = min_cost_schedule(instance, cost, allowed_machines={"J0": {"M1"}})
+    assert r.feasible
+    machine_assigned = r.schedule["J0"][0]
+    assert machine_assigned == "M1"
+    print(f"  test_v020a9_min_cost_schedule_allowed_machines: OK (J0 -> {machine_assigned})")
+
+
+def test_v020a9_min_cost_schedule_time_window():
+    """time_windows restrict a job to a global slot range."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}") for i in range(3)]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="window")
+    def cost(j, m, s):
+        return 1.0
+    # J1 must be in global slots 0 or 1 (the M0 slots).
+    r = min_cost_schedule(instance, cost, time_windows={"J1": (0, 1)})
+    assert r.feasible
+    assert r.schedule["J1"][0] == "M0"
+    print(f"  test_v020a9_min_cost_schedule_time_window: OK (J1 forced to M0)")
+
+
+def test_v020a9_min_cost_schedule_forbidden_edges():
+    """forbidden_edges set blocks specific (job, machine, slot) tuples."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name="J0"), Job(name="J1"), Job(name="J2")]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="forbidden")
+    def cost(j, m, s):
+        return 1.0
+    # Block (J2, M1, 0); J2 can still go to (M1, 1), (M0, 0), (M0, 1)
+    r = min_cost_schedule(instance, cost, forbidden_edges={("J2", "M1", 0)})
+    assert r.feasible
+    assert r.schedule["J2"] != ("M1", 0)
+    print(f"  test_v020a9_min_cost_schedule_forbidden_edges: OK (J2 -> {r.schedule['J2']})")
+
+
+def test_v020a9_min_cost_schedule_over_restricted_is_infeasible():
+    """Over-constraining restrictions yields feasible=False, min_cost=inf."""
+    import math
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}") for i in range(3)]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="overconstrained")
+    def cost(j, m, s):
+        return 1.0
+    # Force all 3 jobs to M0 (capacity 2) -- infeasible
+    r = min_cost_schedule(
+        instance, cost,
+        allowed_machines={"J0": {"M0"}, "J1": {"M0"}, "J2": {"M0"}},
+    )
+    assert not r.feasible
+    assert r.min_cost == math.inf
+    assert r.schedule == {}
+    print("  test_v020a9_min_cost_schedule_over_restricted_is_infeasible: OK")
+
+
+def test_v020a9_min_cost_schedule_combined_restrictions():
+    """Multiple restrictions compose (all apply simultaneously)."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}") for i in range(3)]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="combined")
+    def cost(j, m, s):
+        return float(int(j.name[1:]) + s)  # prefer earlier slots
+    # J0 only on M1; J1 in global slot 0..1; J2 not at (M1, 0)
+    r = min_cost_schedule(
+        instance, cost,
+        allowed_machines={"J0": {"M1"}},
+        time_windows={"J1": (0, 1)},
+        forbidden_edges={("J2", "M1", 0)},
+    )
+    assert r.feasible
+    # J0 must be on M1
+    assert r.schedule["J0"][0] == "M1"
+    # J1 must be in global slots 0 or 1 (= M0)
+    assert r.schedule["J1"][0] == "M0"
+    # J2 must NOT be at (M1, 0)
+    assert r.schedule["J2"] != ("M1", 0)
+    print(f"  test_v020a9_min_cost_schedule_combined_restrictions: OK (schedule={r.schedule})")
+
+
+def test_v020a9_no_restrictions_unchanged_behaviour():
+    """Without restrictions, behaviour is identical to v0.2.0a6."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}", walltime=10 * (i + 1)) for i in range(3)]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="default")
+    def cost(j, m, s):
+        return float(j.walltime)
+    r1 = min_cost_schedule(instance, cost)
+    r2 = min_cost_schedule(instance, cost, allowed_machines=None, time_windows=None,
+                           forbidden_edges=None)
+    assert r1.min_cost == r2.min_cost
+    assert r1.schedule == r2.schedule
+    print("  test_v020a9_no_restrictions_unchanged_behaviour: OK")
+
+
 def test_v020a8_tropical_instance_coordinates_rank_1_admissibility():
     """A binary-capacity instance should have rank-1 admissibility coordinates."""
     from holant_tools.scheduling import (
@@ -2710,7 +2829,14 @@ def run_all():
     test_v020a8_tropical_instance_coordinates_concave_cost_rows()
     test_v020a8_tropical_instance_coordinates_non_concave_cost_rows()
     test_v020a8_tropical_instance_coordinates_forbidden_edges()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8).")
+    print(" v0.2.0a9 -- per-edge feasibility restrictions for min_cost_schedule:")
+    test_v020a9_min_cost_schedule_allowed_machines()
+    test_v020a9_min_cost_schedule_time_window()
+    test_v020a9_min_cost_schedule_forbidden_edges()
+    test_v020a9_min_cost_schedule_over_restricted_is_infeasible()
+    test_v020a9_min_cost_schedule_combined_restrictions()
+    test_v020a9_no_restrictions_unchanged_behaviour()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7 + v0.2.0a8 + v0.2.0a9).")
 
 
 if __name__ == "__main__":

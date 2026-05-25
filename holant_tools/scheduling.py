@@ -767,6 +767,49 @@ def compile_to_holant_time_slot_weighted(
     )
 
 
+def _wrap_cost_fn_with_restrictions(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+    *,
+    allowed_machines: Optional[Dict[str, set]] = None,
+    time_windows: Optional[Dict[str, Tuple[int, int]]] = None,
+    forbidden_edges: Optional[set] = None,
+) -> Callable[[Job, Machine, int], float]:
+    """Internal helper. Build the global-slot-index for each (machine, within-machine-slot)
+    pair, then return a cost_fn that yields +inf for any forbidden (job, slot) edge."""
+    if allowed_machines is None and time_windows is None and forbidden_edges is None:
+        return cost_fn
+
+    # Build the global-slot index for each (machine, slot_idx) pair so we can
+    # apply time_windows (which are stated in global slot indices).
+    global_slot_idx_of: Dict[Tuple[str, int], int] = {}
+    g = 0
+    for machine in instance.machines:
+        for s_idx in range(machine.capacity):
+            global_slot_idx_of[(machine.name, s_idx)] = g
+            g += 1
+
+    forbidden_edges_set: set = set(forbidden_edges) if forbidden_edges else set()
+
+    def wrapped(job: Job, machine: Machine, slot_idx: int) -> float:
+        # allowed_machines: job must be on a whitelisted machine.
+        if allowed_machines is not None and job.name in allowed_machines:
+            if machine.name not in allowed_machines[job.name]:
+                return math.inf
+        # time_windows: job's global slot must be within [earliest, latest].
+        if time_windows is not None and job.name in time_windows:
+            earliest, latest = time_windows[job.name]
+            g_idx = global_slot_idx_of[(machine.name, slot_idx)]
+            if g_idx < earliest or g_idx > latest:
+                return math.inf
+        # forbidden_edges: explicit blacklist.
+        if (job.name, machine.name, slot_idx) in forbidden_edges_set:
+            return math.inf
+        return float(cost_fn(job, machine, slot_idx))
+
+    return wrapped
+
+
 @dataclass
 class MinCostScheduleResult:
     """End-to-end minimum-cost schedule from a SchedulingInstance.
@@ -791,6 +834,10 @@ class MinCostScheduleResult:
 def min_cost_schedule(
     instance: SchedulingInstance,
     cost_fn: Callable[[Job, Machine, int], float],
+    *,
+    allowed_machines: Optional[Dict[str, set]] = None,
+    time_windows: Optional[Dict[str, Tuple[int, int]]] = None,
+    forbidden_edges: Optional[set] = None,
 ) -> MinCostScheduleResult:
     """End-to-end exact polynomial-time minimum-cost schedule.
 
@@ -808,19 +855,66 @@ def min_cost_schedule(
     For n_jobs > n_slots: infeasible (more jobs than slot capacity); returns
         min_cost = +inf and empty schedule.
 
+    **Per-edge feasibility restrictions** (v0.2.0a9):
+
+    The optional restrictions below all compile to `math.inf` in the cost
+    matrix, blocking the corresponding (job, machine, slot) assignments.
+    Hungarian handles `math.inf` natively (forbidden edges are excluded from
+    the matching). All restrictions are *per-edge*; they do NOT include
+    combinatorial constraints over pairs of assignments (general precedence
+    DAGs, same-machine-exclusion pairs) -- those require non-Hungarian
+    methods and are out of scope for v0.2.0a9.
+
     Args:
         instance: SchedulingInstance.
         cost_fn: callable (job, machine, slot_idx) -> cost.
+        allowed_machines: optional dict mapping `job.name -> set of machine names`.
+            For jobs in the dict, the job can ONLY be assigned to a machine in
+            the set; all other (job, machine, slot) tuples become forbidden.
+            Jobs not in the dict have no restriction.
+        time_windows: optional dict mapping `job.name -> (earliest_slot, latest_slot)`
+            (inclusive, indexed by GLOBAL slot index 0..n_slots-1). For jobs in
+            the dict, slots outside the window become forbidden.
+        forbidden_edges: optional set of (job_name, machine_name, slot_idx_within_machine)
+            tuples. Explicit per-edge forbidden assignments. Useful for blacklists,
+            equipment-job incompatibility, etc.
 
     Returns:
         MinCostScheduleResult with min_cost, schedule, and feasibility flag.
+        Returns `feasible=False` and `min_cost=math.inf` when restrictions
+        over-constrain (no valid schedule exists).
 
-    Complexity: O((n_jobs + n_slots)^3) -- the Hungarian path is O(n_pad^3)
-    where n_pad = max(n_jobs, n_slots).
+    Complexity: O((n_jobs + n_slots)^3) -- restrictions modify the cost
+    matrix but do not change the asymptotic Hungarian complexity.
+
+    **Not supported in v0.2.0a9** (documented honestly):
+
+    - **General precedence DAGs.** Constraints of the form "job A's slot ≤
+      job B's slot" are combinatorial on pairs of assignments, not per-edge.
+      v0.1.10's counting path handles these via NAND signatures (which
+      preserve matchgate rank 1 in the standard semiring); the tropical
+      analogue is research-grade because the tropical encoding of NAND has
+      `+inf` entries, breaking the matchgate-rank bound.
+    - **Same-machine-exclusion pairs.** "Jobs A and B cannot share a machine"
+      is a constraint on the joint machine assignment. Not expressible as a
+      per-edge restriction.
+
+    For instances requiring those constraints, use `compile_to_holant_time_slot`
+    (the v0.1.10 counting path) to count valid schedules, or fall back to a
+    general-purpose CP/MIP solver (CP-SAT, Gurobi) -- see the diagnostic-layer
+    integration pattern in `admissibility-geometry/FUTURE_DIRECTIONS.md`.
     """
     from .tropical import hungarian_min_cost
 
-    weighted = compile_to_holant_time_slot_weighted(instance, cost_fn)
+    # Build the restricted cost_fn that returns +inf for any forbidden edge.
+    wrapped_cost_fn = _wrap_cost_fn_with_restrictions(
+        instance, cost_fn,
+        allowed_machines=allowed_machines,
+        time_windows=time_windows,
+        forbidden_edges=forbidden_edges,
+    )
+
+    weighted = compile_to_holant_time_slot_weighted(instance, wrapped_cost_fn)
     n_jobs = weighted.n_jobs
     n_slots = weighted.n_slots
 
