@@ -516,17 +516,14 @@ The same network that counts admissible configurations under the standard semiri
 
 `hpc_assignment_min_makespan.py` builds the skew weight matrix of a 5-job 5-machine bipartite assignment problem and calls `pfaffian(M, semiring=TropicalMinPlusSemiring)`. The result equals the minimum-cost assignment from brute-force enumeration over all 5! = 120 admissible matchings.
 
-### Shipped now (v0.2.0a1)
+### Shipped (v0.2.0a1 through v0.2.0a12)
 
-- `holant_tools.semiring.Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring`.
-- `pfaffian(M, semiring=...)` — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett–Reid skew-LDLT (unchanged behaviour). The tropical path collapses the signed Pfaffian sum (no additive inverse → no signs) to the unsigned min-weight perfect matching, computed by recursive enumeration over matchings.
-- The full v0.1.5 four-coordinate apparatus still applies over the *standard* semiring; the tropical refinement of the four coordinates is the next deliverable.
-
-### Reachable (v0.2.x)
-
-- **Polynomial-time tropical Pfaffian.** The recursive enumerator is O((n−1)!!); the polynomial-time replacement is the Hungarian algorithm for the bipartite case and the tropical-Plücker / tropical-Grassmannian construction in the general case. Replacing the kernel polynomialises optimisation on bounded-coordinate problems.
-- **Polymorphic tropical `sum_of_pfaffians` + tropical `matchgate_rank`.** Lifts the full v0.1.5 four-coordinate apparatus from counting / inference to argmin.
-- **Weighted-signature scheduling compiler.** Extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures (walltime, energy, priority). Closes the loop from real PWA traces to exact polynomial-time optimisation under bounded coordinates.
+- **Semiring abstraction** (v0.2.0a1): `holant_tools.semiring.Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring`.
+- **Polymorphic Pfaffian kernel** (v0.2.0a1, a3, a4): `pfaffian(M, semiring=...)` polymorphic dispatch. Standard path: v0.1.x Parlett–Reid skew-LDLT (unchanged). Tropical path: Hungarian for bipartite (O(n³), v0.2.0a3) → Edmonds via NetworkX for non-bipartite (O(n³), v0.2.0a4, optional dep) → enumeration fallback. The polynomial-time tropical Pfaffian for every input.
+- **Polymorphic multilinear evaluator** (v0.2.0a5): `holant_sum_of_pfaffians`, `holant_genus_g`, `holant_planar` polymorphic over semiring.
+- **Tropical matchgate rank** (v0.2.0a7): `tropical_matchgate_rank(values)` for finite-valued concave-piecewise-linear sequences. Completes the four-coordinate apparatus for the weighted-signature case (modulo the field-extension distance coordinate, which has no clean tropical analogue).
+- **Weighted scheduling compiler + end-to-end pipeline** (v0.2.0a6, a8, a9): `compile_to_holant_time_slot_weighted`, `min_cost_schedule`, `tropical_instance_coordinates`. Per-edge restrictions (allowed_machines, time_windows, forbidden_edges).
+- **Domain modules** (v0.2.0a10, a11, a12): `network_flow` (transportation, supply-demand), `rostering` (workforce with certifications), `mdm` (entity resolution with cardinality caps).
 
 ### Honestly out of scope
 
@@ -549,7 +546,7 @@ The "category limit" framing this project once asserted — *"Holant counts and 
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.2.0a1 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.2.0 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 

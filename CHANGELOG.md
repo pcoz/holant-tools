@@ -2,6 +2,67 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0] — 2026-05-25 (stable)
+
+**The v0.2 line goes stable.** v0.1 (released through 2026-05-24) provided the polynomial-time decision procedures and counting layer for matchgate-Holant tractability. v0.2 (alphas through 2026-05-25, consolidated here as v0.2.0) adds the **optimisation arc**: a polymorphic Pfaffian kernel that operates over semirings (standard for counting; tropical for optimisation), an end-to-end weighted-scheduling pipeline, polynomial-time minimum-cost solvers for bipartite assignment and general weighted matching, and four domain modules (scheduling, network_flow, rostering, MDM) re-exposing the kernel in application-natural vocabularies.
+
+This release closes the (δ) admissibility-geometry direction structurally: counting and optimisation are unified through the polymorphic apparatus, the polynomial-time kernel is industrial, and four domain APIs cover the canonical bipartite-assignment-with-restrictions slice. The PyPI main page now points at v0.2.0 stable rather than v0.1.10.
+
+### The v0.2 line in one paragraph
+
+A Holant network's evaluation is parameterised by a **semiring choice**. The standard `(+, ×)` semiring computes counting / weighted counting; the tropical `(min, +)` semiring computes argmin / minimum-cost. Both readings share the *same admissible set* and the *same structural-fingerprint coordinates*. v0.2 makes this concrete: `pfaffian(M, semiring=...)` dispatches over semirings, the four-coordinate apparatus lifts to tropical for the finite-weighted case, and four domain modules (`scheduling`, `network_flow`, `rostering`, `mdm`) consume the kernel via natural application APIs. The framework's position: **upstream of industrial constraint solvers**, providing structural diagnostics + exact-counting + exact-optimisation primitives that those solvers do not natively offer.
+
+### What v0.2.0 ships (consolidating v0.2.0a1 through v0.2.0a12)
+
+**Tropical Holant kernel + polymorphic structural-fingerprint apparatus:**
+
+- `holant_tools.semiring` — `Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring` (v0.2.0a1).
+- `pfaffian(M, semiring=...)` — polymorphic kernel: Hungarian for bipartite, Edmonds for non-bipartite (via optional NetworkX), enumeration fallback. O(n³) for the polynomial-time cases (v0.2.0a1, a3, a4).
+- `holant_sum_of_pfaffians(terms, semiring=...)`, `holant_genus_g(matrices, genus, semiring=...)`, `holant_planar(M, semiring=...)` — polymorphic multilinear evaluator (v0.2.0a5).
+- `tropical_matchgate_rank(values)` — Hankel-rank analogue over (min, +) for the concave-piecewise-linear case (v0.2.0a7).
+- `tropical_instance_coordinates(instance, cost_fn)` — bundled polymorphic four-coordinate diagnostic for a weighted SchedulingInstance (v0.2.0a8).
+
+**Tropical-Pfaffian primitives:**
+
+- `holant_tools.tropical.hungarian_min_cost(cost)` — Jonker-Volgenant O(n³), no external deps (v0.2.0a3).
+- `holant_tools.tropical.min_weight_perfect_matching(M)` — Edmonds via NetworkX, O(n³) for general non-bipartite (v0.2.0a4).
+- `detect_bipartite_block_structure`, `extract_bipartite_cost_matrix` — internal helpers.
+
+**Domain modules (end-to-end application APIs):**
+
+- `holant_tools.scheduling.min_cost_schedule(instance, cost_fn, ...)` (v0.2.0a6, a9). HPC scheduling end-to-end with per-edge restrictions (allowed_machines, time_windows, forbidden_edges). Worked example: PWA SWF traces in `examples/10-tropical-optimisation/`.
+- `holant_tools.network_flow.min_cost_flow(instance)` (v0.2.0a10). Bipartite supply-demand transportation problem with auto-dispatch (token reduction or NetworkX based on capacity constraints). Worked example: 3-factory × 4-warehouse in `examples/11-network-flow/`.
+- `holant_tools.rostering.min_cost_roster(instance, preference_fn)` (v0.2.0a11). Workforce rostering with certifications, max-shifts, unavailability. Worked example: 5-nurse 6-shift weekly roster in `examples/12-rostering/`.
+- `holant_tools.mdm.min_cost_dedup(instance, similarity_fn)` (v0.2.0a12). MDM entity resolution with per-entity cardinality caps. Worked example: 8-customer bank dedup in `examples/13-mdm/`.
+
+**Theorem-side companion** (admissibility-geometry private research repo): v0.2.0a2 conservation→rank-1 theorem (sufficient direction + classification of 0/1-valued symmetric rank-1 signatures into 12 conservation-class families for n ≥ 4). Not in this public package; cited from the README's 28-orders-of-magnitude empirical claim.
+
+### Tests
+
+**177 tests total**, all passing. Coverage: signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow + rostering + MDM.
+
+### Optional dependency
+
+- **NetworkX** (≥ 2.6) is an optional dependency, enabling the polynomial-time non-bipartite tropical Pfaffian (Edmonds via `nx.max_weight_matching`) and the capacity-constrained `min_cost_flow` dispatch. Install via `pip install 'holant-tools[networkx]'`. Without NetworkX, the bipartite Hungarian path still works and enables `min_cost_schedule` / `min_cost_flow` / `min_cost_roster` / `min_cost_dedup` for the unconstrained-capacity bipartite cases.
+
+### Honest scope (still alpha-level capability flagged)
+
+- **Non-concave / `+inf`-bearing tropical matchgate rank**: research-grade open problem. v0.2 ships the concave-piecewise-linear case only.
+- **Tropical field-extension distance**: no clean analogue (tropical is a semiring not a field).
+- **General precedence DAGs and same-machine-exclusion pairs for optimisation**: deferred; v0.1.10 counting path handles these via NAND signatures but the tropical analogue breaks the polynomial-time bound.
+- **Encoding rewrite engine** (auto-detect rank-1 sub-structures, paper 1 Stage 2): v0.3 research direction.
+- **CP-SAT / Gurobi diagnostic-layer integration**: v0.3 research direction.
+
+### What's next (v0.3 line)
+
+- **Encoding rewrite engine** — Stage 2 of the encoding-discovery research programme. Auto-detect conservation structure in user input + rewrite to target-form instances.
+- **CP-SAT / Gurobi integration** — diagnostic-layer presolve as a preflight pass for industrial solvers (the upstream-of-the-solver pattern from `admissibility-geometry/FUTURE_DIRECTIONS.md`).
+- **Non-symmetric matchgate signatures arity ≥ 5** — full general Grassmann–Plücker framework.
+- **Multi-chart coverage of M** — second chart for the basis manifold.
+- **Holant\* / Holant^c variants** — auxiliary signature support.
+
+Version bumped to **0.2.0**.
+
 ## [0.2.0a12] — 2026-05-25
 
 Two new domain modules — **rostering** and **MDM** (entity resolution) — completing the application-side coverage of the v0.2 line. The same `min_cost_flow` kernel (v0.2.0a10) handles workforce rostering with certifications + preferences (v0.2.0a11) and regulatory MDM with cardinality caps (v0.2.0a12). Engineering glue, not new algorithmic capability; the value is the domain-natural API surfacing the framework's structural advantage to non-scheduling application domains.

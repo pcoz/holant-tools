@@ -15,6 +15,10 @@ Worked examples for `holant-tools`, organised by application area. Each subfolde
 | 7 | [`07-structural-fingerprint/`](07-structural-fingerprint/) | The v0.1.5 four-coordinate apparatus: matchgate rank, sum-of-Pfaffians, field-extension distance, sub-signature coverage | §1, §6 |
 | 8 | [`08-scheduling-adapter/`](08-scheduling-adapter/) | `SchedulingInstance` → Holant configuration → instance-level coordinates | §6, §7 |
 | 9 | [`09-swf-parser/`](09-swf-parser/) | Parallel Workloads Archive scan: empirical results on KTH-SP2 + HPC2N; the 28-orders-of-magnitude time-slot win | §6, §7, §8 |
+| 10 | [`10-tropical-optimisation/`](10-tropical-optimisation/) | Tropical (min, +) Holant kernel: polymorphic Pfaffian, Hungarian dispatch, end-to-end PWA → minimum-cost schedule (v0.2 line) | §8, §9 |
+| 11 | [`11-network-flow/`](11-network-flow/) | Transportation problem domain module: factory → warehouse with cost matrix and capacities (v0.2.0a10) | §10 |
+| 12 | [`12-rostering/`](12-rostering/) | Weekly nurse roster with certifications, preferences, unavailability (v0.2.0a11) | §10, §11 |
+| 13 | [`13-mdm/`](13-mdm/) | Master Data Management entity-resolution / dedup with regulatory cardinality (v0.2.0a12) | §10, §11 |
 
 ## Reading order
 
@@ -26,7 +30,9 @@ If you have an hour: continue with `03-perfect-matchings/` (FKT + Galluccio–Lo
 
 If you care about **scheduling specifically**: walk the **06 → 07 → 08 → 09** thread. Example 06 establishes the matchgate corner for bipartite assignment (capacity 1, planar). Example 07 introduces the four structural-fingerprint coordinates that quantify deviation from that corner. Example 08 lifts those coordinates to instance level via a `SchedulingInstance` adapter. Example 09 applies the apparatus to **real Parallel Workloads Archive traces** (KTH-SP2, HPC2N) and demonstrates the v0.1.9 time-slot encoding's 28-orders-of-magnitude reduction in evaluation cost. This thread is the headline empirical content of the package.
 
-If you care about **quantum simulation**: example 04 covers the free-fermion / matchgate quantum-circuit simulator with full Pauli-string observables and a Trotterised transverse-field Ising chain X-X correlator demo at $n = 20$ qubits.
+If you care about **quantum simulation**: example 04 covers the free-fermion / matchgate quantum-circuit simulator with full Pauli-string observables and a Trotterised transverse-field Ising chain X-X correlator demo at n = 20 qubits.
+
+If you care about **optimisation** (not just counting): walk the **10 → 11 → 12 → 13** thread. Example 10 covers the tropical (min, +) Holant kernel and the end-to-end `min_cost_schedule` pipeline (HPC scheduling). Example 11 re-exposes the same kernel as `min_cost_flow` (transportation, supply-demand). Example 12 adds workforce-rostering vocabulary (`min_cost_roster`). Example 13 covers MDM entity resolution with regulatory cardinality caps (`min_cost_dedup`). The four domain APIs share the same Hungarian / Edmonds kernel; the v0.2 line is the optimisation arc.
 
 If you have specific applied interests: jump to the relevant section of [holant-tools-applications.md](../docs/holant-tools-applications.md):
 
@@ -39,6 +45,7 @@ If you have specific applied interests: jump to the relevant section of [holant-
 - tractable CSP design → §7
 - algorithm portfolios → §8
 - scheduling and the structural-fingerprint coordinates → §9 *(v0.1.9 addition)*
+- tropical optimisation: argmin via semiring choice → §10 *(v0.2 line)*
 
 ## JSON input format
 

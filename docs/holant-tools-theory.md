@@ -203,13 +203,17 @@ $$
 $$T \leq \left(\prod_v r_v\right) \cdot 4^g \cdot O(p^d) \cdot 2^{(1-c) V} \cdot \mathrm{poly}(n),$$
 is a structural bound on the *number of Pfaffian evaluations* required by the sum-of-Pfaffians construction. The bound is semiring-agnostic: replace standard-Pfaffian with tropical-Pfaffian, the same factorisation holds for the tropical version, and exact-polynomial-time *optimisation* follows from bounded coordinates under the tropical refinement.
 
-**v0.2.0a1 ships:**
+**v0.2 ships** (alphas v0.2.0a1–a12, consolidated as the v0.2 line):
 
 - `holant_tools.semiring.Semiring`, `StandardSemiring`, `TropicalMinPlusSemiring`.
-- `pfaffian(M, semiring=...)` — polymorphic dispatch. Standard path is the v0.1.x Parlett–Reid skew-LDLT (O(n³)); tropical path is a smoke implementation by recursive enumeration over perfect matchings (O((n−1)!!)).
-- Worked example: `examples/10-tropical-optimisation/hpc_assignment_min_makespan.py`.
+- `pfaffian(M, semiring=...)` — polymorphic dispatch with full polynomial-time tropical path: Hungarian (Jonker–Volgenant) for bipartite, Edmonds' blossom (via NetworkX) for non-bipartite, enumeration fallback. O(n³) for the polynomial cases.
+- Polymorphic `holant_sum_of_pfaffians`, `holant_genus_g`, `holant_planar` — multilinear evaluator polymorphic over semiring.
+- `tropical_matchgate_rank` — finite-valued concave-piecewise-linear case (the natural tropical-Form-1 representable family).
+- `compile_to_holant_time_slot_weighted`, `min_cost_schedule`, `tropical_instance_coordinates` — end-to-end weighted-signature scheduling pipeline with per-edge restrictions.
+- Domain modules: `network_flow`, `rostering`, `mdm`.
+- Worked examples: `examples/10-tropical-optimisation/`, `examples/11-network-flow/`, `examples/12-rostering/`, `examples/13-mdm/`.
 
-The smoke implementation is *correct*; it is not yet polynomial-time. The polynomial-time tropical Pfaffian for the planar / bipartite case, polymorphic tropical `sum_of_pfaffians`, and tropical `matchgate_rank` (Hankel-rank over the tropical semiring) are v0.2.x deliverables.
+The (δ) kernel arc is structurally complete: every planar matchgate Holant network gets polynomial-time tropical evaluation, and the four-coordinate apparatus is polymorphic across counting (standard semiring) and optimisation (tropical semiring).
 
 ## 11. Scope and roadmap
 
@@ -220,14 +224,15 @@ The smoke implementation is *correct*; it is not yet polynomial-time. The polyno
 - Galluccio–Loebl Holant evaluator for genus-$g$ matchgate networks.
 - Hardness-candidate screening.
 
-**v0.2 partial (shipped):**
+**v0.2 ships** (alphas v0.2.0a1–a12, see CHANGELOG):
 
-- v0.2.0a1: tropical Holant kernel — polymorphic Pfaffian + (min, +) semiring. Smoke implementation.
+- Tropical Holant kernel + polymorphic four-coordinate apparatus.
+- Polynomial-time tropical Pfaffian (Hungarian for bipartite, Edmonds for non-bipartite via optional NetworkX).
+- Polymorphic `sum_of_pfaffians`, `genus_g`, and `matchgate_rank` (concave-piecewise-linear case).
+- End-to-end domain modules: scheduling, network flow, rostering, MDM.
 
-**v0.2 roadmap (selected):**
+**v0.3 roadmap (selected):**
 
-- Polynomial-time tropical Pfaffian (Hungarian / tropical Plücker), polymorphic tropical `sum_of_pfaffians`, and tropical `matchgate_rank`. Promotes v0.2.0a1's smoke implementation to industrial use.
-- Weighted-signature scheduling compiler: extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end.
 - Non-symmetric arity ≥ 5 via the full general Grassmann–Plücker framework.
 - Multi-chart $\mathcal{M}$ coverage (the second chart $\beta = \begin{pmatrix} 1 & u \\ w & 1 \end{pmatrix}$ contains the standard basis at $(u, w) = (0, 0)$; needed for full coverage of non-symmetric signatures whose realising basis falls outside the first chart).
 - Holant$^*$ / Holant$^c$ variants — auxiliary signatures available, expanding the problem class.
