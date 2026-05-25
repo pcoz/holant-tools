@@ -64,8 +64,9 @@ See `ADMISSIBILITY_AS_FRAME.md` for the broader frame.
 """
 
 from __future__ import annotations
+import math
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from sympy import Matrix, sympify, S
 
@@ -237,4 +238,182 @@ def matchgate_rank(sigma: Signature, max_rank: Optional[int] = None) -> Matchgat
         order=hr,
         recurrence=recurrence,
         status="computed",
+    )
+
+
+# ---------------------------------------------------------------------------
+# v0.2.0a7: tropical matchgate rank
+# ---------------------------------------------------------------------------
+#
+# For a *weighted* symmetric signature interpreted under the tropical (min, +)
+# semiring, the tropical matchgate rank is the minimum number of "tropical
+# matchgate" components needed to express the signature as a tropical sum.
+#
+# A "tropical matchgate component" of arity n is a linear function of Hamming
+# weight: L(w) = alpha + beta * w  for constants alpha, beta. (This is the
+# tropicalisation of standard-basis Form-1: sigma_w = c * lambda^w becomes
+# log_tropical c + w * log_tropical lambda under semiring change.)
+#
+# A signature sigma is expressible as a tropical sum of k lines iff
+#     sigma_w = min_{j=1..k} (alpha_j + beta_j * w)  for all w.
+# This is exactly the *lower envelope* of k lines, which equals sigma iff
+# sigma is **concave** as a function of w (slopes non-increasing).
+#
+# Therefore:
+#   tropical_matchgate_rank(sigma) = number of distinct linear segments in
+#                                    the concave-piecewise-linear
+#                                    interpretation of sigma
+# IFF sigma is concave; +inf otherwise (genuinely undefined under tropical
+# line decomposition).
+#
+# Scope:
+#
+# - This function targets the **finite-valued weighted-signature case**
+#   introduced by v0.2.0a6's `compile_to_holant_time_slot_weighted`. Signatures
+#   with `math.inf` entries (the standard tropical encoding of 0/1
+#   admissibility constraints like AT_MOST_1, EXACT_1) are NOT supported here
+#   -- they are not concave-piecewise-linear and their tropical line
+#   decomposition is genuinely +inf. Use the standard `matchgate_rank` and
+#   `signature_coverage` for those.
+#
+# - The non-concave finite case ALSO returns +inf, honestly: a sequence that
+#   goes up then down (rectified linear units, etc.) cannot be written as
+#   min of finite lines.
+#
+# - For concave finite sequences, the function returns the rank exactly and
+#   provides the line decomposition as a witness.
+
+
+@dataclass
+class TropicalMatchgateRankResult:
+    """Result of a tropical matchgate-rank computation.
+
+    Attributes:
+        rank: number of tropical-line components needed. `math.inf` if the
+            input is not concave-piecewise-linear (genuinely undefined).
+        is_concave: True iff the input is concave (slopes non-increasing).
+            False ⇒ rank is +inf.
+        lines: list of (intercept, slope) pairs (alpha_j, beta_j) such that
+            sigma_w = min_j (alpha_j + beta_j * w). Empty if rank is +inf or
+            the input is empty. Each line is "tight" at one or more values
+            of w.
+        breakpoints: list of w-values where the dominant line changes.
+            len(breakpoints) = rank - 1 for finite rank.
+        has_infinite_entry: True iff any input value is +inf (or -inf).
+            When True, rank defaults to +inf and the line decomposition
+            is not attempted.
+    """
+
+    rank: float  # int or math.inf
+    is_concave: bool
+    lines: List[Tuple[float, float]]
+    breakpoints: List[int]
+    has_infinite_entry: bool
+
+
+def tropical_matchgate_rank(values: Sequence[float]) -> TropicalMatchgateRankResult:
+    """Tropical (min, +) matchgate rank of a symmetric signature.
+
+    For a finite-valued symmetric signature ``values = (v_0, v_1, ..., v_n)``,
+    the tropical matchgate rank is the minimum number of tropical-line
+    components ``L_j(w) = alpha_j + beta_j * w`` whose tropical sum (= min)
+    equals the value sequence:
+
+        v_w = min_j (alpha_j + beta_j * w)   for all w in 0..n.
+
+    This is well-defined and finite **iff** the sequence is concave
+    (slopes ``v_{w+1} - v_w`` are non-increasing). For non-concave finite
+    sequences, the tropical rank is genuinely +inf.
+
+    Args:
+        values: iterable of numeric values. Length n+1 represents an arity-n
+            signature.
+
+    Returns:
+        TropicalMatchgateRankResult with the rank, concavity flag, the line
+        decomposition as (intercept, slope) pairs, and the breakpoints.
+
+    Examples:
+        >>> tropical_matchgate_rank([3, 3, 3, 3]).rank   # constant
+        1
+        >>> tropical_matchgate_rank([0, 1, 2, 3]).rank   # linear
+        1
+        >>> tropical_matchgate_rank([0, 1, 1, 0]).rank   # 3-piece concave
+        3
+        >>> import math
+        >>> tropical_matchgate_rank([0, 1, 0, 1]).rank   # non-concave
+        inf
+        >>> tropical_matchgate_rank([0, float('inf'), 0]).has_infinite_entry
+        True
+
+    See `holant_tools.matchgate_rank` (the standard-semiring version) for the
+    Hankel-rank-based computation suitable for 0/1-valued (admissibility-
+    constraint) signatures.
+    """
+    vals = list(values)
+    n_plus_1 = len(vals)
+
+    if n_plus_1 == 0:
+        return TropicalMatchgateRankResult(
+            rank=0, is_concave=True, lines=[], breakpoints=[],
+            has_infinite_entry=False,
+        )
+
+    has_inf = any(
+        (isinstance(v, float) and (math.isinf(v) or math.isnan(v))) for v in vals
+    )
+    if has_inf:
+        return TropicalMatchgateRankResult(
+            rank=math.inf, is_concave=False, lines=[], breakpoints=[],
+            has_infinite_entry=True,
+        )
+
+    if n_plus_1 == 1:
+        # Single value, single constant line v = vals[0].
+        return TropicalMatchgateRankResult(
+            rank=1, is_concave=True,
+            lines=[(float(vals[0]), 0.0)],
+            breakpoints=[],
+            has_infinite_entry=False,
+        )
+
+    # Slopes between consecutive values.
+    slopes = [float(vals[i + 1] - vals[i]) for i in range(n_plus_1 - 1)]
+
+    # Concave iff slopes are non-increasing.
+    if any(slopes[i] < slopes[i + 1] - 1e-12 for i in range(len(slopes) - 1)):
+        return TropicalMatchgateRankResult(
+            rank=math.inf, is_concave=False, lines=[], breakpoints=[],
+            has_infinite_entry=False,
+        )
+
+    # Concave: each distinct slope-run corresponds to one tropical line.
+    # Walk the slopes, accumulating distinct values; for each distinct slope,
+    # construct the line L(w) = intercept + slope * w that is tight on that run.
+    lines: List[Tuple[float, float]] = []
+    breakpoints: List[int] = []
+    current_slope = slopes[0]
+    run_start_idx = 0  # the value-index where this slope-run began
+    for i in range(1, len(slopes)):
+        if abs(slopes[i] - current_slope) > 1e-12:
+            # Slope change. The line for the run that just ended is the one
+            # passing through (run_start_idx, vals[run_start_idx]) with slope
+            # `current_slope`. Intercept = vals[run_start_idx] - current_slope * run_start_idx.
+            intercept = float(vals[run_start_idx]) - current_slope * run_start_idx
+            lines.append((intercept, current_slope))
+            # The slope changes between values i and i+1, so the breakpoint
+            # (the w at which the dominant line changes) is at w = i.
+            breakpoints.append(i)
+            current_slope = slopes[i]
+            run_start_idx = i
+    # Final segment.
+    intercept = float(vals[run_start_idx]) - current_slope * run_start_idx
+    lines.append((intercept, current_slope))
+
+    return TropicalMatchgateRankResult(
+        rank=len(lines),
+        is_concave=True,
+        lines=lines,
+        breakpoints=breakpoints,
+        has_infinite_entry=False,
     )

@@ -2,6 +2,59 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a7] — 2026-05-25
+
+Completes the **structural-fingerprint coordinates for tropical evaluation**. v0.1.5 shipped four standard-semiring coordinates (matchgate rank, sum-of-Pfaffians, field-extension distance, sub-signature coverage); v0.2.0a5 lifted sum-of-Pfaffians to polymorphic; this release adds **tropical `matchgate_rank`** — the analogous Hankel-rank-style coordinate for the tropical (min, +) semiring. With it, the four-coordinate apparatus now operates uniformly across counting (standard) and optimisation (tropical) on the weighted-signature class introduced by v0.2.0a6.
+
+### Added — `holant_tools.matchgate_rank.tropical_matchgate_rank`
+
+```python
+def tropical_matchgate_rank(values: Sequence[float]) -> TropicalMatchgateRankResult
+```
+
+Returns the **minimum number of tropical-line components** ``L_j(w) = alpha_j + beta_j * w`` whose tropical sum (= min over the lines) equals the given symmetric-signature value sequence:
+
+```
+v_w = min_j (alpha_j + beta_j * w)   for w = 0, 1, ..., n
+```
+
+This is the tropicalisation of standard-basis Form-1: a standard Form-1 component `sigma_w = c * lambda^w` becomes a tropical line `log c + w * log lambda` under semiring change. The number of components needed equals the **number of concave-piecewise-linear segments** in the sequence.
+
+**Implementation** (`O(n)`): walk the slope sequence ``v_{w+1} - v_w``; concave iff slopes are non-increasing; rank = number of distinct slopes; line decomposition is the corresponding intercept-slope pairs.
+
+**The result includes** `rank`, `is_concave`, `lines` (intercept-slope pairs), `breakpoints` (w-values where the dominant line changes), and `has_infinite_entry`.
+
+### Honest scope (the genuine technical content)
+
+- **Concave-piecewise-linear case only.** For non-concave finite-valued sequences (V-shaped, oscillating, etc.), the tropical rank is genuinely **+∞** under the tropical-line decomposition — the function returns `rank=math.inf` with `is_concave=False` and an empty line list. This is *not* a deficiency of the implementation; it is the correct algebraic answer. Tropical lines cannot express non-concave sequences as a min.
+- **Sequences with `math.inf` entries** (the standard tropical encoding of admissibility constraints like AT_MOST_1, EXACT_1) are flagged with `has_infinite_entry=True` and `rank=math.inf`. For these, use the standard `matchgate_rank` (Hankel-rank based) and `signature_coverage` (0/1 indicator) — those are the right tools for 0/1 admissibility structure. Tropical `matchgate_rank` targets the **finite-valued weighted-signature case** introduced by v0.2.0a6's `compile_to_holant_time_slot_weighted`.
+
+### Tests
+
+- 7 new tests covering: constant (rank 1), linear (rank 1), 2-piece concave, 3-piece concave (with explicit decomposition verification), non-concave (rank = +∞), `math.inf` entries (flagged), empty / single-value edge cases, **50 random concave trials with full decomposition verification** (min over reported lines must equal the input at every value of w). **150 tests total**, all passing.
+
+### Where this fits
+
+The structural-fingerprint apparatus is now polymorphic:
+
+| Coordinate | Standard (counting) | Tropical (optimisation) |
+|---|---|---|
+| Matchgate rank | `matchgate_rank` (v0.1.5) | `tropical_matchgate_rank` (**v0.2.0a7**, finite case) |
+| Sum-of-Pfaffians | `holant_sum_of_pfaffians` (v0.1.5) | `holant_sum_of_pfaffians(..., semiring=...)` (v0.2.0a5) |
+| Field-extension distance | `field_extension_distance` (v0.1.5) | (no clean tropical analogue — semiring not field) |
+| Sub-signature coverage | `signature_coverage` (v0.1.5) | works as-is (0/1 indicator) |
+
+Three of the four lift cleanly. The fourth (field-extension distance) does not have a natural tropical analogue because tropical (min, +) is a semiring not a field — there is no field-extension structure to take a distance over.
+
+### What's next (v0.2.x continuation)
+
+- **`tropical_instance_coordinates`** — lift `instance_coordinates` (v0.1.5) to compute the polymorphic four-coordinate apparatus on a `SchedulingInstance` in one call. Currently the tropical coordinates are computable component-by-component but not bundled.
+- **Weighted precedence / exclusion** in `compile_to_holant_time_slot_weighted` — extends v0.2.0a6's assignment + capacity to the full HPC primitive set.
+- **Encoding rewrite engine (v0.2.1)** — auto-detect rank-1 sub-structures via the (now polymorphic) four-coordinate apparatus.
+- **Domain modules** (`network_flow`, `rostering`, `mdm`) — end-to-end glue for non-scheduling problem domains.
+
+Version bumped to 0.2.0a7.
+
 ## [0.2.0a6] — 2026-05-25
 
 **Closes the end-to-end optimisation pipeline.** The (δ) admissibility-geometry kernel arc was structurally complete at v0.2.0a5 — every planar matchgate Holant network was polynomial-time tropically evaluable. v0.2.0a6 ships the *application-side* glue: a **weighted-signature time-slot compiler** that takes a `SchedulingInstance` + cost function and a **`min_cost_schedule`** end-to-end function that returns the exact polynomial-time minimum-cost schedule. The pipeline `SWF trace → SchedulingInstance → weighted compile → tropical Pfaffian → min-cost schedule` now runs end-to-end on real PWA archive traces.

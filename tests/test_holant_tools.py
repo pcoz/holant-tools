@@ -2091,6 +2091,122 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a7_tropical_matchgate_rank_constant():
+    """Constant sequence has rank 1 (single horizontal line)."""
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    r = tropical_matchgate_rank([3, 3, 3, 3])
+    assert r.rank == 1
+    assert r.is_concave
+    assert r.lines == [(3.0, 0.0)]
+    assert r.breakpoints == []
+    print("  test_v020a7_tropical_matchgate_rank_constant: OK")
+
+
+def test_v020a7_tropical_matchgate_rank_linear():
+    """Linear sequence has rank 1 (single sloped line)."""
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    r = tropical_matchgate_rank([0, 1, 2, 3])
+    assert r.rank == 1
+    assert r.lines == [(0.0, 1.0)]
+    # Decreasing linear
+    r = tropical_matchgate_rank([5, 3, 1, -1])
+    assert r.rank == 1
+    assert r.lines == [(5.0, -2.0)]
+    print("  test_v020a7_tropical_matchgate_rank_linear: OK")
+
+
+def test_v020a7_tropical_matchgate_rank_concave_3_piece():
+    """3-piece concave sequence: lines decompose correctly."""
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    vals = [0, 1, 1, 0]
+    r = tropical_matchgate_rank(vals)
+    assert r.rank == 3
+    assert r.is_concave
+    assert len(r.lines) == 3
+    assert r.breakpoints == [1, 2]
+    # Verify the decomposition: min over lines == sequence
+    for w in range(len(vals)):
+        envelope_min = min(a + b * w for (a, b) in r.lines)
+        assert envelope_min == vals[w], (
+            f"at w={w}: min of lines = {envelope_min}, expected {vals[w]}"
+        )
+    print(f"  test_v020a7_tropical_matchgate_rank_concave_3_piece: OK (lines={r.lines})")
+
+
+def test_v020a7_tropical_matchgate_rank_non_concave_is_inf():
+    """V-shaped (non-concave) sequence: rank = +inf."""
+    import math
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    r = tropical_matchgate_rank([0, 1, 0, 1])
+    assert r.rank == math.inf
+    assert not r.is_concave
+    assert r.lines == []
+    print("  test_v020a7_tropical_matchgate_rank_non_concave_is_inf: OK")
+
+
+def test_v020a7_tropical_matchgate_rank_with_infinite_entry():
+    """+inf entry triggers has_infinite_entry; rank defaults to +inf."""
+    import math
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    r = tropical_matchgate_rank([0, math.inf, 0])
+    assert r.has_infinite_entry
+    assert r.rank == math.inf
+    print("  test_v020a7_tropical_matchgate_rank_with_infinite_entry: OK")
+
+
+def test_v020a7_tropical_matchgate_rank_edge_cases():
+    """Empty and single-value sequences."""
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    # Empty
+    r = tropical_matchgate_rank([])
+    assert r.rank == 0
+    assert r.lines == []
+    # Single value
+    r = tropical_matchgate_rank([7])
+    assert r.rank == 1
+    assert r.lines == [(7.0, 0.0)]
+    print("  test_v020a7_tropical_matchgate_rank_edge_cases: OK")
+
+
+def test_v020a7_tropical_matchgate_rank_decomposition_verifies():
+    """For all concave inputs in a varied set, the decomposition must satisfy
+    sequence = min over lines at every point."""
+    import random
+    from holant_tools.matchgate_rank import tropical_matchgate_rank
+    random.seed(2026)
+    n_trials = 0
+    n_concave = 0
+    for _ in range(50):
+        n = random.randint(3, 8)
+        # Build a random concave sequence: pick non-increasing slopes, integrate
+        n_segments = random.randint(1, n)
+        slopes_pool = sorted([random.randint(-5, 5) for _ in range(n_segments)], reverse=True)
+        vals = [random.randint(-10, 10)]
+        segment_lengths = [1] * n_segments
+        for _ in range(n - n_segments):
+            segment_lengths[random.randint(0, n_segments - 1)] += 1
+        slope_idx = 0
+        remaining_in_segment = segment_lengths[0]
+        for _ in range(n):
+            vals.append(vals[-1] + slopes_pool[slope_idx])
+            remaining_in_segment -= 1
+            if remaining_in_segment == 0 and slope_idx + 1 < n_segments:
+                slope_idx += 1
+                remaining_in_segment = segment_lengths[slope_idx]
+        r = tropical_matchgate_rank(vals)
+        if r.is_concave:
+            n_concave += 1
+            for w in range(len(vals)):
+                envelope_min = min(a + b * w for (a, b) in r.lines)
+                assert envelope_min == vals[w], (
+                    f"vals={vals}, lines={r.lines}, w={w}: "
+                    f"min={envelope_min}, expected {vals[w]}"
+                )
+        n_trials += 1
+    print(f"  test_v020a7_tropical_matchgate_rank_decomposition_verifies: OK "
+          f"({n_concave}/{n_trials} trials concave; all decompositions verified)")
+
+
 def test_v020a6_weighted_compile_basic():
     """Weighted compilation produces correct cost matrix dimensions and values."""
     from holant_tools.scheduling import (
@@ -2488,7 +2604,15 @@ def run_all():
     test_v020a6_min_cost_schedule_infeasible_too_many_jobs()
     test_v020a6_min_cost_schedule_perfect_match()
     test_v020a6_min_cost_schedule_empty_instance()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6).")
+    print(" v0.2.0a7 -- tropical matchgate rank (concave-piecewise-linear case):")
+    test_v020a7_tropical_matchgate_rank_constant()
+    test_v020a7_tropical_matchgate_rank_linear()
+    test_v020a7_tropical_matchgate_rank_concave_3_piece()
+    test_v020a7_tropical_matchgate_rank_non_concave_is_inf()
+    test_v020a7_tropical_matchgate_rank_with_infinite_entry()
+    test_v020a7_tropical_matchgate_rank_edge_cases()
+    test_v020a7_tropical_matchgate_rank_decomposition_verifies()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6 + v0.2.0a7).")
 
 
 if __name__ == "__main__":

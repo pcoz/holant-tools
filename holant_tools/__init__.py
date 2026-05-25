@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a6"
+__version__ = "0.2.0a7"
 
 from .semiring import (
     Semiring,
@@ -132,6 +132,9 @@ from .matchgate_rank import (
     MatchgateRankResult,
     hankel_matrix,
     matchgate_rank,
+    # v0.2.0a7: tropical matchgate rank for finite-valued weighted signatures
+    TropicalMatchgateRankResult,
+    tropical_matchgate_rank,
 )
 from .coverage import (
     SignatureCoverageResult,
@@ -273,6 +276,9 @@ __all__ = [
     "MatchgateRankResult",
     "hankel_matrix",
     "matchgate_rank",
+    # v0.2.0a7 (tropical matchgate rank, concave-piecewise-linear case)
+    "TropicalMatchgateRankResult",
+    "tropical_matchgate_rank",
     "holant_sum_of_pfaffians",
     "holant_sum_of_genus_g",
     "FieldExtensionDistanceResult",
