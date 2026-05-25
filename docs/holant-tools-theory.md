@@ -1,6 +1,6 @@
 # Matchgate-Holant tractability: the SRP decision procedure
 
-**`holant-tools` v0.1.10 — companion paper to the implementation.**
+**`holant-tools` v0.3.0 — companion paper to the implementation.**
 
 *Author: Edward Chalk (sapientronic.ai). Released under the holant-tools license; see `LICENSE`.*
 
@@ -30,7 +30,7 @@ We work in a single open chart. By row-scaling, we may assume $n_0 = n_1 = 1$ (t
 
 $$\beta(u, v) = \begin{pmatrix} 1 & u \\ 1 & v \end{pmatrix}, \quad u \ne v.$$
 
-The complement (bases where $n_0 = 0$ or $n_1 = 0$) is a measure-zero subset of $\mathcal{M}$. For symmetric signatures, the realizability subvarieties generically intersect this chart, so single-chart coverage is operationally adequate. For non-symmetric signatures, the chart-coverage gap is more consequential and is documented as a v0.1 limitation; multi-chart support is planned for v0.2.
+The complement (bases where $n_0 = 0$ or $n_1 = 0$) is a measure-zero subset of $\mathcal{M}$. For symmetric signatures, the realizability subvarieties generically intersect this chart, so single-chart coverage is operationally adequate. For non-symmetric signatures, the chart-coverage gap is more consequential. **v0.3.0a1 ships multi-chart support** (`srp_solve_multi_chart`): the secondary chart $\beta = [[u, 1], [v, 1]]$ covers the complement of the primary chart, and the solver tries both in sequence.
 
 ## 3. The Theorem 2.5 realizability criterion
 
@@ -113,7 +113,7 @@ $$\tau_1 \tau_3 - \tau_1 \tau_3 + \tau_1 \tau_3 - \tau_1 \tau_3 = 0,$$
 
 identically. So the odd-parity matchgate identity imposes no constraint on symmetric inputs; this is why the symmetric-only solver of §§3–5 never needed it. The identity *bites* exactly on genuinely asymmetric arity-4 odd-parity signatures, which is the new content v0.1 of `holant-tools` adds beyond Cai–Lu's symmetric-only setting.
 
-For arity ≥ 5, multiple independent matchgate identities arise; their full enumeration via Grassmann–Plücker on the augmented framework is planned for v0.2.
+For arity ≥ 5, multiple independent matchgate identities arise; their enumeration via Grassmann–Plücker on the augmented framework **ships in v0.3.0a0 + v0.3.0a2**: `matchgate_identities_arity_n_even/_odd` produces the standard Plücker enumeration, and `matchgate_identity_augmented_weight_1_arity_n_odd` adds the most-important augmented-Pfaffian identity (a strict tightening over standard Plücker alone, which still over-approximates the true realisability locus at arity ≥ 5 odd). Higher-order augmented-Pfaffian relations remain research-grade.
 
 ## 7. Worked example: Cai–Lu §5.1 reproduced
 
@@ -151,7 +151,7 @@ Here $\mathrm{Spin}(\Sigma_g) \cong H^1(\Sigma_g; \mathbf{Z}/2) \cong (\mathbf{Z
 
 Three even and one odd, with the odd carrying the negative sign. The formula reduces to a single Pfaffian for genus 0 (planar matchgate FKT) and to the four-term signed sum above for genus 1 (the torus).
 
-The evaluator takes Kasteleyn-oriented matrices as input; automatic construction of these matrices from a graph + surface-embedding specification is a v0.2 feature. The architectural separation is clean: the **realisability** layer (SRP on $\mathcal{M}$) is genus-agnostic — the basis manifold and per-signature subvarieties are the same for any genus — while the **evaluation** layer (Holant computation) gains the factor $2^{2g}$ at genus $g$. Polynomial-time tractability of the evaluation layer requires $2^{2g} = \mathrm{poly}(n)$, i.e., $g = O(\log n)$.
+The evaluator takes Kasteleyn-oriented matrices as input; automatic construction of these matrices from a graph + surface-embedding specification is a v0.4 feature (a v0.2 placeholder ship is no longer planned). The architectural separation is clean: the **realisability** layer (SRP on $\mathcal{M}$) is genus-agnostic — the basis manifold and per-signature subvarieties are the same for any genus — while the **evaluation** layer (Holant computation) gains the factor $2^{2g}$ at genus $g$. Polynomial-time tractability of the evaluation layer requires $2^{2g} = \mathrm{poly}(n)$, i.e., $g = O(\log n)$.
 
 ## 9. Hardness-candidate recognition
 
@@ -231,14 +231,23 @@ The (δ) kernel arc is structurally complete: every planar matchgate Holant netw
 - Polymorphic `sum_of_pfaffians`, `genus_g`, and `matchgate_rank` (concave-piecewise-linear case).
 - End-to-end domain modules: scheduling, network flow, rostering, MDM.
 
-**v0.3 roadmap (selected):**
+**v0.3 ships** (alphas v0.3.0a0–a6, consolidated as the v0.3 line):
 
-- Non-symmetric arity ≥ 5 via the full general Grassmann–Plücker framework.
-- Multi-chart $\mathcal{M}$ coverage (the second chart $\beta = \begin{pmatrix} 1 & u \\ w & 1 \end{pmatrix}$ contains the standard basis at $(u, w) = (0, 0)$; needed for full coverage of non-symmetric signatures whose realising basis falls outside the first chart).
-- Holant$^*$ / Holant$^c$ variants — auxiliary signatures available, expanding the problem class.
+- Non-symmetric arity ≥ 5 via the general Grassmann–Plücker framework (`matchgate_identities_arity_n_even`/`_odd`) plus the augmented-Pfaffian weight-1 identity at arity ≥ 5 odd parity (the most-important identity from the augmented-Kasteleyn framework; higher-order augmented relations remain research-grade).
+- Multi-chart $\mathcal{M}$ coverage. Primary chart $\beta = [[1, u], [1, v]]$ + secondary chart $\beta = [[u, 1], [v, 1]]$ together cover all of $\mathcal{M}$ except a measure-zero edge case (`srp_solve_multi_chart`).
+- Holant$^c$ variant API (`srp_solve_holant_c`). In the current 2-chart system Holant$^c$ is provably infeasible for any $\mathcal{F}$ — a correct Cai-Lu-Xia dichotomy finding at the matchgate-realisability level. Holant$^*$ remains deferred (requires identity-basis matchgate realisability, a different framework).
+- Planar tropical Pfaffian API (`planar_tropical_pfaffian`). Signpost only: currently dispatches to Edmonds at $O(n^3)$; the Klein 2007 / Borradaile-Klein $O(n^{3/2})$ planar algorithm is future engineering work. The API is stable so downstream code can adopt it today.
+- Encoding-selection diagnostic layer + optional CP-SAT integration (`holant_tools.diagnostic` and `holant_tools.diagnostic_cpsat`). Per-constraint matchgate-rank + monolithic/time-slot/hybrid encoding recommendation. CP-SAT extraction for seven common call patterns.
+- Pattern-rewriting transformer (`rewrite_to_time_slot`, `rewrite_constraints`). Structural blueprint for time-slot rewrites of AT_MOST_K / EXACT_K / AT_LEAST_K / SUM_EQ / ALL_DIFFERENT; all rewritten constraints rank-1 by construction.
+
+**v0.4 roadmap (selected):**
+
+- CP-SAT model construction from the rewrite blueprint (`rewrite_cpsat_model`); requires faithfully copying non-rewritten constraint kinds.
+- Gurobi / MiniZinc / Z3 / DIMACS translation layers — each opens the diagnostic layer to a different audience.
+- Solution-equivalence verifier for rewritten models (sample-based check on original variables, marginalising auxiliaries).
+- Higher-order augmented-Pfaffian Plücker relations for arity ≥ 5 odd (research-grade).
+- Klein 2007 / Borradaile-Klein $O(n^{3/2})$ planar matching algorithm — fills the v0.3.0a4 signpost (multi-month engineering).
 - Automatic Kasteleyn-orientation construction from rotation-system + surface-embedding input.
-- Translation layers from SAT / CSP / MILP common formats to Holant signatures — turning the SRP-decision kernel into an actual constraint-system analyzer.
-- Diagnostic-layer integration with CP-SAT / Gurobi / SLURM — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 **Explicitly out of scope, permanently:**
 

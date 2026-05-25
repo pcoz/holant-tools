@@ -47,6 +47,45 @@ If you have specific applied interests: jump to the relevant section of [holant-
 - scheduling and the structural-fingerprint coordinates → §9 *(v0.1.9 addition)*
 - tropical optimisation: argmin via semiring choice → §10 *(v0.2 line)*
 
+## v0.3 line — no new example directories yet
+
+The v0.3 line ships several new capabilities (multi-chart M coverage, Holant^c variant, non-symmetric arity ≥ 5, planar Pfaffian API, encoding-selection diagnostic + optional CP-SAT integration, pattern-rewriting transformer) but does NOT yet have dedicated `examples/14-*` directories. The features are usable directly via the Python API:
+
+```python
+# Encoding-selection diagnostic (the headline v0.3 practical capability)
+from holant_tools import (
+    ConstraintSpec, diagnose_constraints, rewrite_constraints,
+    AT_MOST_K, EXACT_1,
+)
+constraints = [
+    ConstraintSpec(kind=AT_MOST_K, arity=50, k=25, name="capacity"),
+    ConstraintSpec(kind=EXACT_1, arity=10, name="assignment"),
+]
+diag = diagnose_constraints(constraints)
+print(diag.recommended_encoding)   # 'time_slot'
+print(diag.reasoning)
+rewrite = rewrite_constraints(constraints)
+print(rewrite.rewrite_summary)     # input/output counts + aux booleans
+```
+
+```python
+# Holant^c SRP
+from holant_tools import srp_solve_holant_c_multi_chart, Signature
+sigs = [Signature(values=(1, 0, 1), name="EQ_2")]
+r = srp_solve_holant_c_multi_chart(sigs, modulus=7)
+print(r.feasible, r.notes)  # False; correctly identifies infeasibility under Holant^c
+```
+
+```python
+# Multi-chart SRP
+from holant_tools import srp_solve_multi_chart, Signature
+sigs = [Signature(values=(1, 0, 1), name="EQ_2"), Signature(values=(0, 1, 1, 1), name="OR_3")]
+r = srp_solve_multi_chart(sigs, modulus=7)
+print(r.feasible, r.notes)
+```
+
+Worked example directories for v0.3 features are tracked as a future deliverable (`examples/14-encoding-diagnostic/`, `examples/15-cpsat-integration/`).
+
 ## JSON input format
 
 For signatures-from-file examples, the JSON schema is:

@@ -466,15 +466,15 @@ The time-slot encoding makes **exact polynomial-time counting** available for a 
 
 8. **Reliability / risk in finance / insurance**. Joint default probabilities under correlated structures. Currently copula models with Monte Carlo. Bounded matchgate-rank correlation structures admit exact joint probabilities in polynomial time.
 
-### Diagnostic layer above industrial schedulers
+### Diagnostic layer above industrial schedulers (v0.3.0a5/a6)
 
 The framework operates as a **structural diagnostic layer** above CP-SAT, Gurobi, SLURM — not as a replacement. Six concrete roles for the diagnostic layer:
 
-1. **Encoding-selection presolve**. Measure matchgate-rank under candidate encodings; pick the rank-1 one *before* passing to the solver. Milliseconds of preflight; hours of saved downstream solve time. The v0.1.9 bipartite-vs-time-slot comparison is exactly this kind of diagnosis.
+1. **Encoding-selection presolve**. Measure matchgate-rank under candidate encodings; pick the rank-1 one *before* passing to the solver. Milliseconds of preflight; hours of saved downstream solve time. The v0.1.9 bipartite-vs-time-slot comparison is exactly this kind of diagnosis. **Shipped in v0.3.0a5** via `holant_tools.diagnostic.diagnose_constraints(constraints)`. CP-SAT model extraction via `holant_tools.diagnostic_cpsat.diagnose_cpsat_model(model)` (optional `ortools` dep).
 
-2. **Rank-explosive pattern rewriting**. Detect high-rank patterns (single `AT_MOST_50` on 200 vars) and auto-rewrite to rank-1 equivalents. Same solver, better-structured input.
+2. **Rank-explosive pattern rewriting**. Detect high-rank patterns (single `AT_MOST_50` on 200 vars) and auto-rewrite to rank-1 equivalents. Same solver, better-structured input. **Shipped in v0.3.0a6** via `rewrite_to_time_slot(spec)` and `rewrite_constraints(constraints)` — returns a structural blueprint (`RewriteBlueprint` / `RewriteSetBlueprint`) describing the rewritten constraints, auxiliary variable counts, and linking constraints. Materialising the blueprint into a runnable rewritten CP-SAT model (`rewrite_cpsat_model`) is deferred to v0.4.
 
-3. **Coverage-driven decomposition**. High coverage = "matchgate almost everywhere with structured exceptions." Decompose: Pfaffian counter for the bulk + brute-force for the exceptions + combine.
+3. **Coverage-driven decomposition**. High coverage = "matchgate almost everywhere with structured exceptions." Decompose: Pfaffian counter for the bulk + brute-force for the exceptions + combine. (Available via the `signature_coverage` apparatus; integration with the encoding-selection diagnostic is future work.)
 
 4. **Counting layer that doesn't exist today** — the strongest claim. CP-SAT optimises; it doesn't count solutions in polynomial time. Sum-of-Pfaffians on rank-1 encodings does. Verification, robustness, probabilistic queries — genuinely new capability the existing stack lacks.
 
