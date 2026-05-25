@@ -340,25 +340,45 @@ def arf_invariant_genus_1(theta: SpinStructure) -> int:
 # Galluccio-Loebl Holant evaluation
 # ---------------------------------------------------------------------------
 
-def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int):
+def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
+                   semiring: Semiring = StandardSemiring):
     """Galluccio-Loebl signed sum of Pfaffians over spin structures.
 
-        Holant = (1 / 2^g) * sum_theta Arf(theta) * Pf(M_theta)
+        Holant = (1 / 2^g) * sum_theta Arf(theta) * Pf(M_theta)   [standard]
+
+    Polymorphic over semiring (v0.2.0a5):
+
+    - **Standard semiring** (default): the signed Arf sum above. Returns a
+      sympy expression. Existing v0.3-alpha behaviour, unchanged.
+    - **TropicalMinPlusSemiring**: the Arf signs require an additive
+      inverse, which tropical (min, +) does not have. The natural tropical
+      analogue collapses signs and returns
+          TropHolant = min_theta tropPf(M_theta)
+      i.e., the minimum-cost configuration over all spin structures. The
+      1/2^g normalisation is also dropped in tropical (no scalar division
+      in (min, +)). This is the "best matchgate-network embedding on the
+      genus-g surface" reading; for true counting / partition-function-
+      style genus-g Holant evaluation, use the standard semiring.
 
     Args:
         matrices: dict mapping spin structure (tuple of 2g bits) to its
             Kasteleyn-oriented antisymmetric matrix M_theta. Must contain
             exactly the 2^{2g} expected spin structures.
         genus: genus g of the surface.
+        semiring: the Semiring to evaluate over. Defaults to
+            `StandardSemiring`.
 
     Returns:
-        sympy expression for the Holant.
+        For standard: sympy expression for the Holant.
+        For tropical: the min over spin structures of the tropical
+        Pfaffian of M_theta.
 
     For genus 0, the input dict has one entry under key (); the result is
-    just Pf(M_()) (the FKT planar Pfaffian).
+    just Pf(M_()) (the FKT planar Pfaffian) in both semirings.
 
-    For genus 1, the input dict must have 4 entries; the result is
-    (1/2) * (Arf-signed sum of the 4 Pfaffians).
+    For genus 1, the input dict must have 4 entries; standard returns
+    (1/2) * (Arf-signed sum of the 4 Pfaffians); tropical returns
+    min over the 4 tropical Pfaffians (no signs, no normalisation).
     """
     expected = spin_structures_genus(genus)
     if set(matrices.keys()) != set(expected):
@@ -367,19 +387,33 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int):
             f"expected spin structures {set(expected)} for genus {genus}"
         )
 
-    total = S.Zero
+    if semiring.has_additive_inverse:
+        # Standard path: Arf-signed sum (v0.3-alpha behaviour).
+        total = S.Zero
+        for theta in expected:
+            a = arf_invariant(theta)
+            total += a * pfaffian(matrices[theta])
+
+        if genus == 0:
+            return total
+        return Rational(1, 2 ** genus) * total
+
+    # Tropical path: drop Arf signs (no additive inverse), drop 1/2^g
+    # normalisation (no division). Return min over spin structures.
+    total = semiring.zero
     for theta in expected:
-        a = arf_invariant(theta)
-        total += a * pfaffian(matrices[theta])
-
-    if genus == 0:
-        return total  # division by 2^0 = 1 is a no-op
-    return Rational(1, 2 ** genus) * total
+        pf = pfaffian(matrices[theta], semiring=semiring)
+        total = semiring.add(total, pf)
+    return total
 
 
-def holant_planar(M):
-    """Convenience: Holant for a planar (genus 0) matchgrid is just Pf(M)."""
-    return pfaffian(M)
+def holant_planar(M, semiring: Semiring = StandardSemiring):
+    """Convenience: Holant for a planar (genus 0) matchgrid is just Pf(M).
+
+    Polymorphic over semiring (v0.2.0a5). Standard returns sympy Pf(M);
+    tropical returns the min-weight perfect matching.
+    """
+    return pfaffian(M, semiring=semiring)
 
 
 # ---------------------------------------------------------------------------
@@ -409,8 +443,8 @@ def holant_planar(M):
 # the direct analogue.
 
 
-def holant_sum_of_pfaffians(terms):
-    """Weighted sum of Pfaffians of antisymmetric matrices.
+def holant_sum_of_pfaffians(terms, semiring: Semiring = StandardSemiring):
+    """Weighted sum of Pfaffians of antisymmetric matrices, polymorphic over semiring.
 
         sum_i coefficient_i * Pf(matrix_i)
 
@@ -420,22 +454,41 @@ def holant_sum_of_pfaffians(terms):
     matrix the Kasteleyn-oriented antisymmetric matrix of the resulting
     planar matchgate network.
 
+    Polymorphic over semiring (v0.2.0a5):
+
+    - **Standard semiring** (default): each term is `coefficient * Pf(matrix)`
+      summed via sympy `+`. Returns a sympy expression. Existing v0.1.5
+      behaviour, unchanged for all current call sites.
+    - **TropicalMinPlusSemiring**: each term is `coefficient + tropPf(matrix)`
+      and the outer sum is `min`. Equivalently, returns the minimum-cost
+      configuration in a Holant network whose per-vertex signatures
+      decompose into r_v tropical-matchgate components. The four-coordinate
+      cost factorisation now applies to optimisation as well as counting.
+
     Args:
-        terms: iterable of (coefficient, matrix) pairs. Coefficient is
-            any sympy expression. Matrix is a sympy Matrix (or array-like
-            convertible by sympy.Matrix), antisymmetric, even-dimensional.
+        terms: iterable of (coefficient, matrix) pairs. For standard
+            semiring, coefficient is any sympy expression and matrix is a
+            sympy Matrix. For tropical, coefficient is a Python number
+            (or math.inf) and matrix is the tropical weight matrix expected
+            by the tropical pfaffian (see `pfaffian` docstring).
+        semiring: the Semiring to evaluate over. Defaults to
+            `StandardSemiring`.
 
     Returns:
-        sympy expression for the weighted Pfaffian sum.
+        For standard: sympy expression for the weighted Pfaffian sum.
+        For tropical: the minimum value of `coefficient_i + tropPf(matrix_i)`
+            across all terms (= the tropical-sum-of-Pfaffians answer).
     """
-    total = S.Zero
+    total = semiring.zero
     for coeff, M in terms:
-        total = total + sympify(coeff) * pfaffian(M)
+        pf = pfaffian(M, semiring=semiring)
+        term = semiring.mul(coeff, pf)
+        total = semiring.add(total, term)
     return total
 
 
-def holant_sum_of_genus_g(terms, genus):
-    """Weighted sum of genus-g Galluccio-Loebl Holants.
+def holant_sum_of_genus_g(terms, genus, semiring: Semiring = StandardSemiring):
+    """Weighted sum of genus-g Galluccio-Loebl Holants, polymorphic over semiring.
 
         sum_i coefficient_i * holant_genus_g(matrices_i, genus)
 
@@ -443,17 +496,29 @@ def holant_sum_of_genus_g(terms, genus):
     bounded genus (the spin-structure sum). Total cost is
     sum_i 2^{2g} Pfaffians = |terms| * 4^g Pfaffians.
 
+    Polymorphic over semiring (v0.2.0a5). Standard returns a sympy
+    expression; tropical returns the minimum-cost evaluation across all
+    terms × spin structures. For tropical, the genus-g Holant evaluator
+    delegates to `holant_genus_g(..., semiring=semiring)` which uses the
+    Arf-signed sum -- *but* note that tropical has no additive inverse so
+    the Arf signs collapse: the tropical genus-g Holant is the min over
+    spin structures of the tropical Pfaffian of M_theta, not the signed
+    sum. This is the natural tropical analogue and the formula below
+    expresses it via the per-spin-structure tropical Pfaffian sum.
+
     Args:
-        terms: iterable of (coefficient, matrices_dict) pairs, where each
-            matrices_dict maps spin structures (tuples of 2g bits) to
-            their Kasteleyn-oriented antisymmetric matrices -- the
-            standard input format of holant_genus_g.
-        genus: genus g of the surface (same for every term).
+        terms: iterable of (coefficient, matrices_dict) pairs.
+        genus: g of the surface (same for every term).
+        semiring: the Semiring to evaluate over. Defaults to
+            `StandardSemiring`.
 
     Returns:
-        sympy expression for the weighted Galluccio-Loebl-summed Holant.
+        For standard: sympy expression for the weighted Galluccio-Loebl sum.
+        For tropical: the min over (coefficient + holant_genus_g) across terms.
     """
-    total = S.Zero
+    total = semiring.zero
     for coeff, matrices in terms:
-        total = total + sympify(coeff) * holant_genus_g(matrices, genus)
+        h = holant_genus_g(matrices, genus, semiring=semiring)
+        term = semiring.mul(coeff, h)
+        total = semiring.add(total, term)
     return total

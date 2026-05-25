@@ -2091,6 +2091,99 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a5_sum_of_pfaffians_standard_backward_compat():
+    """Existing v0.1.5 standard-semiring behaviour unchanged."""
+    from sympy import Matrix as SymMatrix, sympify, simplify
+    M1 = SymMatrix([[0, 1, 0, 1], [-1, 0, 1, 0], [0, -1, 0, 1], [-1, 0, -1, 0]])
+    M2 = SymMatrix([[0, 2, 0, 1], [-2, 0, 1, 0], [0, -1, 0, 1], [-1, 0, -1, 0]])
+    result = holant_sum_of_pfaffians([(sympify(2), M1), (sympify(3), M2)])
+    expected = 2 * pfaffian(M1) + 3 * pfaffian(M2)
+    assert simplify(result - expected) == 0
+    print("  test_v020a5_sum_of_pfaffians_standard_backward_compat: OK")
+
+
+def test_v020a5_sum_of_pfaffians_tropical_min_of_terms():
+    """Tropical sum_of_pfaffians = min over (coeff + tropPf(matrix))."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    M_a = [[INF, INF, 4, 1], [INF, INF, 2, 3], [4, 2, INF, INF], [1, 3, INF, INF]]
+    M_b = [[INF, INF, 7, 2], [INF, INF, 1, 5], [7, 1, INF, INF], [2, 5, INF, INF]]
+    # tropPf(M_a) = min(4+3, 1+2) = 3
+    # tropPf(M_b) = min(7+5, 2+1) = 3
+    # terms: (0, M_a) -> 0 + 3 = 3; (10, M_b) -> 10 + 3 = 13
+    # min = 3
+    result = holant_sum_of_pfaffians(
+        [(0, M_a), (10, M_b)], semiring=TropicalMinPlusSemiring
+    )
+    assert result == 3, f"expected 3, got {result}"
+    # Check the other ordering / weight choice resolves to the second term:
+    result2 = holant_sum_of_pfaffians(
+        [(5, M_a), (0, M_b)], semiring=TropicalMinPlusSemiring
+    )
+    # (5, M_a): 5 + 3 = 8; (0, M_b): 0 + 3 = 3. min = 3.
+    assert result2 == 3
+    result3 = holant_sum_of_pfaffians(
+        [(100, M_a), (50, M_b)], semiring=TropicalMinPlusSemiring
+    )
+    # (100, M_a): 100 + 3 = 103; (50, M_b): 50 + 3 = 53. min = 53.
+    assert result3 == 53
+    print("  test_v020a5_sum_of_pfaffians_tropical_min_of_terms: OK")
+
+
+def test_v020a5_sum_of_pfaffians_tropical_empty():
+    """Empty terms list -> tropical zero (+inf)."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    result = holant_sum_of_pfaffians([], semiring=TropicalMinPlusSemiring)
+    assert result == math.inf
+    print("  test_v020a5_sum_of_pfaffians_tropical_empty: OK")
+
+
+def test_v020a5_holant_planar_polymorphic():
+    """holant_planar dispatches to the polymorphic pfaffian."""
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    M = [[INF, INF, 4, 1], [INF, INF, 2, 3], [4, 2, INF, INF], [1, 3, INF, INF]]
+    # holant_planar is just a Pf call (no spin structures).
+    assert holant_planar(M, semiring=TropicalMinPlusSemiring) == 3
+    print("  test_v020a5_holant_planar_polymorphic: OK")
+
+
+def test_v020a5_genus_g_tropical_drops_arf_signs():
+    """For tropical, the genus-g Holant collapses to min over spin structures
+    (no Arf signs, no 1/2^g normalisation -- both require additive inverse
+    which tropical lacks).
+    """
+    import math
+    from holant_tools.semiring import TropicalMinPlusSemiring
+    INF = math.inf
+    M0 = [[INF, INF, 4, 1], [INF, INF, 2, 3], [4, 2, INF, INF], [1, 3, INF, INF]]
+    M1 = [[INF, INF, 7, 2], [INF, INF, 1, 5], [7, 1, INF, INF], [2, 5, INF, INF]]
+    M2 = [[INF, INF, 9, 5], [INF, INF, 3, 7], [9, 3, INF, INF], [5, 7, INF, INF]]
+    M3 = [[INF, INF, 2, 8], [INF, INF, 6, 4], [2, 6, INF, INF], [8, 4, INF, INF]]
+    matrices = {(0, 0): M0, (0, 1): M1, (1, 0): M2, (1, 1): M3}
+    # Tropical Pf of each: 3, 3, 8, 6 (verify below)
+    from holant_tools import pfaffian
+    pfs = [pfaffian(matrices[k], semiring=TropicalMinPlusSemiring)
+           for k in [(0, 0), (0, 1), (1, 0), (1, 1)]]
+    expected_min = min(pfs)
+    result = holant_genus_g(matrices, genus=1, semiring=TropicalMinPlusSemiring)
+    assert result == expected_min, f"expected {expected_min}, got {result}"
+    print(f"  test_v020a5_genus_g_tropical_drops_arf_signs: OK (pfs={pfs}, min={result})")
+
+
+def test_v020a5_genus_g_standard_unchanged():
+    """Standard semiring genus-g Holant unchanged from v0.3-alpha."""
+    from sympy import Matrix as SymMatrix
+    M = SymMatrix([[0, 1, 0, 1], [-1, 0, 1, 0], [0, -1, 0, 1], [-1, 0, -1, 0]])
+    matrices = {theta: M for theta in spin_structures_genus(1)}
+    h = holant_genus_g(matrices, genus=1)  # default StandardSemiring
+    assert h == pfaffian(M)  # 4 copies, 3 +1 - 1, scaled by 1/2 -> Pf(M)
+    print("  test_v020a5_genus_g_standard_unchanged: OK")
+
+
 def test_v020a4_bipartite_still_uses_hungarian_not_edmonds():
     """v0.2.0a3 Hungarian path is unaffected by v0.2.0a4 -- bipartite still dispatches there."""
     import math
@@ -2277,7 +2370,14 @@ def run_all():
     test_v020a4_pfaffian_dispatches_to_edmonds_for_non_bipartite()
     test_v020a4_pfaffian_non_bipartite_matches_brute_force()
     test_v020a4_bipartite_still_uses_hungarian_not_edmonds()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4).")
+    print(" v0.2.0a5 -- polymorphic tropical sum_of_pfaffians + genus_g:")
+    test_v020a5_sum_of_pfaffians_standard_backward_compat()
+    test_v020a5_sum_of_pfaffians_tropical_min_of_terms()
+    test_v020a5_sum_of_pfaffians_tropical_empty()
+    test_v020a5_holant_planar_polymorphic()
+    test_v020a5_genus_g_tropical_drops_arf_signs()
+    test_v020a5_genus_g_standard_unchanged()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5).")
 
 
 if __name__ == "__main__":

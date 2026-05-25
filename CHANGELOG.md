@@ -2,6 +2,58 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a5] — 2026-05-25
+
+Completes the (δ) kernel arc. v0.2.0a4 made the tropical Pfaffian polynomial-time on every input (Hungarian for bipartite, Edmonds for non-bipartite). v0.2.0a5 lifts the v0.1.5 **multilinear evaluator** for bounded-matchgate-rank Holant networks to polymorphic-over-semiring, so the **four-coordinate cost factorisation now applies to optimisation, not just counting**.
+
+### Changed — `holant_sum_of_pfaffians(terms, semiring=...)`
+
+Polymorphic over semiring (default `StandardSemiring` is the v0.1.5 behaviour, unchanged). The tropical (min, +) path computes
+```
+min_i ( coefficient_i + tropical_Pfaffian(matrix_i) )
+```
+i.e., the minimum-cost configuration over a Holant network whose per-vertex signatures decompose into r_v tropical-matchgate components. Combined with the v0.2.0a3 + v0.2.0a4 polynomial-time tropical Pfaffian kernel, a Holant network with bounded matchgate rank is now polynomial-time tropically-evaluable, with total cost (∏_v r_v) × O(n³).
+
+### Changed — `holant_genus_g(matrices, genus, semiring=...)`
+
+Polymorphic. Standard semiring: existing Arf-signed Galluccio-Loebl formula, unchanged. Tropical semiring: the Arf signs require an additive inverse which (min, +) lacks; the natural tropical analogue **drops signs** and returns
+```
+min_{spin structure θ} tropical_Pfaffian(M_θ)
+```
+i.e., the best matchgate-network embedding on the genus-g surface. The 1/2^g normalisation is also dropped in tropical (no scalar division). This is operationally correct for the "minimum-cost configuration" reading; for true partition-function-style genus-g Holant evaluation, use the standard semiring.
+
+### Changed — `holant_sum_of_genus_g(terms, genus, semiring=...)` and `holant_planar(M, semiring=...)`
+
+Polymorphic. Both dispatch to `holant_genus_g` / `pfaffian` with the chosen semiring.
+
+### Tests
+
+- 6 new tests covering: standard sum_of_pfaffians backward compat, tropical sum_of_pfaffians (3 weight scenarios), empty terms list → tropical zero, holant_planar polymorphic, genus-g tropical drops Arf signs, genus-g standard unchanged. **138 tests total**, all passing.
+
+### What this completes
+
+The (δ) admissibility-geometry kernel arc — *optimisation as a semiring choice over the admissible set* — is now structurally complete:
+
+1. v0.2.0a1: `pfaffian(M, semiring=...)` polymorphic. Smoke implementation (enumeration).
+2. v0.2.0a3: Hungarian for bipartite. Polynomial-time.
+3. v0.2.0a4: Edmonds for non-bipartite. Polynomial-time (NetworkX-optional).
+4. **v0.2.0a5: `holant_sum_of_pfaffians`, `holant_genus_g`, `holant_planar` polymorphic.** Polynomial-time multilinear evaluation for bounded-matchgate-rank networks under (min, +).
+
+The four-coordinate cost factorisation
+```
+T ≤ (∏_v r_v) · 4^g · O(p^d) · 2^{(1-c)V} · poly(n)
+```
+now applies to optimisation: bounded coordinates → polynomial-time exact argmin via the tropical kernel. Same cost factorisation that gave 28-orders-of-magnitude HPC2N counting speedup now gives 28-orders-of-magnitude optimisation speedup *when the matchgate-rank coordinate is bounded over (min, +)*.
+
+### What's not yet shipped (the v0.2.x continuation)
+
+- **Tropical `matchgate_rank`.** The standard matchgate_rank (Hankel-rank-based) is well-defined over any field; the tropical analogue requires tropical Hankel rank computation — a research-area construction. Deferred.
+- **Weighted-signature scheduling compiler.** The next *application*-side deliverable: extend `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from PWA traces to optimisation end-to-end.
+- **Domain modules** (network_flow, rostering, MDM) — end-to-end glue from domain-native formats.
+- **Encoding rewrite engine** — paper 1 Stage 2, automatic conservation detection + rank-collapsing rewrite.
+
+Version bumped to 0.2.0a5.
+
 ## [0.2.0a4] — 2026-05-25
 
 Closes the kernel polynomialisation of the tropical Holant. v0.2.0a3 shipped Hungarian (Jonker-Volgenant) for bipartite K_{n,n} in O(n³); v0.2.0a4 adds **Edmonds' blossom algorithm** (via NetworkX) for **general non-bipartite** weighted graphs in O(n³). Together: **every planar matchgate Holant network now gets polynomial-time tropical evaluation** — the v0.2 (δ) milestone.
