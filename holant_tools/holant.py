@@ -105,12 +105,30 @@ def pfaffian(M, semiring: Semiring = StandardSemiring):
             + M[0, 3] * M[1, 2]
         )
 
-    # Parlett-Reid: simultaneous row + column operations on a working copy.
+    # ------------------------------------------------------------------
+    # Parlett-Reid skew-symmetric LDLT (O(n^3)):
+    #
+    # Reduce the antisymmetric matrix to skew-block-tridiagonal form via
+    # *simultaneous* row + column operations (preserving antisymmetry). The
+    # block 2x2 structure that emerges looks like
+    #
+    #     [  0   d_1   0    0   ...]
+    #     [-d_1   0    0    0   ...]
+    #     [  0    0    0   d_2  ...]
+    #     [  0    0  -d_2   0   ...]
+    #     [ ...                    ]
+    #
+    # and Pf(M) = sign * prod_i d_i, where sign tracks row/column swaps.
+    #
+    # The signed-sum-over-matchings definition of Pf is equivalent but
+    # exponential; this LDLT is the polynomial-time way to evaluate it for
+    # numeric / symbolic-field matrices.
+    # ------------------------------------------------------------------
     A = Matrix(M)
     sign = S.One
     for i in range(0, n - 1, 2):
-        # Pivot: A[i+1, i]. If zero, search for a non-zero entry in column i
-        # below row i, then swap rows and cols to bring it to position (i+1, i).
+        # Pivot: we need A[i+1, i] != 0. If it's zero, swap in a non-zero
+        # entry from below; each swap flips the sign of the Pfaffian.
         if A[i + 1, i] == 0:
             pivot = None
             for j in range(i + 2, n):

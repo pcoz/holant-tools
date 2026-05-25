@@ -190,9 +190,24 @@ def min_cost_dedup(
             total_capacity=total_cap,
         )
 
-    # Build the flow instance: records are sources of supply 1; entity
-    # candidates are sinks with demand = capacity. Edges record -> candidate
-    # have capacity 1 (each record is assigned to one candidate at most once).
+    # ------------------------------------------------------------------
+    # Reduction to min_cost_flow.
+    #
+    # Each record produces exactly one unit of supply (one record = one
+    # entity assignment). Each entity candidate is a sink with demand =
+    # capacity (= the regulatory cap on how many records may resolve to
+    # this canonical entity).
+    #
+    # Per-record-to-candidate edges have capacity 1 (each record contributes
+    # at most one unit to any given candidate) and cost = similarity_fn.
+    # Lower similarity_fn = better match (these are *distances*, not
+    # similarities-as-correlation).
+    #
+    # If total_capacity > n_records, we add a "filler" supply source so the
+    # flow can complete (min_cost_flow requires supply == demand). The
+    # filler edges have cost 0 and absorb surplus capacity at the entity
+    # sinks; we strip filler from the final assignment.
+    # ------------------------------------------------------------------
     sources = [FlowNode(name=r.name, supply=1) for r in instance.records]
     sinks = [
         FlowNode(name=c.id, supply=-c.capacity)

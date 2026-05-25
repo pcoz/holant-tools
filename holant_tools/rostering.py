@@ -208,8 +208,28 @@ def min_cost_roster(
             total_capacity=total_capacity, total_demand=0,
         )
 
-    # Build the flow instance. Pad supply to equal demand so the flow can
-    # complete; padding is a "no-shift" sink that absorbs unused capacity.
+    # ------------------------------------------------------------------
+    # Reduction to min_cost_flow.
+    #
+    # Employees become sources with supply = max_shifts (number of shift
+    # assignments this employee can absorb in the rostering period).
+    # Shifts become sinks with demand = headcount (number of qualified
+    # employees that shift needs).
+    #
+    # min_cost_flow requires total_supply == total_demand, so when there's
+    # excess capacity (employees can take more shifts than the schedule
+    # demands), we add a synthetic "idle" sink that absorbs the surplus at
+    # zero cost. After solving, we strip idle flow before returning the
+    # roster.
+    #
+    # Per-edge capacity is set to 1 for every (employee, shift) pair. This
+    # is essential: without it, an employee could be assigned to the same
+    # shift multiple times (the token reduction would happily route k of
+    # an employee's supply tokens to k slots of a shift's demand sinks if
+    # that minimised cost). Setting cap=1 also forces the polynomial-time
+    # dispatch to use NetworkX's min_cost_flow (which respects per-edge
+    # capacities) instead of the unconstrained token reduction.
+    # ------------------------------------------------------------------
     sources = [
         FlowNode(name=e.name, supply=e.max_shifts)
         for e in instance.employees

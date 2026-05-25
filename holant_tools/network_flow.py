@@ -243,7 +243,31 @@ def min_cost_flow(instance: MinCostFlowInstance) -> MinCostFlowResult:
 
 
 def _min_cost_flow_token_reduction(instance: MinCostFlowInstance) -> MinCostFlowResult:
-    """Token-reduction path: Hungarian via min_cost_schedule. No edge-capacity enforcement."""
+    """Token-reduction path: Hungarian via min_cost_schedule.
+
+    The reduction (used when every edge's capacity is unlimited or weakly
+    binding, so the flow on each edge is governed by source supply / sink
+    demand rather than edge capacity):
+
+      - Each unit of supply at source S becomes a "supply token" -- a job
+        named "__token__S#k" in a synthetic SchedulingInstance.
+      - Each sink T with demand t becomes a Machine of capacity t (so the
+        scheduling-instance compiler creates t "slots" on that machine,
+        each absorbing one unit of demand).
+      - The cost of matching supply-token S#k to a slot on machine T is the
+        cost of the underlying (S, T) edge.
+
+    Hungarian (via `min_cost_schedule` -> `pfaffian(..., semiring=...)`)
+    solves the resulting bipartite token assignment. We then decode the
+    per-(supply_token, demand_slot) assignment back into per-(S, T) flow
+    values by counting tokens.
+
+    Caveat: this path does NOT enforce per-edge capacity. Callers must
+    ensure capacities are not binding (the public `min_cost_flow` dispatch
+    detects this and routes here only when safe; otherwise it routes to
+    `_min_cost_flow_networkx`, which uses NetworkX's `min_cost_flow` and
+    respects capacities).
+    """
     supply_tokens: List[Tuple[str, int]] = []
     for src in instance.sources:
         for unit in range(src.supply):

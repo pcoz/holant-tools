@@ -84,6 +84,28 @@ def hungarian_min_cost(cost: Sequence[Sequence[float]]) -> Tuple[float, List[int
         >>> hungarian_min_cost(cost)[0]
         13
     """
+    # ------------------------------------------------------------------
+    # Algorithm sketch (Jonker-Volgenant variant of Hungarian):
+    #
+    # We maintain dual potentials u[i] for rows and v[j] for columns such that
+    # the *reduced cost* r[i][j] := cost[i][j] - u[i] - v[j] is non-negative
+    # for every (i, j). Edges with r[i][j] == 0 form the "tight subgraph";
+    # any perfect matching in the tight subgraph is optimal.
+    #
+    # We add rows one at a time. For each new row i, we find a shortest
+    # augmenting path in the tight subgraph (using Dijkstra in reduced-cost
+    # space) and update the dual potentials along the way so a perfect
+    # matching of the first i rows always exists in the tight subgraph.
+    #
+    # The arrays:
+    #   u[i], v[j]    : dual potentials (1-indexed; index 0 is a sentinel).
+    #   p[j]          : the row currently assigned to column j (0 = unassigned).
+    #   way[j]        : the column that was used to reach column j during the
+    #                   shortest-path search (for path reconstruction).
+    #   minv[j]       : current minimum reduced cost to reach column j.
+    #   used[j]       : columns finalised in the shortest-path tree this round.
+    # ------------------------------------------------------------------
+
     n = len(cost)
     if n == 0:
         return 0, []
@@ -96,38 +118,48 @@ def hungarian_min_cost(cost: Sequence[Sequence[float]]) -> Tuple[float, List[int
 
     INF = math.inf
 
-    # 1-indexed dual potentials and assignment arrays (the Jonker-Volgenant
-    # convention; row/col 0 is a sentinel).
+    # 1-indexed arrays. The leading 0 slot is a Jonker-Volgenant sentinel
+    # (lets the augmenting-path loop walk back to "unmatched" cleanly).
     u = [0.0] * (n + 1)
     v = [0.0] * (n + 1)
     p = [0] * (n + 1)  # p[j] = row currently assigned to column j (0 = unassigned)
     way = [0] * (n + 1)
 
+    # Add rows one at a time and find a shortest augmenting path each round.
     for i in range(1, n + 1):
-        p[0] = i
+        p[0] = i  # row i is "the unmatched row" at the start of this round
         j0 = 0
         minv = [INF] * (n + 1)
         used = [False] * (n + 1)
 
+        # Dijkstra in reduced-cost space: extend the shortest-path tree one
+        # column at a time until we reach an unassigned column (p[j0] == 0).
         while p[j0] != 0:
             used[j0] = True
-            i0 = p[j0]
+            i0 = p[j0]  # the row currently assigned to j0
             delta = INF
             j1 = -1
+            # Relax edges from row i0 to all unfinalised columns.
             for j in range(1, n + 1):
                 if not used[j]:
+                    # Reduced cost of edge (i0, j) under current potentials.
                     cur = cost[i0 - 1][j - 1] - u[i0] - v[j]
                     if cur < minv[j]:
                         minv[j] = cur
                         way[j] = j0
+                    # Track the minimum reduced cost across all unfinalised
+                    # columns -- this is the next column to add to the tree.
                     if minv[j] < delta:
                         delta = minv[j]
                         j1 = j
 
             if delta == INF:
-                # No augmenting path -> no perfect matching exists.
+                # No path forward => no augmenting path => no perfect matching
+                # respecting the math.inf edges. Return what we have.
                 return INF, _build_assignment(p, n)
 
+            # Dual update: shift potentials so all tree-edges become tight
+            # (reduced cost 0) and all minv[] values are advanced by delta.
             for j in range(n + 1):
                 if used[j]:
                     u[p[j]] += delta
@@ -135,9 +167,11 @@ def hungarian_min_cost(cost: Sequence[Sequence[float]]) -> Tuple[float, List[int
                 else:
                     minv[j] -= delta
 
-            j0 = j1
+            j0 = j1  # extend the tree by the cheapest column found
 
-        # Augment along the path found.
+        # Augment along the path found: walk back through `way[]` swapping
+        # matched/unmatched edges. After this loop, every row 1..i has an
+        # assignment in the tight subgraph.
         while j0 != 0:
             j1 = way[j0]
             p[j0] = p[j1]

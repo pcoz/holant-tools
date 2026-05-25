@@ -228,25 +228,54 @@ def _at_most_k_n(k: int, n: int) -> Signature:
 def compile_to_holant_time_slot(instance: SchedulingInstance) -> CompiledInstance:
     """Compile a SchedulingInstance using the TIME-SLOT encoding.
 
-    Each machine of capacity c is unfolded into c individual slots. The
-    variable layout is x[job, slot] where slot indexes the full pool of
-    sum(machine.capacity for machine in machines) slots.
+    This is the v0.1.9 *structural refinement* that empirically delivered
+    the 28-orders-of-magnitude reduction on HPC2N scheduling instances
+    (see `examples/09-swf-parser/` for the demonstration).
 
-    Signatures:
-      - Per job j: EXACT_1 on its row of all S slots
+    Why time-slot beats bipartite-with-capacity
+    -------------------------------------------
+
+    The naive bipartite-with-capacity encoding (`compile_to_holant`) uses
+    per-machine `AT_MOST_capacity` signatures. These have **matchgate
+    rank = ceil(capacity/2) + 1**, growing with capacity, so the
+    product-rank bound across M machines is exponential in capacity.
+
+    The time-slot encoding unfolds each capacity-c machine into c
+    individual slots, each with capacity 1. Now every per-slot signature
+    is `AT_MOST_1` (matchgate rank 1 regardless of arity) and every
+    per-job signature is `EXACT_1` (matchgate rank 1 regardless of arity).
+    Product-rank bound collapses to 1 -- the polynomial-time evaluation
+    becomes a single Pfaffian.
+
+    This is an instance of the (alpha') viewing-frame / structural-
+    diagnostic methodology: by changing the variable encoding, the
+    matchgate-rank coordinate (one of the four structural-fingerprint
+    coordinates) collapses to its minimum value, making the problem fall
+    into the polynomial-time corner of the framework.
+
+    Variable layout
+    ---------------
+
+    Variables: `x[job, slot]` where `slot` indexes the global pool of
+    `sum(machine.capacity for machine in machines)` slots. Slots are
+    ordered: machine 0's slots first (positions 0..cap_0-1), then
+    machine 1's, etc. The global slot index is the temporal position for
+    precedence-constraint compilation (later slot index = later in time).
+
+    Signatures (both matchgate rank 1):
+      - Per job j: `EXACT_1` on its row of all S slots
         (each job assigned to exactly one slot). Arity = S.
-      - Per slot s: AT_MOST_1 on its column of all N job variables
+      - Per slot s: `AT_MOST_1` on its column of all N job variables
         (each slot accepts at most one job). Arity = N.
 
-    Both signatures are matchgate rank 1 (EXACT_1_n and AT_MOST_1_n
-    both have Hankel rank 2 regardless of n). The product_rank_bound
-    of any compiled instance is therefore 1.
+    Cost factorisation
+    ------------------
 
-    The cost moves from (ceil(C/2))^M * poly(NM) for the original
-    bipartite-assignment-with-capacity encoding to 1 * poly(N*S) for
-    the time-slot encoding. The structural improvement is the rank
-    coordinate collapsing from O(C) to O(1) at the price of NMC
-    variables instead of NM.
+    From (ceil(C/2))^M * poly(NM) for the bipartite-with-capacity encoding
+    to 1 * poly(N*S) for the time-slot encoding. The structural
+    improvement is the rank coordinate collapsing from O(C) to O(1) at
+    the price of NMC variables instead of NM. For HPC instances with
+    large C, this is the win that makes the problem tractable.
 
     Args:
         instance: a SchedulingInstance with per-machine capacities.

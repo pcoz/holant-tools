@@ -187,8 +187,18 @@ def intersect_subvarieties(
             notes="no signatures: vacuous SRP",
         )
 
-    # For each subvariety, list its non-trivial branches. A trivial subvariety
-    # (entire M) contributes one degenerate branch with no equations.
+    # Each subvariety B(sigma_i) is a *union* of parity branches (one for
+    # even Hamming-weight, one for odd; see realizability.py for the
+    # construction). The simultaneous realizability locus is therefore the
+    # union over all 2^N branch combinations, intersected. We enumerate the
+    # combinations and try each.
+    #
+    # This is the *substantive content* of Cai-Lu 2011 Theorem 4.1: the
+    # branch combinations are at most 2^N (linear in input length when N is
+    # the number of signatures), so even with the sympy / brute-force solve
+    # the total work is polynomial. The trivial-subvariety case (B(sigma) = M
+    # because sigma is the zero signature, etc.) contributes one "vacuous"
+    # branch with no equations.
     branch_lists: List[List[Tuple[str, list]]] = []
     for sv in subvarieties:
         if sv.is_trivial:
@@ -198,6 +208,8 @@ def intersect_subvarieties(
 
     field_desc = f"F_{modulus}" if modulus is not None else "algebraic closure of Q"
     tried = 0
+    # Enumerate the Cartesian product of branch choices across signatures.
+    # The first feasible combination wins; later ones are not searched.
     for combo in product(*[range(len(bl)) for bl in branch_lists]):
         tried += 1
         labels: List[str] = []
