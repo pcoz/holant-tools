@@ -2091,6 +2091,111 @@ def test_v020a4_pfaffian_non_bipartite_matches_brute_force():
     print("  test_v020a4_pfaffian_non_bipartite_matches_brute_force: OK (10 random K_6 trials)")
 
 
+def test_v020a6_weighted_compile_basic():
+    """Weighted compilation produces correct cost matrix dimensions and values."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance,
+        compile_to_holant_time_slot_weighted,
+    )
+    jobs = [Job(name="J0"), Job(name="J1"), Job(name="J2")]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="test")
+    def cost(job, machine, slot_idx):
+        return int(job.name[1:]) * 10 + int(machine.name[1:]) + slot_idx
+    wc = compile_to_holant_time_slot_weighted(instance, cost)
+    assert wc.n_jobs == 3
+    assert wc.n_slots == 4
+    assert wc.slot_descriptors == [("M0", 0), ("M0", 1), ("M1", 0), ("M1", 1)]
+    # cost_matrix[j][s] = j*10 + machine_idx + slot_within_machine_idx
+    assert wc.cost_matrix[0] == [0, 1, 1, 2]
+    assert wc.cost_matrix[1] == [10, 11, 11, 12]
+    assert wc.cost_matrix[2] == [20, 21, 21, 22]
+    print("  test_v020a6_weighted_compile_basic: OK")
+
+
+def test_v020a6_min_cost_schedule_vs_brute_force():
+    """min_cost_schedule agrees with brute-force enumeration on a small instance."""
+    import itertools
+    import math
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name="J0"), Job(name="J1"), Job(name="J2")]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="test")
+    # A non-trivial cost where the greedy choice may not be optimal
+    cost_table = {
+        ("J0", "M0", 0): 5,  ("J0", "M0", 1): 9,  ("J0", "M1", 0): 1,  ("J0", "M1", 1): 8,
+        ("J1", "M0", 0): 3,  ("J1", "M0", 1): 4,  ("J1", "M1", 0): 7,  ("J1", "M1", 1): 6,
+        ("J2", "M0", 0): 2,  ("J2", "M0", 1): 6,  ("J2", "M1", 0): 9,  ("J2", "M1", 1): 3,
+    }
+    def cost(job, machine, slot_idx):
+        return cost_table[(job.name, machine.name, slot_idx)]
+
+    result = min_cost_schedule(instance, cost)
+
+    # Brute force: enumerate all (n_jobs)! choose (n_slots) assignments
+    slots = [("M0", 0), ("M0", 1), ("M1", 0), ("M1", 1)]
+    best_cost = math.inf
+    for slot_choices in itertools.permutations(range(len(slots)), 3):
+        c = sum(cost_table[(jobs[j].name, slots[slot_choices[j]][0], slots[slot_choices[j]][1])]
+                for j in range(3))
+        if c < best_cost:
+            best_cost = c
+    assert result.min_cost == best_cost, f"hungarian={result.min_cost}, brute={best_cost}"
+    assert result.feasible
+    assert len(result.schedule) == 3
+    print(f"  test_v020a6_min_cost_schedule_vs_brute_force: OK (min={result.min_cost})")
+
+
+def test_v020a6_min_cost_schedule_infeasible_too_many_jobs():
+    """More jobs than slot capacity -> infeasible (min_cost = inf, empty schedule)."""
+    import math
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}") for i in range(5)]  # 5 jobs
+    machines = [Machine(name="M0", capacity=2)]  # only 2 slots
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="too-many")
+    result = min_cost_schedule(instance, lambda j, m, s: 1.0)
+    assert not result.feasible
+    assert result.min_cost == math.inf
+    assert result.schedule == {}
+    print("  test_v020a6_min_cost_schedule_infeasible_too_many_jobs: OK")
+
+
+def test_v020a6_min_cost_schedule_perfect_match():
+    """n_jobs == n_slots: every slot is used in the optimal schedule."""
+    from holant_tools.scheduling import (
+        Job, Machine, SchedulingInstance, min_cost_schedule,
+    )
+    jobs = [Job(name=f"J{i}") for i in range(4)]
+    machines = [Machine(name="M0", capacity=2), Machine(name="M1", capacity=2)]
+    instance = SchedulingInstance(jobs=jobs, machines=machines, name="perfect")
+    def cost(job, machine, slot_idx):
+        return (int(job.name[1:]) + int(machine.name[1:])) * (slot_idx + 1)
+    result = min_cost_schedule(instance, cost)
+    assert result.feasible
+    assert len(result.schedule) == 4
+    # Every slot must be used (4 jobs, 4 slots)
+    used_slots = set(result.schedule.values())
+    assert len(used_slots) == 4
+    print(f"  test_v020a6_min_cost_schedule_perfect_match: OK (cost={result.min_cost}, schedule={result.schedule})")
+
+
+def test_v020a6_min_cost_schedule_empty_instance():
+    """Empty instance returns min_cost = 0 and empty schedule (vacuously feasible)."""
+    from holant_tools.scheduling import (
+        Machine, SchedulingInstance, min_cost_schedule,
+    )
+    instance = SchedulingInstance(jobs=[], machines=[Machine(name="M0", capacity=2)], name="empty")
+    result = min_cost_schedule(instance, lambda j, m, s: 1.0)
+    assert result.min_cost == 0.0
+    assert result.schedule == {}
+    assert result.feasible
+    print("  test_v020a6_min_cost_schedule_empty_instance: OK")
+
+
 def test_v020a5_sum_of_pfaffians_standard_backward_compat():
     """Existing v0.1.5 standard-semiring behaviour unchanged."""
     from sympy import Matrix as SymMatrix, sympify, simplify
@@ -2377,7 +2482,13 @@ def run_all():
     test_v020a5_holant_planar_polymorphic()
     test_v020a5_genus_g_tropical_drops_arf_signs()
     test_v020a5_genus_g_standard_unchanged()
-    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5).")
+    print(" v0.2.0a6 -- weighted-signature scheduling compiler + end-to-end min-cost schedule:")
+    test_v020a6_weighted_compile_basic()
+    test_v020a6_min_cost_schedule_vs_brute_force()
+    test_v020a6_min_cost_schedule_infeasible_too_many_jobs()
+    test_v020a6_min_cost_schedule_perfect_match()
+    test_v020a6_min_cost_schedule_empty_instance()
+    print("All tests pass (v0.1 + v0.2 + v0.3-alpha + v0.3-beta + v0.3-beta-followon + hardness + kasteleyn + free-fermion + v0.1.3 + v0.1.4 + v0.1.5 + v0.1.6 + v0.1.7 + v0.1.8 + v0.1.9 + v0.1.10 + v0.2.0a1 + v0.2.0a3 + v0.2.0a4 + v0.2.0a5 + v0.2.0a6).")
 
 
 if __name__ == "__main__":

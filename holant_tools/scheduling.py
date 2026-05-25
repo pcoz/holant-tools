@@ -66,8 +66,9 @@ instance-level statistics:
 """
 
 from __future__ import annotations
+import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .signatures import Signature
 from .matchgate_rank import matchgate_rank, MatchgateRankResult
@@ -645,4 +646,221 @@ def instance_coordinates(
         field_extension_status=fd_status,
         configuration_coverage=cov,
         compilation_notes=compiled.compilation_notes,
+    )
+
+
+# ---------------------------------------------------------------------------
+# v0.2.0a6: weighted-signature compilation for end-to-end tropical optimisation
+# ---------------------------------------------------------------------------
+#
+# The v0.1.6-v0.1.10 scheduling compiler emits 0/1-valued signatures, suitable
+# for *counting* the number of valid schedules via Pfaffian under the standard
+# semiring. v0.2.0a6 adds the *weighted* version: each (job, slot) variable
+# carries a real-valued cost (e.g., walltime * priority * energy multiplier),
+# and the tropical (min, +) Pfaffian kernel returns the exact minimum-cost
+# schedule in polynomial time.
+#
+# The end-to-end pipeline:
+#
+#     SchedulingInstance + cost_fn
+#                 |
+#                 v
+#     compile_to_holant_time_slot_weighted
+#                 |
+#                 v
+#     WeightedCompiledInstance (base CompiledInstance + cost_matrix)
+#                 |
+#                 v
+#     pfaffian(skew_weight_matrix, semiring=TropicalMinPlusSemiring)
+#                 |
+#                 v
+#     min cost  +  schedule (via hungarian_min_cost for the assignment)
+#
+# Scope of v0.2.0a6: assignment + capacity constraints. The bipartite matching
+# kernel (Hungarian via the v0.2.0a3 dispatch) handles these natively. Precedence
+# and exclusion constraints add COMBINATORIAL forbidden-pair constraints; weighted
+# compilation of those is a follow-on deliverable (v0.2.0a7+).
+
+
+@dataclass
+class WeightedCompiledInstance:
+    """A scheduling instance compiled with per-edge costs for tropical optimisation.
+
+    Attributes:
+        base: the underlying 0/1 compilation (same structure as the
+            v0.1.9 `CompiledInstance`).
+        cost_matrix: cost_matrix[j][s] = cost_fn(jobs[j], machine_of_slot[s], slot_within_machine[s]).
+            n_jobs x n_slots, row-major.
+        slot_descriptors: list of (machine_name, slot_index_within_machine)
+            for each global slot index.
+        n_jobs: number of jobs (= len(base.compilation_notes.instance.jobs)).
+        n_slots: number of global slots (= sum of capacities).
+    """
+
+    base: CompiledInstance
+    cost_matrix: List[List[float]]
+    slot_descriptors: List[Tuple[str, int]]
+    n_jobs: int
+    n_slots: int
+
+
+def compile_to_holant_time_slot_weighted(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+) -> WeightedCompiledInstance:
+    """Time-slot compilation with per-edge costs for tropical optimisation.
+
+    Each machine of capacity c unfolds into c individual slots. The variable
+    layout x[job, global_slot] is the same as `compile_to_holant_time_slot`.
+
+    Args:
+        instance: a SchedulingInstance with per-machine capacities. Precedence
+            and exclusion constraints are NOT compiled in the weighted variant
+            of v0.2.0a6 -- if present, they appear in the compilation_notes
+            but do not constrain the cost matrix. (Adding combinatorial
+            forbidden-pair constraints to weighted matching is v0.2.0a7+.)
+        cost_fn: callable (job, machine, slot_index_within_machine) -> cost.
+            For assignment problems with cost depending only on (job, machine),
+            ignore the slot_index argument. Cost values should be finite and
+            non-negative for the Hungarian-style dispatch; use math.inf to
+            mark forbidden (job, slot) combinations.
+
+    Returns:
+        WeightedCompiledInstance with the bipartite (n_jobs x n_slots) cost
+        matrix and the underlying 0/1 compilation.
+    """
+    base = compile_to_holant_time_slot(instance)
+    n_jobs = len(instance.jobs)
+
+    slot_descriptors: List[Tuple[str, int]] = []
+    for machine in instance.machines:
+        for s_idx in range(machine.capacity):
+            slot_descriptors.append((machine.name, s_idx))
+    n_slots = len(slot_descriptors)
+
+    # Build the n_jobs x n_slots cost matrix from cost_fn.
+    machine_by_name = {m.name: m for m in instance.machines}
+    cost_matrix: List[List[float]] = []
+    for job in instance.jobs:
+        row: List[float] = []
+        for (machine_name, slot_idx) in slot_descriptors:
+            machine = machine_by_name[machine_name]
+            c = float(cost_fn(job, machine, slot_idx))
+            row.append(c)
+        cost_matrix.append(row)
+
+    if instance.precedence or instance.exclusions:
+        base.compilation_notes.append(
+            "WEIGHTED: precedence/exclusion constraints recorded in base "
+            "compilation but NOT enforced in the cost-matrix-based optimisation "
+            "of v0.2.0a6. Use compile_to_holant_time_slot (counting) for "
+            "full precedence/exclusion support. Weighted compilation with "
+            "combinatorial constraints is a v0.2.0a7+ deliverable."
+        )
+
+    return WeightedCompiledInstance(
+        base=base,
+        cost_matrix=cost_matrix,
+        slot_descriptors=slot_descriptors,
+        n_jobs=n_jobs,
+        n_slots=n_slots,
+    )
+
+
+@dataclass
+class MinCostScheduleResult:
+    """End-to-end minimum-cost schedule from a SchedulingInstance.
+
+    Attributes:
+        min_cost: the minimum total cost over all valid schedules (math.inf
+            if infeasible -- e.g., n_jobs > n_slots).
+        schedule: dict mapping job_name -> (machine_name, slot_index_within_machine).
+            Empty dict if infeasible.
+        n_jobs: number of jobs in the instance.
+        n_slots: total slot capacity (sum of machine capacities).
+        feasible: whether a valid schedule exists.
+    """
+
+    min_cost: float
+    schedule: Dict[str, Tuple[str, int]]
+    n_jobs: int
+    n_slots: int
+    feasible: bool
+
+
+def min_cost_schedule(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+) -> MinCostScheduleResult:
+    """End-to-end exact polynomial-time minimum-cost schedule.
+
+    Closes the loop from SchedulingInstance + cost function to the
+    minimum-cost schedule, via:
+
+      1. Weighted time-slot compilation (`compile_to_holant_time_slot_weighted`).
+      2. Hungarian algorithm (the v0.2.0a3 polynomial-time tropical Pfaffian
+         dispatch) on the n_jobs x n_slots cost matrix, padded to square if
+         needed.
+
+    For n_jobs == n_slots: Hungarian directly on the bipartite cost matrix.
+    For n_jobs < n_slots: pad with dummy jobs (cost 0 to every slot) so the
+        optimum assigns real jobs to their best slots and dummies fill the rest.
+    For n_jobs > n_slots: infeasible (more jobs than slot capacity); returns
+        min_cost = +inf and empty schedule.
+
+    Args:
+        instance: SchedulingInstance.
+        cost_fn: callable (job, machine, slot_idx) -> cost.
+
+    Returns:
+        MinCostScheduleResult with min_cost, schedule, and feasibility flag.
+
+    Complexity: O((n_jobs + n_slots)^3) -- the Hungarian path is O(n_pad^3)
+    where n_pad = max(n_jobs, n_slots).
+    """
+    from .tropical import hungarian_min_cost
+
+    weighted = compile_to_holant_time_slot_weighted(instance, cost_fn)
+    n_jobs = weighted.n_jobs
+    n_slots = weighted.n_slots
+
+    if n_jobs == 0:
+        return MinCostScheduleResult(
+            min_cost=0.0, schedule={}, n_jobs=0, n_slots=n_slots, feasible=True
+        )
+    if n_jobs > n_slots:
+        return MinCostScheduleResult(
+            min_cost=math.inf, schedule={}, n_jobs=n_jobs, n_slots=n_slots,
+            feasible=False,
+        )
+
+    # Pad to square so Hungarian can run directly.
+    n_pad = max(n_jobs, n_slots)
+    padded = [[0.0] * n_pad for _ in range(n_pad)]
+    for j in range(n_jobs):
+        for s in range(n_slots):
+            padded[j][s] = weighted.cost_matrix[j][s]
+    # Dummy rows (j in [n_jobs, n_pad)) and dummy cols (s in [n_slots, n_pad)) all cost 0.
+
+    min_cost, assignment = hungarian_min_cost(padded)
+
+    schedule: Dict[str, Tuple[str, int]] = {}
+    if min_cost == math.inf:
+        return MinCostScheduleResult(
+            min_cost=math.inf, schedule={}, n_jobs=n_jobs, n_slots=n_slots,
+            feasible=False,
+        )
+
+    for j in range(n_jobs):
+        slot_global_idx = assignment[j]
+        if 0 <= slot_global_idx < n_slots:
+            machine_name, slot_within_machine = weighted.slot_descriptors[slot_global_idx]
+            schedule[instance.jobs[j].name] = (machine_name, slot_within_machine)
+
+    return MinCostScheduleResult(
+        min_cost=min_cost,
+        schedule=schedule,
+        n_jobs=n_jobs,
+        n_slots=n_slots,
+        feasible=True,
     )

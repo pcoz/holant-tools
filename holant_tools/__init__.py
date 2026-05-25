@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.2.0a5"
+__version__ = "0.2.0a6"
 
 from .semiring import (
     Semiring,
@@ -149,6 +149,11 @@ from .scheduling import (
     compile_to_holant,
     compile_to_holant_time_slot,
     instance_coordinates,
+    # v0.2.0a6: weighted compilation + end-to-end min-cost schedule
+    WeightedCompiledInstance,
+    MinCostScheduleResult,
+    compile_to_holant_time_slot_weighted,
+    min_cost_schedule,
 )
 from .swf import (
     SWFJob,
@@ -286,6 +291,11 @@ __all__ = [
     "compile_to_holant",
     "compile_to_holant_time_slot",
     "instance_coordinates",
+    # v0.2.0a6 (weighted compilation + end-to-end min-cost schedule)
+    "WeightedCompiledInstance",
+    "MinCostScheduleResult",
+    "compile_to_holant_time_slot_weighted",
+    "min_cost_schedule",
     # v0.1.7 (SWF parser: Parallel Workloads Archive traces -> SchedulingInstance)
     "SWFJob",
     "SWFHeader",

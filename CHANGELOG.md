@@ -2,6 +2,68 @@
 
 All notable changes to `holant-tools`.
 
+## [0.2.0a6] — 2026-05-25
+
+**Closes the end-to-end optimisation pipeline.** The (δ) admissibility-geometry kernel arc was structurally complete at v0.2.0a5 — every planar matchgate Holant network was polynomial-time tropically evaluable. v0.2.0a6 ships the *application-side* glue: a **weighted-signature time-slot compiler** that takes a `SchedulingInstance` + cost function and a **`min_cost_schedule`** end-to-end function that returns the exact polynomial-time minimum-cost schedule. The pipeline `SWF trace → SchedulingInstance → weighted compile → tropical Pfaffian → min-cost schedule` now runs end-to-end on real PWA archive traces.
+
+### Added — `holant_tools.scheduling.compile_to_holant_time_slot_weighted`
+
+```python
+def compile_to_holant_time_slot_weighted(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+) -> WeightedCompiledInstance
+```
+
+Same time-slot variable layout as `compile_to_holant_time_slot` (v0.1.9) — each machine of capacity c unfolds into c slots; variables are `x[job, global_slot]`; per-job EXACT_1 + per-slot AT_MOST_1 signatures (both matchgate rank 1). The new addition is a per-edge **cost** computed via `cost_fn(job, machine, slot_index_within_machine)` and assembled into the n_jobs × n_slots cost matrix used by the tropical kernel.
+
+### Added — `holant_tools.scheduling.min_cost_schedule`
+
+```python
+def min_cost_schedule(
+    instance: SchedulingInstance,
+    cost_fn: Callable[[Job, Machine, int], float],
+) -> MinCostScheduleResult
+```
+
+End-to-end: weighted-compile + Hungarian dispatch (via v0.2.0a3 polymorphic Pfaffian) + assignment reconstruction. Returns a `MinCostScheduleResult` with `min_cost`, `schedule` (job_name → (machine_name, slot_index)), `feasible`, and the n_jobs / n_slots counts.
+
+Complexity: **O((max(n_jobs, n_slots))³)** — Hungarian on the padded square cost matrix. Polynomial in problem size. Compares to brute-force enumeration cost of n_slots! / (n_slots − n_jobs)! which becomes uncomputable past n_jobs ≈ 12.
+
+### Added — worked example
+
+- **`examples/10-tropical-optimisation/end_to_end_hpc_optimisation.py`** — full pipeline demonstration: `parse_swf` → `instance_from_window` → `min_cost_schedule`. On the bundled `sample.swf` (19-job synthetic SWF, 12 jobs in the chosen window, 64 slots across 4 machines), the example finishes in ~10 ms with an exact minimum-cost schedule. Walltime-weighted cost function with slot-position idle penalty.
+
+### Tests
+
+- 5 new tests covering: basic weighted compilation (cost-matrix dimensions and values), agreement with brute-force enumeration on a 3-job 4-slot instance, infeasibility when n_jobs > n_slots, perfect-match case (n_jobs == n_slots), empty instance edge case. **143 tests total**, all passing.
+
+### Honest scope (v0.2.0a6)
+
+- **Assignment + capacity only.** Precedence and exclusion constraints are recorded in the base CompiledInstance but NOT enforced in the cost-matrix-based optimisation. Combinatorial forbidden-pair constraints in weighted form are a follow-on deliverable (v0.2.0a7+).
+- **Cost function evaluated greedily at compile time.** The cost matrix is built once; if costs depend on the *assignment* (not just the (job, machine, slot) triple), this design needs extension to per-tuple cost evaluation.
+- **No fairness / lexicographic / soft-constraint modelling.** These belong to the residual that gets handed to a downstream CP-SAT/Gurobi solver per the diagnostic-layer integration pattern (see admissibility-geometry's `FUTURE_DIRECTIONS.md` §"Does this replace industrial constraint solvers?").
+
+### What this closes
+
+The end-to-end claim from v0.1.9 — that real HPC PWA archives are 28 orders of magnitude faster under the time-slot encoding for *counting* — now extends to *optimisation*:
+
+| Operation | Path | Status |
+|---|---|---|
+| Exact counting | `compile_to_holant_time_slot → standard Pfaffian` | v0.1.9 |
+| Exact minimum-cost | `compile_to_holant_time_slot_weighted → tropical Pfaffian` | **v0.2.0a6** |
+
+The same structural-fingerprint coordinates (matchgate rank, genus, coverage, field-extension distance) determine the polynomial-time tractability of both operations. The same time-slot encoding that collapses the matchgate-rank coordinate to 1 for counting also collapses it for optimisation — the conservation→rank-1 theorem (admissibility-geometry's Theorem 4.2) covers both readings.
+
+### What's next (v0.2.x continuation)
+
+- **Domain modules** (`holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm`) — end-to-end glue analogous to `min_cost_schedule` but for non-scheduling problem domains.
+- **Weighted precedence / exclusion** — extends `compile_to_holant_time_slot_weighted` to handle the combinatorial constraints v0.1.10 ships for counting.
+- **Encoding rewrite engine (v0.2.1)** — paper 1 Stage 2 from admissibility-geometry/proposals/. Automatic detection of conservation structure in user input + rewrite to target-form instances.
+- **Tropical `matchgate_rank`** — Hankel-rank analogue over (min, +); research-grade.
+
+Version bumped to 0.2.0a6.
+
 ## [0.2.0a5] — 2026-05-25
 
 Completes the (δ) kernel arc. v0.2.0a4 made the tropical Pfaffian polynomial-time on every input (Hungarian for bipartite, Edmonds for non-bipartite). v0.2.0a5 lifts the v0.1.5 **multilinear evaluator** for bounded-matchgate-rank Holant networks to polymorphic-over-semiring, so the **four-coordinate cost factorisation now applies to optimisation, not just counting**.

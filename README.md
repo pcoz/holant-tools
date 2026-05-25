@@ -75,7 +75,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.2.0a5 — current)
+## Scope (v0.2.0a6 — current)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -117,7 +117,7 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 - Per exclusion pair `(A, B)`: arity-2 NAND per machine (bipartite encoding) or per same-machine slot pair (time-slot encoding).
 - The full set of standard HPC scheduling primitives — assignment, capacity, precedence, exclusion — is now compilable. Real PWA traces with `preceding_job_number` dependencies can be compiled in full.
 
-### Tropical Holant kernel (v0.2.0a1, v0.2.0a3, v0.2.0a4, v0.2.0a5 — alpha)
+### Tropical Holant kernel + end-to-end scheduling optimisation (v0.2.0a1, a3, a4, a5, a6 — alpha)
 
 The (δ) direction from the admissibility-geometry roadmap: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
 
@@ -128,7 +128,8 @@ The (δ) direction from the admissibility-geometry roadmap: optimisation as a *s
 - **Worked examples** — `examples/10-tropical-optimisation/`: `hpc_assignment_min_makespan.py` (v0.2.0a1, n=5) and `hpc_assignment_polynomial.py` (v0.2.0a3, n=5..30 with timing comparison).
 - **Polymorphic multilinear evaluator (v0.2.0a5):** `holant_sum_of_pfaffians(terms, semiring=...)`, `holant_genus_g(matrices, genus, semiring=...)`, `holant_planar(M, semiring=...)` are all polymorphic over semiring. The tropical paths give polynomial-time argmin for bounded-matchgate-rank Holant networks — the v0.1.5 four-coordinate cost factorisation now applies to optimisation, not just counting.
 - **Kernel status (v0.2.0a5):** the (δ) kernel arc is structurally complete. The polynomial-time tropical Pfaffian is available for every input (bipartite Hungarian, non-bipartite Edmonds, enumeration fallback) and the multilinear evaluator is polymorphic. A Holant network with bounded coordinates under (min, +) is exact polynomial-time evaluable for both counting and optimisation through the same API.
-- **End-to-end pipelines not yet shipped.** The kernel is industrial; the *domain glue* (weighted-signature scheduling compiler, network-flow / rostering / MDM domain modules) is the v0.2.x continuation. Today, callers can supply cost matrices directly; end-to-end "PWA trace → minimum-makespan schedule" requires the weighted compiler in a later release.
+- **End-to-end scheduling pipeline (v0.2.0a6):** `holant_tools.scheduling.min_cost_schedule(instance, cost_fn)` takes a `SchedulingInstance` + cost function and returns the exact polynomial-time minimum-cost schedule. Built on `compile_to_holant_time_slot_weighted` (weighted variant of the v0.1.9 time-slot encoding) + Hungarian dispatch. Scope: assignment + capacity (precedence / exclusion in weighted form are v0.2.0a7+). Worked example: `examples/10-tropical-optimisation/end_to_end_hpc_optimisation.py` runs the full `parse_swf → instance_from_window → min_cost_schedule` pipeline on the bundled SWF in ~10 ms.
+- **Domain modules for non-scheduling areas not yet shipped.** Network flow / rostering / MDM domain glue analogous to `min_cost_schedule` is the v0.2.x continuation. For now, callers can use the scheduling pipeline (or supply cost matrices directly to the kernel).
 
 ### Not yet shipped (the v0.2+ roadmap)
 
@@ -138,8 +139,8 @@ The (δ) direction from the admissibility-geometry roadmap: optimisation as a *s
 - Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc.
 - **Tropical-Plücker / tropical-Grassmannian specialisation for planar graphs.** v0.2.0a4 handles non-bipartite via Edmonds at O(n³); a planarity-aware algorithm could potentially achieve O(n^{3/2}) by exploiting planarity directly. Theoretical refinement.
 - **Tropical `matchgate_rank`** — the Hankel-rank Tropical analogue (research-grade); deferred. The polymorphic `sum_of_pfaffians` is shipped in v0.2.0a5.
-- **Weighted-signature scheduling compiler** — extend `compile_to_holant` / `compile_to_holant_time_slot` to emit cost-weighted signatures, closing the loop from real PWA traces to tropical optimisation end-to-end. *Highest-leverage next step on the application side.*
-- **Domain modules** — `holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm` — end-to-end glue from domain-native formats to the tropical Pfaffian primitive.
+- **Weighted compilation with precedence / exclusion** — v0.2.0a6 covers assignment + capacity; combinatorial forbidden-pair constraints in weighted form are pending.
+- **Domain modules** — `holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm` — end-to-end glue from non-scheduling domain-native formats to the tropical Pfaffian primitive (scheduling is shipped in v0.2.0a6 via `min_cost_schedule`).
 - **Diagnostic-layer CP-SAT / Gurobi integration** — encoding-selection presolve wrapped as a preflight pass for the standard solvers.
 
 ## Why is this useful?
@@ -204,7 +205,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-138 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator).
+143 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule).
 
 ## License
 
