@@ -2,7 +2,78 @@
 
 **A structured catalogue of what this library contributed, with each technique explained as Problem → Approach → What's novel.**
 
-This document covers every release line (v0.1 → v0.4) and is the canonical reference for citing this work. It is intentionally readable: each entry follows the same short template so you can scan, find the relevant section, and stop.
+---
+
+## Introduction — what this library is about
+
+`holant-tools` is a Python library that turns the **matchgate / Holant framework** of Valiant 2008 [Val08] and Cai–Lu 2011 [CL11] — a theoretical characterisation of a polynomial-time tractable corner of computational counting and optimisation — into a **practical structural-diagnostic layer** that sits above general-purpose constraint solvers (CP-SAT, Gurobi, SLURM) and tells them which encoding of a problem will solve fast.
+
+The library's architectural arc, in five layers, is:
+
+1. **Decision procedures** — decide whether a set of constraints admits a polynomial-time matchgate route via the Simultaneous Realizability Problem (SRP) on the basis manifold **M = GL₂/~**.
+2. **Evaluation procedures** — once a basis exists, evaluate the Holant value of the constraint network exactly in polynomial time (counting via signed Pfaffian sums; optimisation via the same routine under the tropical (min, +) semiring).
+3. **Coordinate apparatus** — four structural-fingerprint coordinates (matchgate rank, sum-of-Pfaffians, field-extension distance, sub-signature coverage) that quantify deviation from planar-matchgate tractability for arbitrary problem instances, not just ones the SRP solver accepts.
+4. **Diagnostic-LAYER above industrial schedulers** — an explicit preflight pass that takes a user's CP-SAT model, identifies rank-explosive constraints, and rewrites them to rank-1 equivalents. Includes an explicit "we can't help here" programmatic signal.
+5. **Domain modules** — four operations-research vocabularies (scheduling, network flow, rostering, master-data management) share the same polynomial-time kernel; new domains require only a vocabulary adapter.
+
+This document is the canonical reference for **what was original** in building this stack. Each technique is explained as **Problem → Approach → What's novel** in a consistent template so you can scan, find the relevant section, and stop.
+
+### Quick list of original techniques
+
+For citation and overview. Click an entry to jump to its full Problem/Approach/What's-novel section. 🟢 = novel; 🔵 = runnable form of prior theory.
+
+**Decision procedures — the SRP core ([§1](#1-decision-procedures--the-srp-core))**
+
+- 🔵 [Runnable parity-pullback SRP solver](#11--runnable-parity-pullback-srp-solver-v010) (v0.1.0)
+- 🟢 [Multi-chart **M** coverage](#12--multi-chart-m-coverage-v030a1) (v0.3.0a1)
+- 🔵 [Hand-coded arity-4 Grassmann–Plücker matchgate identities](#13--hand-coded-grassmannplücker-matchgate-identities-arity--4-v010) (v0.1.0)
+- 🟢 [General-arity Plücker matchgate identities enumeration](#14--general-arity-plücker-matchgate-identities-enumeration-v030a0) (v0.3.0a0)
+- 🟢 [Augmented-Pfaffian weight-1 identity for arbitrary arity](#15--augmented-pfaffian-weight-1-identity-generalised-to-arbitrary-arity-v030a2) (v0.3.0a2)
+- 🔵 [Hardness-candidate screening across multiple fields](#16--hardness-candidate-screening-across-multiple-fields-v010) (v0.1.0)
+
+**Evaluation procedures — counting and optimisation ([§2](#2-evaluation-procedures--counting-and-optimisation))**
+
+- 🔵 [Galluccio–Loebl Holant evaluator for genus-g networks](#21--galluccioloebl-holant-evaluator-for-genus-g-networks-v010) (v0.1.0)
+- 🟢 [Polymorphic Pfaffian under semiring choice](#22--polymorphic-pfaffian-under-semiring-choice-v020a1) (v0.2.0a1)
+- 🟢 [Three-tier tropical Pfaffian auto-dispatch](#23--three-tier-tropical-pfaffian-auto-dispatch-v020a3a4) (v0.2.0a3–a4)
+- 🟢 [Polymorphic multilinear evaluator](#24--polymorphic-multilinear-evaluator-v020a5) (v0.2.0a5)
+- 🔵 [Free-fermion / matchgate quantum-circuit simulator](#25--free-fermion--matchgate-quantum-circuit-simulator-v0124) (v0.1.2–4)
+- 🔵 [Automatic Kasteleyn-orientation construction](#26--automatic-kasteleyn-orientation-construction-v01x) (v0.1.x)
+- 🟢 [Planar tropical Pfaffian API (signpost)](#27--planar-tropical-pfaffian-api-signpost-v030a4) (v0.3.0a4)
+
+**The four-coordinate structural-fingerprint apparatus ([§3](#3-the-four-coordinate-structural-fingerprint-apparatus))**
+
+- 🔵 [Matchgate rank as a structural complexity measure](#31--matchgate-rank-as-a-structural-complexity-measure-v015) (v0.1.5)
+- 🟢 [Tropical matchgate rank with concavity criterion](#32--tropical-matchgate-rank-with-concavity-criterion-v020a7) (v0.2.0a7)
+- 🟢 [Field-extension distance — original coordinate](#33--field-extension-distance--original-coordinate-v015) (v0.1.5)
+- 🟢 [Sub-signature coverage — original coordinate](#34--sub-signature-coverage--original-coordinate-v015) (v0.1.5)
+- 🟢 [Instance-level coordinate aggregation (counting + tropical)](#35--instance-level-coordinate-aggregation-counting--tropical-v016-v020a8) (v0.1.6, v0.2.0a8)
+
+**The diagnostic-LAYER above industrial schedulers ([§4](#4-the-diagnostic-layer-above-industrial-schedulers))**
+
+- 🟢 [SchedulingInstance adapter — bridge from OR vocabularies to Holant](#40--schedulinginstance-adapter--bridge-from-or-vocabularies-to-holant-v016) (v0.1.6)
+- 🟢 [Time-slot encoding as a rank-collapsing rewrite](#41--time-slot-encoding-as-a-rank-collapsing-rewrite-v019) (v0.1.9)
+- 🔵 [SWF parser + empirical Parallel-Workloads-Archive scan](#42--swf-parser--empirical-parallel-workloads-archive-scan-v017) (v0.1.7)
+- 🟢 [Precedence + exclusion compilation via NAND signatures](#43--precedence--exclusion-compilation-via-nand-signatures-v0110) (v0.1.10)
+- 🟢 [Weighted time-slot compilation](#44--weighted-time-slot-compilation-v020a6) (v0.2.0a6)
+- 🟢 [Per-edge feasibility restrictions](#45--per-edge-feasibility-restrictions-v020a9) (v0.2.0a9)
+- 🟢 [Encoding-selection diagnostic + CP-SAT extraction](#46--encoding-selection-diagnostic--cp-sat-extraction-v030a5) (v0.3.0a5)
+- 🟢 [Pattern-rewriting transformer (abstract blueprint)](#47--pattern-rewriting-transformer-abstract-blueprint-v030a6) (v0.3.0a6)
+- 🟢 [`rewrite_cpsat_model` — materialised CP-SAT rewriter](#48-rewrite_cpsat_model--materialised-cp-sat-rewriter-v040a0) (v0.4.0a0)
+
+**Domain modules ([§5](#5-domain-modules--one-kernel-many-vocabularies))**
+
+- 🟢 [Four domain modules over a single matchgate kernel](#51--four-domain-modules-over-a-single-matchgate-kernel-v020a6-a10-a11-a12) (v0.2.0a6, a10, a11, a12)
+
+**Holant variants — extended problem classes ([§6](#6-holant-variants--extended-problem-classes))**
+
+- 🟢 [Holant^c chart-aware infeasibility finding](#61--holantc-chart-aware-infeasibility-finding-v030a3) (v0.3.0a3)
+
+**API design patterns ([§7](#7-api-design-patterns))**
+
+- 🟢 [Semiring-polymorphic API](#71--semiring-polymorphic-api-v020a1a5) (v0.2.0a1–a5)
+- 🟢 [The `helped: bool` + `help_reason_code` signal](#72--the-helped-bool--help_reason_code-signal-v040a0) (v0.4.0a0)
+- 🟢 [Hardness-recognition vs. hardness-proof separation](#73--hardness-recognition-vs-hardness-proof-separation-v010) (v0.1.0)
 
 ---
 
@@ -273,25 +344,33 @@ Once the SRP says YES (a witness basis exists), the Holant value of the constrai
 >
 > **Where.** `holant_tools/coverage.py::signature_coverage`, `configuration_coverage`.
 
-### 3.5 🟢 Polymorphic four-coordinate apparatus + instance-level diagnostic *(v0.2.0a8)*
+### 3.5 🟢 Instance-level coordinate aggregation (counting + tropical) *(v0.1.6, v0.2.0a8)*
 
-> **Problem.** The four coordinates above are independently computable but practitioners want a single-call diagnostic that returns all four (plus tractability flags) for a given problem instance.
+> **Problem.** The four coordinates (§3.1–§3.4) are computed *per signature*. Real problems are constraint *networks* with many signatures; practitioners want a single-call diagnostic that aggregates the coordinates over the whole network and returns tractability flags.
 >
-> **Approach.** `tropical_instance_coordinates(instance, cost_fn)` bundles, for a weighted instance:
-> - Underlying 0/1 admissibility coordinates (4-tuple).
-> - Cost-matrix sparsity (`+∞` count).
-> - Per-row tropical matchgate rank.
-> - Tractability flags: `admissibility_rank_1`, `all_cost_rows_concave`, `polynomial_time_optimisation`.
+> **Approach.** Two-stage:
+> - **v0.1.6**: `instance_coordinates(instance)` takes a `SchedulingInstance` (§4.0), compiles it to a Holant configuration, and returns per-signature matchgate ranks (+ aggregate `max_rank`), field-extension distance of the distinct-signature set, and aggregate sub-signature coverage. This is the *counting* bundle.
+> - **v0.2.0a8**: `tropical_instance_coordinates(instance, cost_fn)` adds the cost-matrix dimension: underlying 0/1 admissibility coordinates + cost-matrix sparsity (`+∞` count) + per-row tropical matchgate rank + tractability flags (`admissibility_rank_1`, `all_cost_rows_concave`, `polynomial_time_optimisation`).
 >
-> **What's novel.** The **bundling** as a single diagnostic call + the lift of three of the four to the tropical semiring. The "what lifts and what doesn't" finding (field-extension distance has no tropical analogue) is itself a result of building the apparatus.
+> **What's novel.** The **bundling** of independent coordinates into a single instance-level diagnostic call + the lift of three of the four to the tropical semiring. The **"what lifts and what doesn't" finding** (field-extension distance has no tropical analogue) is itself a result of building the apparatus.
 >
-> **Where.** `holant_tools/scheduling.py::tropical_instance_coordinates`, `TropicalInstanceCoordinates`.
+> **Where.** `holant_tools/scheduling.py::instance_coordinates` (v0.1.6), `tropical_instance_coordinates` (v0.2.0a8), `InstanceCoordinates`, `TropicalInstanceCoordinates`.
 
 ---
 
 ## 4. The diagnostic-LAYER above industrial schedulers
 
 The matchgate framework was historically a *theoretical* tractability characterisation. This release line repositions it as a **practical structural-diagnostic layer** that operates above CP-SAT / Gurobi / SLURM — not as a replacement.
+
+### 4.0 🟢 SchedulingInstance adapter — bridge from OR vocabularies to Holant *(v0.1.6)*
+
+> **Problem.** The matchgate-Holant framework speaks in *signatures* (Boolean functions indexed by bit strings). Real OR practitioners speak in *jobs*, *machines*, *capacities*, *precedence*, *exclusions*. Without an adapter, every user would have to compile their problem into matchgate signatures manually — a barrier that effectively locked the framework to specialists.
+>
+> **Approach.** Defined a `SchedulingInstance` dataclass capturing the natural HPC-batch-scheduling primitives (jobs with optional processor / walltime / priority / deadline; machines with capacity; precedence pairs; exclusion pairs) and built `compile_to_holant(instance)` that returns a `CompiledInstance` with `signatures: List[(Signature, var_index_list)]` + `variables: List[(job, machine) names]`. The constraint hypergraph is implicit in the variable-index lists. `instance_coordinates(instance)` (§3.5) lifts the four-coordinate apparatus to instance-level statistics.
+>
+> **What's novel.** The **OR-vocabulary-to-Holant compilation interface**. Without it, the diagnostic-layer (§4.4–§4.8) and the domain modules (§5) could not have been built. The bipartite-assignment-with-capacity compilation is the v0.1.6 base; time-slot refinement (§4.1) and weighted variant (§4.4) build on it.
+>
+> **Where.** `holant_tools/scheduling.py::SchedulingInstance`, `compile_to_holant`, `CompiledInstance`. Example: [`examples/08-scheduling-adapter/`](../examples/08-scheduling-adapter/).
 
 ### 4.1 🟢 Time-slot encoding as a rank-collapsing rewrite *(v0.1.9)*
 
@@ -303,7 +382,27 @@ The matchgate framework was historically a *theoretical* tractability characteri
 >
 > **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot`. Example: [`examples/09-swf-parser/`](../examples/09-swf-parser/) (real PWA traces).
 
-### 4.2 🟢 Weighted time-slot compilation *(v0.2.0a6)*
+### 4.2 🔵 SWF parser + empirical Parallel-Workloads-Archive scan *(v0.1.7)*
+
+> **Problem.** The structural-fingerprint coordinates (§3) make claims about real workloads, but without a parser for real workload-archive data the claims remain theoretical. The Standard Workload Format (SWF) of the Parallel Workloads Archive (Feitelson, Tsafrir, Krakov 2014) is the canonical format for real HPC scheduling traces (KTH-SP2, HPC2N, NASA-iPSC, …).
+>
+> **Approach.** `parse_swf(path)` reads the 18-field SWF schema and returns a list of job records. `instance_from_window(jobs, window_size, ...)` extracts a sliding-window `SchedulingInstance` from the trace. Combined with `instance_coordinates` (§3.5), this yields a structural-fingerprint number for every window of every real PWA trace.
+>
+> **What's novel.** Runnable form. The SWF format is a published convention; the structural-fingerprint application to PWA data is the empirical contribution. The KTH-SP2 / HPC2N empirical scan (combined with §4.1's time-slot rewrite) yielded the 28-orders-of-magnitude reduction headline finding — empirical validation that the structural-fingerprint apparatus predicts solver-cost differences.
+>
+> **Where.** `holant_tools/swf.py::parse_swf`, `instance_from_window`. Example: [`examples/09-swf-parser/`](../examples/09-swf-parser/) (KTH-SP2 + HPC2N scans with bipartite-vs-time-slot comparison).
+
+### 4.3 🟢 Precedence + exclusion compilation via NAND signatures *(v0.1.10)*
+
+> **Problem.** §4.1's time-slot encoding handles assignment + capacity. Real scheduling problems also have **precedence constraints** (job A must finish before job B starts) and **same-machine exclusions** (jobs A and B cannot share a machine). These are pair-relations, not per-slot signatures, and don't fit the bipartite-assignment-with-capacity skeleton directly.
+>
+> **Approach.** Compile each precedence pair (A before B) into a NAND signature on the *slot-order* variables: for each (A_slot, B_slot) pair with B_slot ≤ A_slot, set the NAND to forbid that combination. Similarly for exclusions: for each (A_machine, B_machine) pair with A_machine = B_machine, set the NAND to forbid the combination. The NAND signature is `[0, 0, 0, 1]` (returns 1 only when both inputs are 0 — equivalently, "not both selected"), which is symmetric and matchgate-friendly.
+>
+> **What's novel.** The **compilation of pair-relations to NAND signatures** within the matchgate framework. Preserves the polynomial-time tractability of the counting path. (The analogous *weighted* / optimisation path is research-grade and explicitly out of scope per the v0.2.0a9 CHANGELOG.)
+>
+> **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot` (precedence + exclusion compilation logic).
+
+### 4.4 🟢 Weighted time-slot compilation *(v0.2.0a6)*
 
 > **Problem.** §4.1's time-slot encoding handles counting (admissibility); for *optimisation* with weights, the same encoding had to be lifted to the (min, +) semiring with per-edge weights.
 >
@@ -313,7 +412,7 @@ The matchgate framework was historically a *theoretical* tractability characteri
 >
 > **Where.** `holant_tools/scheduling.py::compile_to_holant_time_slot_weighted`, `min_cost_schedule`.
 
-### 4.3 🟢 Per-edge feasibility restrictions *(v0.2.0a9)*
+### 4.5 🟢 Per-edge feasibility restrictions *(v0.2.0a9)*
 
 > **Problem.** Real scheduling problems have job-specific constraints: allowed machines, time windows, forbidden (job, machine, slot) triples. These do not fit the symmetric-signature framework directly.
 >
@@ -323,9 +422,9 @@ The matchgate framework was historically a *theoretical* tractability characteri
 >
 > **Where.** `holant_tools/scheduling.py::min_cost_schedule` (kwargs).
 >
-> **Status.** General precedence DAGs and same-machine-exclusion pairs in weighted form are *not* covered — those are combinatorial-on-pairs, not per-edge.
+> **Status.** General precedence DAGs and same-machine-exclusion pairs in weighted form are *not* covered — those are combinatorial-on-pairs, not per-edge. (The counting path in §4.3 handles them via NAND signatures; the analogous optimisation path is research-grade.)
 
-### 4.4 🟢 Encoding-selection diagnostic + CP-SAT extraction *(v0.3.0a5)*
+### 4.6 🟢 Encoding-selection diagnostic + CP-SAT extraction *(v0.3.0a5)*
 
 > **Problem.** CP-SAT, Gurobi, and SLURM do not natively see matchgate structure. They cannot tell that `AT_MOST_50` on 200 variables is structurally a rank-≈26 family that compiles to exponential branching, versus a time-slot rewrite that produces rank 1.
 >
@@ -335,7 +434,7 @@ The matchgate framework was historically a *theoretical* tractability characteri
 >
 > **Where.** `holant_tools/diagnostic.py::diagnose_constraints`, `holant_tools/diagnostic_cpsat.py::diagnose_cpsat_model`, `from_cpsat_model`.
 
-### 4.5 🟢 Pattern-rewriting transformer (abstract blueprint) *(v0.3.0a6)*
+### 4.7 🟢 Pattern-rewriting transformer (abstract blueprint) *(v0.3.0a6)*
 
 > **Problem.** §4.4 tells you WHICH constraints to rewrite. It does NOT tell you HOW. Without the rewriter, users had to manually understand matchgates, time-slot encoding, auxiliary variables, and linking constraints — a barrier most won't cross.
 >
@@ -351,7 +450,7 @@ The matchgate framework was historically a *theoretical* tractability characteri
 >
 > **Where.** `holant_tools/diagnostic.py::rewrite_to_time_slot`, `rewrite_constraints`, `RewriteBlueprint`, `RewriteSetBlueprint`.
 
-### 4.6 🟢 `rewrite_cpsat_model` — materialised CP-SAT rewriter *(v0.4.0a0)*
+### 4.8 🟢 `rewrite_cpsat_model` — materialised CP-SAT rewriter *(v0.4.0a0)*
 
 > **Problem.** §4.5 ships a structural *blueprint*; users still had to materialise it into a runnable CP-SAT model themselves (creating variables, calling `AddAtMostOne`, wiring up the linking constraints). This is the gap that prevented average programmers from using the diagnostic layer end-to-end.
 >
