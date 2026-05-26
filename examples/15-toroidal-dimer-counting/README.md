@@ -88,6 +88,18 @@ For the more difficult **genus-2 case** (a "double torus"), see the `petersen_ge
 - Petersen graph on Σ₂, genus 2 → **6** perfect matchings (matches brute force) ✓
 - 3×3 torus, genus 1 → 0 perfect matchings (V=9 odd, no perfect matching exists) ✓
 
+## Scale demonstration: `toroidal_dimer_at_scale.py`
+
+The companion script in this directory benchmarks the v0.4.0a17 Klein arc integration on larger tori. `holant_genus_g(matrices, g)` now auto-routes to the fast exact-integer Pfaffian path; the four spin-structure-twisted matrices are computed in aggregate:
+
+| Torus | n | Slow (sympy) | Fast (auto) | Speedup | Dimer count |
+|---|---|---|---|---|---|
+| 4×4 | 16 | 0.016 s | 0.074 s | 0.2× (overhead dominates at small n) | 272 |
+| 6×6 | 36 | 0.167 s | 0.030 s | **5.6×** | 90,176 |
+| 8×8 | 64 | 0.754 s | 0.088 s | **8.6×** | 311,853,312 |
+
+At 8×8 and beyond, the sympy path becomes painful while the auto-routed fast path stays sub-second with exact integer output (no precision loss, no rounding).
+
 See `tests/test_genus_kasteleyn.py` for the full regression suite.
 
 ## References
