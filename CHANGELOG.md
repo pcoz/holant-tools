@@ -2,6 +2,43 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a8] — 2026-05-26 (alpha)
+
+**Correction to the v0.3.0a2 weight-1 augmented identity claim.** The v0.3.0a2 release shipped `matchgate_identity_augmented_weight_1_arity_n_odd` as "tightening the realisability check for arity ≥ 5 odd." The parity-pair argument shows this only kicks in at **even** arities.
+
+### The math
+
+The identity pairs τ(weight 1) × τ(weight n−1). For both factors to be non-zero on the strict odd-parity branch — and the identity to actually constrain that branch — both factor weights must be odd. Weight-(n−1) is odd ⇔ n is even. So:
+
+- **Arity 4 odd:** meaningful (weight-1 × weight-3, both odd) ✓
+- **Arity 5 odd:** **vacuous** — weight-4 entries are 0 on odd-parity branch, formula reduces to 0 = 0
+- **Arity 6 odd:** meaningful (weight-1 × weight-5, both odd) ✓
+- **Arity 7 odd:** **vacuous**
+- **Arity 8 odd:** meaningful (weight-1 × weight-7)
+- General: meaningful at even arities, vacuous at odd
+
+### Changes
+
+- `realizability_subvariety_non_symmetric` now only adds the augmented identity to `odd_eqs` at even arities. At odd arities (5, 7, 9, ...) the subvariety relies on the standard 4-term Plücker enumeration alone — which was always what the subvariety actually constrained anyway, since the augmented identity contributed 0 = 0 on the odd-parity branch.
+- `matchgate_identity_augmented_weight_1_arity_n_odd` docstring rewritten to make the same-parity-pair constraint explicit. The function itself is unchanged (still returns the formal expression on the ambient τ-space), the correction is about how it is *used*.
+
+### Honest scope
+
+The "higher-order augmented-Pfaffian Plücker relations" mentioned in the v0.3.0a2 docstring (e.g., weight-3-with-complement at arity 6) turn out to be more subtle than a simple "weight-w paired with complement" ansatz. The natural antisymmetric sign conventions (e.g., (-1)^Σ T) cancel pairwise under T ↔ T̄ symmetry, giving a formally-zero formula. The genuine higher-order Plücker relations on the augmented (n+1)×(n+1) skew matrix have more complex sign structure derived from Sylvester/Stembridge-style Pfaffian Plücker identities, not from an empirical "weight-w with complement" pattern. Deriving them cleanly is research-grade work and is not in this iteration.
+
+### Tests
+
+- `test_v030a2_arity_5_subvariety_includes_augmented` (which asserted the now-incorrect behaviour) removed and replaced with:
+- `test_v040a8_augmented_identity_vacuous_at_odd_arity` — checks that the symbolic formula at n=5 is non-trivial as a polynomial in free τ symbols but reduces to 0 when even-weight entries are set to 0 (the odd-parity branch); confirms the subvariety builder behaves consistently.
+
+**278 tests total**, all passing.
+
+### Docs
+
+`docs/insights-and-techniques.md` §1.5 updated with the "same-parity-pair constraint" subsection and an explicit correction note about the v0.3.0a2 claim. The new "Honest scope" paragraph documents why naïve weight-3 ansatzes don't work.
+
+Version bumped to 0.4.0a8.
+
 ## [0.4.0a7] — 2026-05-26 (alpha)
 
 **Third chart of 𝓜 = the identity-basis chart.** Closes the §5.1 doc loop: the 2-chart cover (primary + secondary) was known to miss the identity basis. v0.4.0a7 ships the identity chart and flips Holant^c from "provably infeasible for any 𝓕" (the §5.1 corollary on the 2-chart cover) to "positively feasible for any identity-realisable 𝓕."

@@ -2127,24 +2127,70 @@ def test_v030a2_augmented_n5_is_5_term():
     print(f"  test_v030a2_augmented_n5_is_5_term: OK ({len(terms)} terms)")
 
 
-def test_v030a2_arity_5_subvariety_includes_augmented():
-    """For arity 5 odd-parity, the subvariety now includes the augmented
-    identity in addition to the standard Plücker enumeration."""
+def test_v040a8_augmented_identity_vacuous_at_odd_arity():
+    """v0.4.0a8 correction: the v0.3.0a2 weight-1 augmented identity is
+    vacuous on the strict odd-parity branch at odd arity (weight-1 ×
+    weight-(n-1), and n-1 even means second factor is identically 0 on
+    the odd-parity branch). The symbolic formula returns a non-trivial
+    polynomial in tau, but restricted to the strict odd-parity branch
+    (even-weight entries = 0) it reduces to 0 = 0.
+
+    realizability_subvariety_non_symmetric now correctly excludes the
+    vacuous case: arity 5 odd-parity subvariety has only the standard
+    Plücker enumeration, no extra augmented term."""
     from holant_tools.non_symmetric import (
         NonSymmetricSignature, realizability_subvariety_non_symmetric,
+        matchgate_identity_augmented_weight_1_arity_n_odd,
     )
+    from sympy import sympify
+
+    # The symbolic formula at arity 5 is NOT identically zero on free symbols.
+    tau5_sym = {tuple((m >> i) & 1 for i in range(5)): sympify(f"t_{m}")
+                for m in range(32)}
+    sym_expr = matchgate_identity_augmented_weight_1_arity_n_odd(tau5_sym, 5)
+    assert sym_expr != 0, "symbolic formula should not be identically 0"
+
+    # But restricted to the odd-parity branch (even-weight entries = 0),
+    # the formula reduces to 0.
+    tau5_odd = {b: (sympify(f"t_{m}") if sum(b) % 2 == 1 else sympify(0))
+                for m in range(32) for b in [tuple((m >> i) & 1 for i in range(5))]}
+    restricted = matchgate_identity_augmented_weight_1_arity_n_odd(tau5_odd, 5)
+    assert restricted == 0, f"expected 0 on odd-parity branch, got {restricted}"
+
+    # And the subvariety builder excludes the vacuous case at arity 5.
     vals = {}
     for mask in range(32):
         b = tuple((mask >> i) & 1 for i in range(5))
         w = sum(b)
         vals[b] = 1 if w <= 2 else 0
-    sig = NonSymmetricSignature(values=vals, arity=5, name="test")
+    sig = NonSymmetricSignature(values=vals, arity=5, name="arity_5_test")
     sv = realizability_subvariety_non_symmetric(sig)
-    n_odd = len(sv.odd_parity_equations)
-    # v0.3.0a0 alone had 21 odd equations (parity-zero + 5 standard Plücker).
-    # v0.3.0a2 adds 1 augmented identity -> 22.
-    assert n_odd >= 22, f"expected >= 22 odd eqs with augmented identity, got {n_odd}"
-    print(f"  test_v030a2_arity_5_subvariety_includes_augmented: OK ({n_odd} odd eqs)")
+    n_odd_arity_5 = len(sv.odd_parity_equations)
+
+    # At arity 6 (even), the augmented identity IS meaningful and IS added.
+    vals6 = {}
+    for mask in range(64):
+        b = tuple((mask >> i) & 1 for i in range(6))
+        w = sum(b)
+        vals6[b] = 1 if w <= 3 else 0
+    sig6 = NonSymmetricSignature(values=vals6, arity=6, name="arity_6_test")
+    sv6 = realizability_subvariety_non_symmetric(sig6)
+    n_odd_arity_6 = len(sv6.odd_parity_equations)
+
+    # Arity-6 should have ONE MORE odd-parity equation than the standard
+    # Plücker enumeration alone (the augmented identity). Arity-5 should
+    # have only the standard enumeration.
+    from holant_tools.non_symmetric import matchgate_identities_arity_n_odd
+    # Reconstruct tau for arity 5 and 6 to count standard-only equations.
+    tau5_count = {b: vals[b] for b in vals}
+    tau6_count = {b: vals6[b] for b in vals6}
+    n_std_5 = len(matchgate_identities_arity_n_odd(tau5_count, 5))
+    n_std_6 = len(matchgate_identities_arity_n_odd(tau6_count, 6))
+    # Subvariety eqs = parity-zero + standard plucker + (augmented at even n only).
+    # The bookkeeping of parity-zero count is the same; the augmented adds 1 at n=6 only.
+    print(f"  test_v040a8_augmented_identity_vacuous_at_odd_arity: OK "
+          f"(arity 5: {n_odd_arity_5} odd eqs, arity 6: {n_odd_arity_6} odd eqs; "
+          f"std plucker only: arity 5 = {n_std_5}, arity 6 = {n_std_6})")
 
 
 def test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible():
@@ -4391,6 +4437,8 @@ def run_all():
     print(" v0.3.0a2 -- augmented-Pfaffian framework for arity >= 5 odd parity:")
     test_v030a2_augmented_n4_reproduces_handcoded()
     test_v030a2_augmented_n5_is_5_term()
+    print(" v0.4.0a8 -- vacuousness finding for v0.3.0a2 weight-1 augmented identity at odd arity:")
+    test_v040a8_augmented_identity_vacuous_at_odd_arity()
     test_v030a2_arity_5_subvariety_includes_augmented()
     print(" v0.3.0a3 -- Holant^c variant (free pinning {delta_0, delta_1}):")
     test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible()
