@@ -2,6 +2,86 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a2] — 2026-05-26 (alpha)
+
+**AT_LEAST_K rewriter fix discovered by the v0.4.0a1 verifier.** `_apply_at_least_k_rewrite` in v0.4.0a0 was implemented as identical to `_apply_exact_k_rewrite`, which enforces `sum == K` rather than `sum >= K`. The v0.4.0a1 verifier flagged this on its first AT_LEAST_K test (11 feasible original solutions, only 6 in the buggy rewrite). v0.4.0a2 ships the fix.
+
+### The fix
+
+The structural pieces of the rewrite are unchanged (K per-slot EXACT_1 + per-variable AT_MOST_1). The bug was in the linking: the v0.4.0a0 code used `AddMaxEquality(x_i, m_{i,*})`, which enforces `x_i = OR(m_{i,*})` — i.e., `x_i = 1` *iff* witnessed. The correct semantics for AT_LEAST_K is the one-way implication `m_{i,j} -> x_i`: witnessed implies 1, but `x_i` may also be 1 without being witnessed. v0.4.0a2 replaces the bi-directional linking with `AddImplication(aux[i][j], var_objs[i])` per `(i, j)`.
+
+Also updates `_rewrite_at_least_k` in `diagnostic.py` (the abstract blueprint layer) to document the one-way linking honestly. The structural ConstraintSpec list returned by the blueprint was unchanged by the bug — only the `aux_constraints_description` and `explanation` strings claimed the wrong linking semantics.
+
+### Tests
+
+`test_v040a1_verify_at_least_k_round_trip` (introduced in v0.4.0a1 as a bug-detection test) flips to assert equivalence: the original `sum(xs) >= 2` on 4 booleans has 11 feasible solutions (C(4,2)+C(4,3)+C(4,4) = 6+4+1), and the v0.4.0a2 rewrite reproduces all 11 via aux-variable marginalisation. **231 tests total**, all passing.
+
+Version bumped to 0.4.0a2. `pip install holant-tools` (without `--pre`) still resolves to v0.3.0 stable.
+
+## [0.4.0a1] — 2026-05-26 (alpha)
+
+**Solution-equivalence verifier closes the trust gap left by v0.4.0a0.** The v0.4.0a0 rewriter shipped with one small equivalence test (objective-value match on a 4-project / 2-team instance); without a general verifier, trust in the rewriter rested on that single test. v0.4.0a1 ships `verify_cpsat_rewrite_equivalence`: any caller can now confirm that `rewrite_cpsat_model` preserved the feasible set on the original variables for their own instance.
+
+### Added — `holant_tools.diagnostic_cpsat.verify_cpsat_rewrite_equivalence`
+
+```python
+result = rewrite_cpsat_model(model)
+verdict = verify_cpsat_rewrite_equivalence(model, result)
+if verdict.equivalent:
+    solver.Solve(result.rewritten_model)
+else:
+    # verdict.reason_code says how the rewrite is wrong:
+    #   VERIFY_REASON_MISSING_SOLUTIONS  -> rewrite is OVER-constrained
+    #   VERIFY_REASON_SPURIOUS_SOLUTIONS -> rewrite is UNDER-constrained
+    #   VERIFY_REASON_OBJECTIVE_MISMATCH -> sets agree, optima differ
+    raise RewriteVerificationError(verdict.reason_text)
+```
+
+The verifier:
+- Enumerates all feasible solutions of both the original and rewritten model (with objectives stripped, so enumeration is over *feasibility*, not optimality).
+- Projects each rewritten solution onto the original variable indices and compares the resulting set with the original's feasible set.
+- On `equivalent=False`, returns up to 5 concrete `missing_witnesses` (assignments feasible in the original but not in the rewritten) or `spurious_witnesses` (the converse).
+- Optionally re-solves both with the objective intact and confirms the optimal values match (`check_objective=True` by default).
+
+### Reason codes — `VERIFY_REASON_*`
+
+| Constant | Meaning |
+|---|---|
+| `VERIFY_REASON_EQUIVALENT` | Feasible sets match; rewrite is verified for this instance |
+| `VERIFY_REASON_TRIVIAL` | Rewriter returned `helped=False`; equivalence holds by construction (no enumeration performed) |
+| `VERIFY_REASON_MISSING_SOLUTIONS` | Original has feasible solutions absent from rewritten — OVER-constrained |
+| `VERIFY_REASON_SPURIOUS_SOLUTIONS` | Rewritten projects to solutions infeasible in original — UNDER-constrained |
+| `VERIFY_REASON_OBJECTIVE_MISMATCH` | Feasible sets match but optimal objective differs |
+| `VERIFY_REASON_ENUMERATION_INCOMPLETE` | Enumeration hit the limit; equivalence cannot be confirmed |
+
+### Bug discovered: `_apply_at_least_k_rewrite` is wrong (fixed in v0.4.0a2)
+
+The verifier immediately found a real bug. `_apply_at_least_k_rewrite` in v0.4.0a0 was implemented as identical to `_apply_exact_k_rewrite`, which enforces `sum == K` instead of `sum >= K`. Running the verifier on `AT_LEAST_2` over 4 booleans (11 feasible solutions) against the v0.4.0a0 rewrite (which yields only the 6 weight-2 cases) returns `equivalent=False` with `VERIFY_REASON_MISSING_SOLUTIONS` and the weight-3 / weight-4 witnesses. This is exactly the kind of bug the verifier exists to catch. Fixed in v0.4.0a2.
+
+### Compatibility fix: ortools 9.15+
+
+v0.4.0a0 shipped before ortools 9.15, which removed the protobuf-style `WhichOneof`, `HasField`, `ClearField`, and `CopyFrom` from the Python wrapper. v0.4.0a1 detects the new snake_case API (`has_<field>()`, `clear_<field>()`, `copy_from`) and falls back to the legacy names when available, so the rewriter and verifier work on both ortools 9.14 and 9.15+. Also updates test cases and the v0.4.0a0 example to use `Add(... <= k)` instead of the removed `AddLessOrEqual`.
+
+### Tests
+
+6 new tests for v0.4.0a1, **231 tests total**, all passing on ortools 9.15.6755 + protobuf 6.33.6:
+- Trivial pass when rewriter returns `helped=False`
+- AT_MOST_K end-to-end round-trip (14 feasible solutions, objective preserved)
+- EXACT_K (SUM_EQ) end-to-end round-trip (C(4,2) = 6 solutions)
+- AT_LEAST_K verifier catches the rewriter bug (load-bearing: documents the discovery)
+- Hand-built OVER-constrained corruption → `MISSING_SOLUTIONS`
+- Hand-built UNDER-constrained corruption → `SPURIOUS_SOLUTIONS`
+
+The last two tests are critical: without them, the verifier could silently always return `equivalent=True`. The hand-built corruptions confirm the verifier actually detects bugs.
+
+### What v0.4.0a1 closes (and what remains)
+
+✓ **Closed**: solution-equivalence verifier (rigorous semantics for small instances). The v0.4 rewriter line is now bug-discoverable, not just plausible.
+
+⏳ **Remaining for v0.4**: Gurobi / MiniZinc / Z3 / DIMACS wrappers; ALL_DIFFERENT model-level rewrite; programmer's guide doc. (AT_LEAST_K rewriter fix shipped in v0.4.0a2 the same day.)
+
+Version bumped to 0.4.0a1. `pip install holant-tools` (without `--pre`) still resolves to v0.3.0 stable.
+
 ## [0.4.0a0] — 2026-05-25 (alpha)
 
 **`rewrite_cpsat_model`: the v0.3.0a6 abstract rewrite blueprint materialised into a runnable CP-SAT model.** This is the **headline practical capability** the v0.3 diagnostic-layer line was preparing: an average programmer can now do `result = rewrite_cpsat_model(model)` and get back a rewritten CP-SAT model (or a clear "we can't help here" signal).

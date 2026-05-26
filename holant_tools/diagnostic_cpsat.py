@@ -68,7 +68,7 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 from .diagnostic import (
     AT_LEAST_K, AT_MOST_K, ALL_DIFFERENT, EXACT_1, EXACT_K, SUM_EQ,
@@ -91,6 +91,15 @@ __all__ = [
     "HELP_REASON_ALL_ALREADY_RANK_1",
     "HELP_REASON_NO_RECOGNISED_PATTERNS",
     "HELP_REASON_REWRITES_DISABLED",
+    # v0.4.0a1: solution-equivalence verifier
+    "CPSATVerificationResult",
+    "verify_cpsat_rewrite_equivalence",
+    "VERIFY_REASON_EQUIVALENT",
+    "VERIFY_REASON_TRIVIAL",
+    "VERIFY_REASON_MISSING_SOLUTIONS",
+    "VERIFY_REASON_SPURIOUS_SOLUTIONS",
+    "VERIFY_REASON_OBJECTIVE_MISMATCH",
+    "VERIFY_REASON_ENUMERATION_INCOMPLETE",
 ]
 
 
@@ -144,6 +153,38 @@ def _require_ortools() -> Any:
             "diagnostic API in holant_tools.diagnostic works without it."
         ) from e
     return cp_model
+
+
+# Constraint oneof identifiers in the order they appear in CpModelProto's
+# `constraint` oneof. Used to detect which submessage is set on a
+# ConstraintProto wrapper. The ortools 9.15 wrapper removed `WhichOneof` but
+# exposes `has_<field>()` snake_case methods; this helper walks them.
+_CONSTRAINT_ONEOF_FIELDS: Tuple[str, ...] = (
+    "exactly_one", "at_most_one", "bool_or", "bool_and", "bool_xor",
+    "all_diff", "linear", "lin_max", "int_div", "int_mod", "int_prod",
+    "element", "circuit", "routes", "table", "inverse", "reservoir",
+    "automaton", "interval", "cumulative", "no_overlap", "no_overlap_2d",
+    "dummy_constraint",
+)
+
+
+def _which_constraint_oneof(ct: Any) -> Optional[str]:
+    """Return the name of the set oneof field on a ConstraintProto, or None.
+
+    Wrapper compatibility: the ortools 9.15+ Python wrapper does not expose
+    protobuf-style `WhichOneof`; it exposes `has_<field>()` snake_case
+    methods. This helper walks the known field list and returns the first
+    that reports `has_*() == True`. Falls back to the (legacy) `WhichOneof`
+    API for older ortools versions.
+    """
+    legacy = getattr(ct, "WhichOneof", None)
+    if callable(legacy):
+        return legacy("constraint")
+    for field_name in _CONSTRAINT_ONEOF_FIELDS:
+        checker = getattr(ct, f"has_{field_name}", None)
+        if callable(checker) and checker():
+            return field_name
+    return None
 
 
 def _bool_vars_only(model_proto: Any, var_indices: List[int]) -> bool:
@@ -259,7 +300,7 @@ def from_cpsat_model(model: Any) -> CPSATExtractionResult:
     unmapped: List[Tuple[int, str]] = []
 
     for idx, ct in enumerate(model_proto.constraints):
-        ct_type = ct.WhichOneof("constraint")
+        ct_type = _which_constraint_oneof(ct)
         if ct_type == "exactly_one":
             arity = len(list(ct.exactly_one.literals))
             recognised.append(ConstraintSpec(
@@ -512,9 +553,40 @@ def _apply_at_least_k_rewrite(
     K: int,
     name_prefix: str,
 ) -> int:
-    """Materialise AT_LEAST_K rewrite. Same shape as EXACT_K (forces K
-    slots filled by per-slot EXACT_1)."""
-    return _apply_exact_k_rewrite(new_model, var_objs, K, name_prefix)
+    """Materialise the AT_LEAST_K time-slot rewrite into `new_model`.
+
+    K per-slot EXACT_1 + per-variable AT_MOST_1 forces K *distinct* variables
+    to be witnessed; each witnessed variable is linked to be 1 by a one-way
+    implication. Crucially, the linking is m_{i,j} -> x_i (witnessed implies
+    1), NOT x_i = OR(m_{i,*}). The latter is correct for AT_MOST_K and
+    EXACT_K (where x_i must be 0 if not witnessed) but WRONG for AT_LEAST_K
+    (which allows x_i = 1 outside the K witnesses).
+
+    The v0.4.0a0 implementation incorrectly reused the EXACT_K rewrite
+    (forcing sum == K rather than sum >= K); v0.4.0a2 fixes it. The
+    v0.4.0a1 solution-equivalence verifier was the discovery.
+
+    Returns the count of auxiliary booleans added.
+    """
+    n = len(var_objs)
+    aux = [
+        [new_model.NewBoolVar(f"{name_prefix}__m_{i}_{j}") for j in range(K)]
+        for i in range(n)
+    ]
+    # K per-slot EXACT_1: each slot selects one of the n variables.
+    for j in range(K):
+        new_model.AddExactlyOne([aux[i][j] for i in range(n)])
+    # Per-variable AT_MOST_1: a variable is witnessed by at most one slot
+    # (ensures K distinct witnesses).
+    for i in range(n):
+        new_model.AddAtMostOne([aux[i][j] for j in range(K)])
+    # Linking: m_{i,j} implies x_i. This is the one-way implication that
+    # distinguishes AT_LEAST_K from EXACT_K. Variables NOT witnessed are
+    # free to be 0 or 1.
+    for i in range(n):
+        for j in range(K):
+            new_model.AddImplication(aux[i][j], var_objs[i])
+    return n * K
 
 
 def rewrite_cpsat_model(
@@ -627,14 +699,14 @@ def rewrite_cpsat_model(
         if spec is None:
             # Unrecognised -- copy as-is.
             new_ct = new_model.Proto().constraints.add()
-            new_ct.CopyFrom(ct)
+            new_ct.copy_from(ct)
             unmapped_indices.append(idx)
             continue
 
         if _is_already_rank_1_spec(spec) or spec.kind not in rewrite_kinds_set:
             # Recognised but no rewrite -- copy as-is.
             new_ct = new_model.Proto().constraints.add()
-            new_ct.CopyFrom(ct)
+            new_ct.copy_from(ct)
             rewrites_passed_through.append(idx)
             continue
 
@@ -664,22 +736,22 @@ def rewrite_cpsat_model(
             # rewriting at the model level (copy as-is) -- the diagnostic
             # still reports the recommendation. Document and move on.
             new_ct = new_model.Proto().constraints.add()
-            new_ct.CopyFrom(ct)
+            new_ct.copy_from(ct)
             rewrites_passed_through.append(idx)
             continue
         else:
             new_ct = new_model.Proto().constraints.add()
-            new_ct.CopyFrom(ct)
+            new_ct.copy_from(ct)
             rewrites_passed_through.append(idx)
             continue
 
         rewrites_applied.append(idx)
 
     # Step 3: copy the objective if present.
-    if old_proto.HasField("objective"):
-        new_model.Proto().objective.CopyFrom(old_proto.objective)
-    if old_proto.HasField("floating_point_objective"):
-        new_model.Proto().floating_point_objective.CopyFrom(
+    if old_proto.has_objective():
+        new_model.Proto().objective.copy_from(old_proto.objective)
+    if old_proto.has_floating_point_objective():
+        new_model.Proto().floating_point_objective.copy_from(
             old_proto.floating_point_objective
         )
 
@@ -752,7 +824,7 @@ def _classify_constraint_for_rewrite(
     can interleave with copying. Returns None if the constraint is not
     recognised.
     """
-    ct_type = ct.WhichOneof("constraint")
+    ct_type = _which_constraint_oneof(ct)
     if ct_type == "exactly_one":
         return ConstraintSpec(
             kind=EXACT_1, arity=len(list(ct.exactly_one.literals)),
@@ -780,7 +852,7 @@ def _classify_constraint_for_rewrite(
 
 def _get_constraint_var_indices(ct: Any) -> List[int]:
     """Extract the variable index list from a recognisable constraint proto."""
-    ct_type = ct.WhichOneof("constraint")
+    ct_type = _which_constraint_oneof(ct)
     if ct_type == "exactly_one":
         return list(ct.exactly_one.literals)
     if ct_type == "at_most_one":
@@ -795,3 +867,399 @@ def _get_constraint_var_indices(ct: Any) -> List[int]:
             "ALL_DIFFERENT variable extraction not implemented for rewrite"
         )
     raise ValueError(f"unsupported constraint type {ct_type!r}")
+
+
+# ---------------------------------------------------------------------------
+# v0.4.0a1 -- Solution-equivalence verifier
+# ---------------------------------------------------------------------------
+#
+# The verifier confirms that `rewrite_cpsat_model(M)` preserves the feasible
+# set of `M` modulo marginalisation of the auxiliary variables. The v0.4.0a0
+# release shipped the rewriter with one small equivalence test (objective
+# value match on a 4-project / 2-team instance); without a general verifier,
+# trust in the rewriter rests on that single test. The verifier closes that
+# gap: any caller, or any new test case, can confirm equivalence on its own
+# instance with one function call.
+#
+# Strategy. For small instances the rigorous semantics is set-equality of
+# feasible solutions:
+#
+#     {assignments x to original vars : x feasible in M}
+#       ==
+#     {project_to_original(y) : y feasible in M'}
+#
+# We enumerate both sides via CP-SAT's enumerate_all_solutions parameter
+# (with the objective stripped, since objectives narrow enumeration to
+# optimal solutions only). The projection drops the auxiliary variables.
+# If a caller passes check_objective=True and the original has an objective,
+# we additionally re-solve both with the objective intact and compare optima.
+#
+# Honest scope. Enumeration is exponential in the number of feasible
+# solutions. The verifier is intended for SMALL instances where rigorous
+# verification is possible; for large instances, the strategy is to verify
+# at small scale and rely on size-independent reasoning about the rewrite.
+# `enumeration_limit` (default 10_000) bounds the work; if exceeded, the
+# verifier returns VERIFY_REASON_ENUMERATION_INCOMPLETE rather than a
+# misleading equivalent=True.
+
+
+# Reason codes -- programmatic enum analogous to HELP_REASON_*.
+VERIFY_REASON_EQUIVALENT = "equivalent"
+VERIFY_REASON_TRIVIAL = "trivial_rewrite"
+VERIFY_REASON_MISSING_SOLUTIONS = "missing_solutions"
+VERIFY_REASON_SPURIOUS_SOLUTIONS = "spurious_solutions"
+VERIFY_REASON_OBJECTIVE_MISMATCH = "objective_mismatch"
+VERIFY_REASON_ENUMERATION_INCOMPLETE = "enumeration_incomplete"
+
+
+@dataclass
+class CPSATVerificationResult:
+    """Result of a solution-equivalence check between original and rewritten.
+
+    The headline programmatic signal is `equivalent: bool`. When True, the
+    rewriter is verified to preserve the feasible set on the original
+    variables for this instance (modulo auxiliary-variable marginalisation).
+    When False, `reason_code` is one of:
+
+      - VERIFY_REASON_MISSING_SOLUTIONS: some feasible solution of the
+        original has no corresponding solution in the rewritten. The rewrite
+        is OVER-CONSTRAINED. `missing_witnesses` lists up to 5 examples.
+      - VERIFY_REASON_SPURIOUS_SOLUTIONS: the rewritten has feasible
+        solutions whose projection is not feasible in the original. The
+        rewrite is UNDER-CONSTRAINED. `spurious_witnesses` lists up to 5.
+      - VERIFY_REASON_OBJECTIVE_MISMATCH: feasible sets match but the
+        original and rewritten reach different optimal objective values
+        (when `check_objective=True`).
+      - VERIFY_REASON_ENUMERATION_INCOMPLETE: either model had more feasible
+        solutions than `enumeration_limit`. Verifier cannot rule out a bug.
+
+    When `equivalent == True`, the reason is either VERIFY_REASON_EQUIVALENT
+    (rewrite was non-trivial; enumeration confirmed equivalence) or
+    VERIFY_REASON_TRIVIAL (rewriter passed the model through unchanged, so
+    equivalence holds by construction).
+
+    Attributes:
+        equivalent: True iff feasible-set equality (and objective match
+            when checked) holds.
+        reason_code: stable VERIFY_REASON_* constant for branching.
+        reason_text: single-sentence human-readable explanation.
+
+        n_original_solutions: count of feasible solutions enumerated for
+            the original model.
+        n_rewritten_projected_solutions: count of distinct projections of
+            the rewritten model's feasible solutions onto the original
+            variable indices.
+
+        missing_witnesses: up to 5 assignments feasible in the original
+            but not in the rewritten (when reason == MISSING_SOLUTIONS).
+            Each is a tuple of ints of length num_original_variables.
+        spurious_witnesses: up to 5 projected assignments feasible in the
+            rewritten but not in the original (when reason == SPURIOUS).
+
+        optimal_objective_original: optimal value of the original (None if
+            not checked or model has no objective).
+        optimal_objective_rewritten: optimal value of the rewritten.
+
+        enumeration_limit: the limit that was applied during enumeration.
+        enumeration_limit_hit: True iff enumeration was truncated by the
+            limit on at least one side.
+    """
+
+    equivalent: bool
+    reason_code: str
+    reason_text: str
+
+    n_original_solutions: int = 0
+    n_rewritten_projected_solutions: int = 0
+
+    missing_witnesses: List[Tuple[int, ...]] = field(default_factory=list)
+    spurious_witnesses: List[Tuple[int, ...]] = field(default_factory=list)
+
+    optimal_objective_original: Optional[float] = None
+    optimal_objective_rewritten: Optional[float] = None
+
+    enumeration_limit: int = 0
+    enumeration_limit_hit: bool = False
+
+
+def _enumerate_solutions(
+    model: Any,
+    project_to_indices: Sequence[int],
+    limit: int,
+) -> Tuple[List[Tuple[int, ...]], bool]:
+    """Enumerate feasible solutions of `model`, projected onto a variable slice.
+
+    Strips the model's objective (if any) so that CP-SAT enumerates all
+    feasible solutions rather than only optimal ones. Returns the list of
+    distinct projected assignments and a bool indicating whether the limit
+    was reached.
+
+    Args:
+        model: a cp_model.CpModel.
+        project_to_indices: iterable of variable indices to keep in each
+            tuple. Order is preserved.
+        limit: maximum number of distinct solutions to collect. Once reached,
+            enumeration short-circuits (CP-SAT keeps going but the callback
+            stops accumulating new tuples).
+
+    Returns:
+        (solutions, limit_hit): list of distinct projected solution tuples
+        (deduplicated), and a flag indicating truncation.
+    """
+    cp_model = _require_ortools()
+
+    # Build an enumeration-only copy of the model. Clearing the objective
+    # is essential: with an objective, CP-SAT's enumerate-all-solutions
+    # mode iterates only optimal solutions, which is not what we want.
+    enum_model = cp_model.CpModel()
+    enum_model.Proto().copy_from(model.Proto())
+    enum_model.Proto().clear_objective()
+    enum_model.Proto().clear_floating_point_objective()
+
+    project_indices = list(project_to_indices)
+    collected: List[Tuple[int, ...]] = []
+    seen = set()
+    limit_hit = False
+
+    class _Collector(cp_model.CpSolverSolutionCallback):
+        def __init__(self):
+            cp_model.CpSolverSolutionCallback.__init__(self)
+            self._stopped = False
+
+        def on_solution_callback(self):
+            nonlocal limit_hit
+            if self._stopped:
+                return
+            # SolutionIntegerValue(proto_index) is the value-by-proto-index
+            # lookup in ortools 9.15+. The bare-int form of Value(idx) does
+            # NOT lookup by index in this version -- it treats idx as a
+            # literal constant.
+            tup = tuple(
+                int(self.SolutionIntegerValue(idx)) for idx in project_indices
+            )
+            if tup not in seen:
+                seen.add(tup)
+                collected.append(tup)
+                if len(collected) >= limit:
+                    limit_hit = True
+                    self._stopped = True
+                    self.StopSearch()
+
+    solver = cp_model.CpSolver()
+    solver.parameters.enumerate_all_solutions = True
+    # Single-threaded enumeration is more deterministic and the verifier is
+    # intended for small instances anyway.
+    solver.parameters.num_search_workers = 1
+
+    collector = _Collector()
+    solver.Solve(enum_model, collector)
+    return collected, limit_hit
+
+
+def _solve_for_objective(model: Any) -> Optional[float]:
+    """Solve `model` with its objective intact; return optimal value or None.
+
+    Returns None if the model has no objective or solver does not reach
+    OPTIMAL. Used by the verifier when check_objective=True.
+    """
+    cp_model = _require_ortools()
+    if not (
+        model.Proto().has_objective()
+        or model.Proto().has_floating_point_objective()
+    ):
+        return None
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 1
+    status = solver.Solve(model)
+    if status != cp_model.OPTIMAL:
+        return None
+    return solver.ObjectiveValue()
+
+
+def verify_cpsat_rewrite_equivalence(
+    original_model: Any,
+    rewrite_result: CPSATRewriteResult,
+    *,
+    enumeration_limit: int = 10_000,
+    check_objective: bool = True,
+    max_witnesses: int = 5,
+) -> CPSATVerificationResult:
+    """Verify that a CP-SAT rewrite preserves the feasible set on original vars.
+
+    For small instances, enumerates all feasible solutions of both the
+    original and the rewritten model, projects rewritten solutions onto the
+    original variable indices, and checks set equality. When the original
+    has an objective and `check_objective=True`, additionally re-solves
+    both with the objective intact and compares optima.
+
+    ## When to use this
+
+    - As a test for `rewrite_cpsat_model` on a specific small instance.
+    - As a gate before relying on `rewrite_cpsat_model` output in
+      production: verify on a small instance of your problem family first.
+
+    ## Honest scope
+
+    - **Enumeration-based.** Cost grows with |feasible set|. The
+      `enumeration_limit` (default 10_000) bounds the work; if either model
+      has more feasible solutions, returns VERIFY_REASON_ENUMERATION_INCOMPLETE
+      with equivalent=False rather than a misleading True.
+    - **For small instances.** This is the right primitive for testing the
+      rewriter at scale where rigorous verification is possible. Trust at
+      production scale follows from size-independent reasoning about the
+      rewrite + verification on representative small instances.
+    - **helped=False is verified TRIVIALLY.** When the rewriter returned
+      helped=False, the rewritten model is structurally a copy of the
+      original; equivalence holds by construction and no enumeration is
+      performed. The result has reason_code=VERIFY_REASON_TRIVIAL.
+
+    Args:
+        original_model: the cp_model.CpModel that was passed to
+            rewrite_cpsat_model.
+        rewrite_result: the CPSATRewriteResult returned by
+            rewrite_cpsat_model on `original_model`.
+        enumeration_limit: maximum distinct solutions to enumerate per
+            model. Default 10_000.
+        check_objective: if True (default), additionally re-solve both
+            with the objective and confirm the optimal values match.
+        max_witnesses: when equivalence fails, how many witness
+            assignments to include in the result for debuggability.
+            Default 5.
+
+    Returns:
+        CPSATVerificationResult with the verdict + counts + witnesses.
+
+    Raises:
+        ImportError if ortools is not installed.
+        TypeError if `original_model` is not a CpModel or `rewrite_result`
+            is not a CPSATRewriteResult.
+    """
+    cp_model = _require_ortools()
+    if not isinstance(original_model, cp_model.CpModel):
+        raise TypeError(
+            f"expected original_model to be cp_model.CpModel, "
+            f"got {type(original_model).__name__}"
+        )
+    if not isinstance(rewrite_result, CPSATRewriteResult):
+        raise TypeError(
+            f"expected rewrite_result to be CPSATRewriteResult, "
+            f"got {type(rewrite_result).__name__}"
+        )
+
+    # Trivial case: rewriter passed model through unchanged.
+    if not rewrite_result.helped:
+        return CPSATVerificationResult(
+            equivalent=True,
+            reason_code=VERIFY_REASON_TRIVIAL,
+            reason_text=(
+                "Rewriter returned helped=False; rewritten_model is "
+                "structurally a copy of the original. Equivalence holds "
+                "by construction; no enumeration performed."
+            ),
+            enumeration_limit=enumeration_limit,
+        )
+
+    n_orig_vars = rewrite_result.num_original_variables
+    project_indices = list(range(n_orig_vars))
+
+    # Enumerate both feasible sets (objectives stripped inside the helper).
+    orig_solutions, orig_limit_hit = _enumerate_solutions(
+        original_model, project_indices, enumeration_limit,
+    )
+    rewritten_solutions, rewritten_limit_hit = _enumerate_solutions(
+        rewrite_result.rewritten_model, project_indices, enumeration_limit,
+    )
+
+    limit_hit = orig_limit_hit or rewritten_limit_hit
+
+    orig_set = set(orig_solutions)
+    rewritten_set = set(rewritten_solutions)
+    missing = sorted(orig_set - rewritten_set)
+    spurious = sorted(rewritten_set - orig_set)
+
+    if limit_hit:
+        return CPSATVerificationResult(
+            equivalent=False,
+            reason_code=VERIFY_REASON_ENUMERATION_INCOMPLETE,
+            reason_text=(
+                f"Enumeration limit ({enumeration_limit}) reached on at "
+                f"least one model; cannot rule out a discrepancy outside "
+                f"the enumerated set."
+            ),
+            n_original_solutions=len(orig_solutions),
+            n_rewritten_projected_solutions=len(rewritten_solutions),
+            enumeration_limit=enumeration_limit,
+            enumeration_limit_hit=True,
+        )
+
+    if missing:
+        return CPSATVerificationResult(
+            equivalent=False,
+            reason_code=VERIFY_REASON_MISSING_SOLUTIONS,
+            reason_text=(
+                f"Found {len(missing)} feasible original solution(s) with "
+                f"no corresponding rewritten solution; rewrite is "
+                f"OVER-CONSTRAINED. First {min(len(missing), max_witnesses)} "
+                f"shown in missing_witnesses."
+            ),
+            n_original_solutions=len(orig_solutions),
+            n_rewritten_projected_solutions=len(rewritten_solutions),
+            missing_witnesses=missing[:max_witnesses],
+            enumeration_limit=enumeration_limit,
+        )
+
+    if spurious:
+        return CPSATVerificationResult(
+            equivalent=False,
+            reason_code=VERIFY_REASON_SPURIOUS_SOLUTIONS,
+            reason_text=(
+                f"Found {len(spurious)} rewritten solution(s) whose "
+                f"projection is not feasible in the original; rewrite is "
+                f"UNDER-CONSTRAINED. First {min(len(spurious), max_witnesses)} "
+                f"shown in spurious_witnesses."
+            ),
+            n_original_solutions=len(orig_solutions),
+            n_rewritten_projected_solutions=len(rewritten_solutions),
+            spurious_witnesses=spurious[:max_witnesses],
+            enumeration_limit=enumeration_limit,
+        )
+
+    # Feasible sets agree. Optionally check objective.
+    obj_orig: Optional[float] = None
+    obj_new: Optional[float] = None
+    if check_objective:
+        obj_orig = _solve_for_objective(original_model)
+        obj_new = _solve_for_objective(rewrite_result.rewritten_model)
+        if obj_orig is not None and obj_new is not None and obj_orig != obj_new:
+            return CPSATVerificationResult(
+                equivalent=False,
+                reason_code=VERIFY_REASON_OBJECTIVE_MISMATCH,
+                reason_text=(
+                    f"Feasible sets agree but optimal objective differs: "
+                    f"original={obj_orig}, rewritten={obj_new}."
+                ),
+                n_original_solutions=len(orig_solutions),
+                n_rewritten_projected_solutions=len(rewritten_solutions),
+                optimal_objective_original=obj_orig,
+                optimal_objective_rewritten=obj_new,
+                enumeration_limit=enumeration_limit,
+            )
+
+    return CPSATVerificationResult(
+        equivalent=True,
+        reason_code=VERIFY_REASON_EQUIVALENT,
+        reason_text=(
+            f"Feasible sets agree ({len(orig_solutions)} distinct original "
+            f"assignments)"
+            + (
+                f"; optimal objective preserved ({obj_orig})."
+                if obj_orig is not None
+                else "."
+            )
+        ),
+        n_original_solutions=len(orig_solutions),
+        n_rewritten_projected_solutions=len(rewritten_solutions),
+        optimal_objective_original=obj_orig,
+        optimal_objective_rewritten=obj_new,
+        enumeration_limit=enumeration_limit,
+    )

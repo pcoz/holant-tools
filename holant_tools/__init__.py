@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a0"
+__version__ = "0.4.0a2"
 
 from .semiring import (
     Semiring,
@@ -161,6 +161,15 @@ from .diagnostic_cpsat import (
     HELP_REASON_ALL_ALREADY_RANK_1,
     HELP_REASON_NO_RECOGNISED_PATTERNS,
     HELP_REASON_REWRITES_DISABLED,
+    # v0.4.0a1: solution-equivalence verifier
+    CPSATVerificationResult,
+    verify_cpsat_rewrite_equivalence,
+    VERIFY_REASON_EQUIVALENT,
+    VERIFY_REASON_TRIVIAL,
+    VERIFY_REASON_MISSING_SOLUTIONS,
+    VERIFY_REASON_SPURIOUS_SOLUTIONS,
+    VERIFY_REASON_OBJECTIVE_MISMATCH,
+    VERIFY_REASON_ENUMERATION_INCOMPLETE,
 )
 from .holant import (
     pfaffian,

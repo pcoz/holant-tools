@@ -2443,7 +2443,7 @@ def test_v030a5_cpsat_extraction():
     )
     model = cp_model.CpModel()
     xs = [model.NewBoolVar(f"x{i}") for i in range(50)]
-    model.AddLessOrEqual(sum(xs), 25)
+    model.Add(sum(xs) <= 25)
     ys = [model.NewBoolVar(f"y{i}") for i in range(10)]
     model.AddExactlyOne(ys)
     extraction = from_cpsat_model(model)
@@ -2575,7 +2575,7 @@ def test_v040a0_rewrite_cpsat_helped_on_at_most_k():
     from holant_tools import rewrite_cpsat_model, HELP_REASON_REWROTE
     model = cp_model.CpModel()
     xs = [model.NewBoolVar(f"x{i}") for i in range(20)]
-    model.AddLessOrEqual(sum(xs), 10)
+    model.Add(sum(xs) <= 10)
     result = rewrite_cpsat_model(model)
     assert result.helped is True
     assert result.help_reason_code == HELP_REASON_REWROTE
@@ -2624,7 +2624,7 @@ def test_v040a0_rewrite_cpsat_rewrites_disabled():
     from holant_tools import rewrite_cpsat_model, HELP_REASON_REWRITES_DISABLED
     model = cp_model.CpModel()
     xs = [model.NewBoolVar(f"x{i}") for i in range(20)]
-    model.AddLessOrEqual(sum(xs), 10)
+    model.Add(sum(xs) <= 10)
     result = rewrite_cpsat_model(model, rewrite_kinds=[])
     assert result.helped is False
     assert result.help_reason_code == HELP_REASON_REWRITES_DISABLED
@@ -2640,7 +2640,7 @@ def test_v040a0_rewrite_cpsat_original_var_indices_preserved():
     from holant_tools import rewrite_cpsat_model
     model = cp_model.CpModel()
     xs = [model.NewBoolVar(f"x{i}") for i in range(20)]
-    model.AddLessOrEqual(sum(xs), 10)
+    model.Add(sum(xs) <= 10)
     result = rewrite_cpsat_model(model)
     assert result.num_original_variables == 20
     new_vars = list(result.rewritten_model.Proto().variables)
@@ -2668,7 +2668,7 @@ def test_v040a0_rewrite_cpsat_solution_equivalence_small():
     for p in range(n_projects):
         model.AddExactlyOne([x[p][t] for t in range(n_teams)])
     for t in range(n_teams):
-        model.AddLessOrEqual(sum(x[p][t] for p in range(n_projects)), 3)
+        model.Add(sum(x[p][t] for p in range(n_projects)) <= 3)
     model.Minimize(sum(cost[p][t] * x[p][t]
                         for p in range(n_projects) for t in range(n_teams)))
 
@@ -2687,6 +2687,241 @@ def test_v040a0_rewrite_cpsat_solution_equivalence_small():
     print(
         f"  test_v040a0_rewrite_cpsat_solution_equivalence_small: OK "
         f"(orig_obj={solver_orig.ObjectiveValue()}, new_obj={solver_new.ObjectiveValue()})"
+    )
+
+
+# ---------------------------------------------------------------------------
+# v0.4.0a1 -- solution-equivalence verifier
+# ---------------------------------------------------------------------------
+#
+# The verifier closes the trust gap left by v0.4.0a0: any caller can now
+# confirm that rewrite_cpsat_model preserved the feasible set on the original
+# variables (modulo aux-variable marginalisation) for THEIR instance. The
+# corruption-detection tests (cases 5 and 6 below) are the load-bearing
+# coverage: they prove the verifier returns False on a wrong rewrite, not
+# just True on a correct one.
+
+
+def test_v040a1_verify_trivial_helped_false():
+    """A model with only EXACT_1 yields helped=False; verifier returns TRIVIAL."""
+    if not _ortools_or_skip("test_v040a1_verify_trivial_helped_false"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+        VERIFY_REASON_TRIVIAL,
+    )
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(4)]
+    model.AddExactlyOne(xs)
+    result = rewrite_cpsat_model(model)
+    assert result.helped is False
+    verdict = verify_cpsat_rewrite_equivalence(model, result)
+    assert verdict.equivalent is True
+    assert verdict.reason_code == VERIFY_REASON_TRIVIAL
+    print(f"  test_v040a1_verify_trivial_helped_false: OK")
+
+
+def test_v040a1_verify_at_most_k_round_trip():
+    """AT_MOST_K rewrite: enumeration confirms feasible-set equality + objective preserved."""
+    if not _ortools_or_skip("test_v040a1_verify_at_most_k_round_trip"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+        VERIFY_REASON_EQUIVALENT,
+    )
+    # 4 projects, 2 teams, AT_MOST_3; minimize cost.
+    model = cp_model.CpModel()
+    x = [[model.NewBoolVar(f"x_{p}_{t}") for t in range(2)] for p in range(4)]
+    for p in range(4):
+        model.AddExactlyOne([x[p][0], x[p][1]])
+    for t in range(2):
+        model.Add(sum(x[p][t] for p in range(4)) <= 3)
+    cost = [[1, 5], [3, 2], [4, 1], [2, 6]]
+    model.Minimize(sum(cost[p][t] * x[p][t]
+                       for p in range(4) for t in range(2)))
+    result = rewrite_cpsat_model(model)
+    assert result.helped is True
+    verdict = verify_cpsat_rewrite_equivalence(model, result)
+    assert verdict.equivalent is True
+    assert verdict.reason_code == VERIFY_REASON_EQUIVALENT
+    # 2^4 = 16 assignments minus 2 that overload one team (4 > 3) = 14.
+    assert verdict.n_original_solutions == 14
+    assert verdict.n_rewritten_projected_solutions == 14
+    assert verdict.optimal_objective_original == verdict.optimal_objective_rewritten
+    print(
+        f"  test_v040a1_verify_at_most_k_round_trip: OK "
+        f"(n_sols=14, obj={verdict.optimal_objective_original})"
+    )
+
+
+def test_v040a1_verify_exact_k_round_trip():
+    """EXACT_K (SUM_EQ) rewrite: feasible-set equality."""
+    if not _ortools_or_skip("test_v040a1_verify_exact_k_round_trip"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+    )
+    # SUM_EQ_2 on 4 booleans: exactly 2 of 4 must be 1. C(4,2) = 6 solutions.
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(4)]
+    model.Add(sum(xs) == 2)
+    result = rewrite_cpsat_model(model)
+    assert result.helped is True
+    verdict = verify_cpsat_rewrite_equivalence(model, result, check_objective=False)
+    assert verdict.equivalent is True
+    assert verdict.n_original_solutions == 6
+    assert verdict.n_rewritten_projected_solutions == 6
+    print(f"  test_v040a1_verify_exact_k_round_trip: OK (n_sols=6)")
+
+
+def test_v040a1_verify_at_least_k_round_trip():
+    """AT_LEAST_K rewrite (v0.4.0a2 fix): feasible-set equality.
+
+    Original `sum(xs) >= 2` on 4 booleans has 11 solutions (C(4,2)+C(4,3)+C(4,4)).
+    The v0.4.0a2 AT_LEAST_K rewrite uses one-way linking (m_{i,j} -> x_i)
+    instead of bi-directional (x_i = OR), allowing non-witnessed variables to
+    also be 1. The verifier confirms the rewritten model's projected feasible
+    set equals the original's.
+
+    History: v0.4.0a0 shipped `_apply_at_least_k_rewrite` as identical to
+    `_apply_exact_k_rewrite` (forcing sum == K). The v0.4.0a1 verifier
+    detected the bug; v0.4.0a2 fixed it.
+    """
+    if not _ortools_or_skip("test_v040a1_verify_at_least_k_round_trip"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+    )
+    model = cp_model.CpModel()
+    xs = [model.NewBoolVar(f"x{i}") for i in range(4)]
+    model.Add(sum(xs) >= 2)
+    result = rewrite_cpsat_model(model)
+    assert result.helped is True
+    verdict = verify_cpsat_rewrite_equivalence(model, result, check_objective=False)
+    assert verdict.equivalent is True
+    assert verdict.n_original_solutions == 11
+    assert verdict.n_rewritten_projected_solutions == 11
+    print(f"  test_v040a1_verify_at_least_k_round_trip: OK (n_sols=11)")
+
+
+def test_v040a1_verify_detects_over_constrained_corruption():
+    """Hand-built bad rewrite that is TOO RESTRICTIVE -> MISSING_SOLUTIONS.
+
+    Critical: without this test, the verifier could silently always return
+    equivalent=True. The corruption here changes an AT_MOST_3 to AT_MOST_1,
+    which strictly shrinks the feasible set.
+    """
+    if not _ortools_or_skip("test_v040a1_verify_detects_over_constrained_corruption"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        verify_cpsat_rewrite_equivalence,
+        CPSATRewriteResult,
+        HELP_REASON_REWROTE,
+        VERIFY_REASON_MISSING_SOLUTIONS,
+    )
+    from holant_tools.diagnostic import diagnose_constraints
+
+    # Original: 4 projects, 2 teams, AT_MOST_3.
+    model = cp_model.CpModel()
+    x = [[model.NewBoolVar(f"x_{p}_{t}") for t in range(2)] for p in range(4)]
+    for p in range(4):
+        model.AddExactlyOne([x[p][0], x[p][1]])
+    for t in range(2):
+        model.Add(sum(x[p][t] for p in range(4)) <= 3)
+
+    # Hand-corrupted "rewritten": team 0 is now AT_MOST_1 instead of AT_MOST_3.
+    bad = cp_model.CpModel()
+    yx = [[bad.NewBoolVar(f"x_{p}_{t}") for t in range(2)] for p in range(4)]
+    for p in range(4):
+        bad.AddExactlyOne([yx[p][0], yx[p][1]])
+    bad.Add(sum(yx[p][0] for p in range(4)) <= 1)  # WRONG: was 3
+    bad.Add(sum(yx[p][1] for p in range(4)) <= 3)
+
+    fake = CPSATRewriteResult(
+        rewritten_model=bad,
+        diagnostic=diagnose_constraints([]),
+        helped=True,
+        help_reason_code=HELP_REASON_REWROTE,
+        help_reason_text="hand-corrupted (over-constrained)",
+        num_original_variables=8,
+        aux_variable_count=0,
+        rewrites_applied_to_indices=[],
+        rewrites_passed_through_indices=[],
+        unmapped_constraint_indices=[],
+    )
+    verdict = verify_cpsat_rewrite_equivalence(model, fake, check_objective=False)
+    assert verdict.equivalent is False
+    assert verdict.reason_code == VERIFY_REASON_MISSING_SOLUTIONS
+    assert len(verdict.missing_witnesses) >= 1
+    # Sanity-check a witness: should be a length-8 tuple of 0/1.
+    w = verdict.missing_witnesses[0]
+    assert len(w) == 8 and all(v in (0, 1) for v in w)
+    print(
+        f"  test_v040a1_verify_detects_over_constrained_corruption: OK "
+        f"(n_orig={verdict.n_original_solutions}, n_rew={verdict.n_rewritten_projected_solutions}, "
+        f"missing={len(verdict.missing_witnesses)} shown)"
+    )
+
+
+def test_v040a1_verify_detects_under_constrained_corruption():
+    """Hand-built bad rewrite that is TOO PERMISSIVE -> SPURIOUS_SOLUTIONS.
+
+    Critical companion to the over-constrained corruption test: this catches
+    bugs where the rewriter LOSES a constraint (e.g., forgets a per-variable
+    AT_MOST_1 in the time-slot pattern).
+    """
+    if not _ortools_or_skip("test_v040a1_verify_detects_under_constrained_corruption"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        verify_cpsat_rewrite_equivalence,
+        CPSATRewriteResult,
+        HELP_REASON_REWROTE,
+        VERIFY_REASON_SPURIOUS_SOLUTIONS,
+    )
+    from holant_tools.diagnostic import diagnose_constraints
+
+    # Original: 4 projects EACH AT EXACT_1; 2 teams AT_MOST_3.
+    model = cp_model.CpModel()
+    x = [[model.NewBoolVar(f"x_{p}_{t}") for t in range(2)] for p in range(4)]
+    for p in range(4):
+        model.AddExactlyOne([x[p][0], x[p][1]])
+    for t in range(2):
+        model.Add(sum(x[p][t] for p in range(4)) <= 3)
+
+    # Hand-corrupted: drop project 3's EXACT_1 (project 3 can now be 00 or 11).
+    bad = cp_model.CpModel()
+    yx = [[bad.NewBoolVar(f"x_{p}_{t}") for t in range(2)] for p in range(4)]
+    for p in range(3):
+        bad.AddExactlyOne([yx[p][0], yx[p][1]])
+    for t in range(2):
+        bad.Add(sum(yx[p][t] for p in range(4)) <= 3)
+
+    fake = CPSATRewriteResult(
+        rewritten_model=bad,
+        diagnostic=diagnose_constraints([]),
+        helped=True,
+        help_reason_code=HELP_REASON_REWROTE,
+        help_reason_text="hand-corrupted (under-constrained)",
+        num_original_variables=8,
+        aux_variable_count=0,
+        rewrites_applied_to_indices=[],
+        rewrites_passed_through_indices=[],
+        unmapped_constraint_indices=[],
+    )
+    verdict = verify_cpsat_rewrite_equivalence(model, fake, check_objective=False)
+    assert verdict.equivalent is False
+    assert verdict.reason_code == VERIFY_REASON_SPURIOUS_SOLUTIONS
+    assert len(verdict.spurious_witnesses) >= 1
+    print(
+        f"  test_v040a1_verify_detects_under_constrained_corruption: OK "
+        f"(n_orig={verdict.n_original_solutions}, n_rew={verdict.n_rewritten_projected_solutions}, "
+        f"spurious={len(verdict.spurious_witnesses)} shown)"
     )
 
 
@@ -4014,7 +4249,14 @@ def run_all():
     test_v040a0_rewrite_cpsat_rewrites_disabled()
     test_v040a0_rewrite_cpsat_original_var_indices_preserved()
     test_v040a0_rewrite_cpsat_solution_equivalence_small()
-    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0).")
+    print(" v0.4.0a1 -- solution-equivalence verifier for CP-SAT rewrites:")
+    test_v040a1_verify_trivial_helped_false()
+    test_v040a1_verify_at_most_k_round_trip()
+    test_v040a1_verify_exact_k_round_trip()
+    test_v040a1_verify_at_least_k_round_trip()
+    test_v040a1_verify_detects_over_constrained_corruption()
+    test_v040a1_verify_detects_under_constrained_corruption()
+    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0 + v0.4.0a1 + v0.4.0a2).")
 
 
 if __name__ == "__main__":

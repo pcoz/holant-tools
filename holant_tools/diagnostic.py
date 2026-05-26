@@ -632,8 +632,11 @@ def _rewrite_exact_k(spec: ConstraintSpec) -> RewriteBlueprint:
 def _rewrite_at_least_k(spec: ConstraintSpec) -> RewriteBlueprint:
     """Time-slot rewrite for AT_LEAST_K(arity=n, k=K).
 
-    AT_LEAST_K rewrites symmetrically to AT_MOST_K but with per-slot
-    EXACT_1 (instead of AT_MOST_1) so that all K slots are filled.
+    Structurally similar to EXACT_K (K per-slot EXACT_1 + per-variable
+    AT_MOST_1) but the linking differs: m_{i,j} -> x_i (witnessed implies
+    1) rather than x_i = OR(m_{i,*}). The one-way implication is what
+    distinguishes AT_LEAST_K (additional non-witnessed variables can be 1)
+    from EXACT_K (non-witnessed variables must be 0).
     """
     n = spec.arity
     K = spec.k
@@ -651,8 +654,10 @@ def _rewrite_at_least_k(spec: ConstraintSpec) -> RewriteBlueprint:
             name=f"{name}__var_{i}_at_most_one_slot",
         ))
     aux_constraints = [
-        f"x_i = OR(m_{{i,0..{K-1}}}) for i in 0..{n-1} "
-        f"({n} linking constraints)",
+        f"m_{{i,j}} -> x_i for i in 0..{n-1}, j in 0..{K-1} "
+        f"({n*K} one-way implications: witnessed implies 1, but x_i "
+        "may also be 1 without being witnessed; this is the one-way "
+        "linking that distinguishes AT_LEAST_K from EXACT_K)",
     ]
     return RewriteBlueprint(
         original=spec,
@@ -663,8 +668,8 @@ def _rewrite_at_least_k(spec: ConstraintSpec) -> RewriteBlueprint:
         is_noop=False,
         explanation=(
             f"AT_LEAST_{K} on {n} variables: {K} per-slot EXACT_1 (forces "
-            f"K slots filled) + {n} per-variable AT_MOST_1 + {n} linking; "
-            f"{n*K} auxiliary booleans."
+            f"K distinct witnesses) + {n} per-variable AT_MOST_1 + {n*K} "
+            f"one-way linking implications; {n*K} auxiliary booleans."
         ),
     )
 

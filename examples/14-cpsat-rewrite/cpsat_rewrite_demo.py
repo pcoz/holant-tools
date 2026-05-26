@@ -68,8 +68,7 @@ def build_assignment_model(n_projects: int = 8, n_teams: int = 4,
         model.AddExactlyOne([x[p][t] for t in range(n_teams)])
     # Each team takes at most team_capacity projects (rank-explosive AT_MOST_K)
     for t in range(n_teams):
-        model.AddLessOrEqual(sum(x[p][t] for p in range(n_projects)),
-                              team_capacity)
+        model.Add(sum(x[p][t] for p in range(n_projects)) <= team_capacity)
     # Minimize total cost
     model.Minimize(
         sum(cost_matrix[p][t] * x[p][t]
