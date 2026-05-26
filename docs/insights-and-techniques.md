@@ -41,6 +41,8 @@ The library's mathematical contributions, by area:
 - 🔵 [Kasteleyn orientation construction theorem](#24--kasteleyn-orientation-construction-theorem)
 - 🟢 [Linear-system Poincaré-dual cocycle for spin-structure Kasteleyn](#25--linear-system-poincaré-dual-cocycle-for-spin-structure-kasteleyn)
 - 🟢 [Bilinearity-vs-direction obstruction for edge-set cycle XOR](#26--bilinearity-vs-direction-obstruction-for-edge-set-cycle-xor)
+- 🟢 [Direction-aware intersection on walks (resolves §2.6 obstruction)](#27--direction-aware-intersection-on-walks)
+- 🟢 [Spin-structure base alignment via shift-discovery](#28--spin-structure-base-alignment-via-shift-discovery)
 
 **§3 Structural-fingerprint coordinates**
 - 🔵 [Matchgate rank via Hankel decomposition](#31--matchgate-rank-via-hankel-decomposition)
@@ -312,6 +314,63 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 > **Honest scope.** This entry is an *observation about algorithmic obstruction*, not a positive construction. It explains why the most natural edge-set-based approach to higher-genus Kasteleyn cannot work and identifies the specific algebraic property (Z/2 bilinearity vs surface orientability) that fails. The corresponding positive result — a direct dart-based implementation of symplectic Gauss–Jordan on higher-genus surfaces — is a follow-on.
 >
 > **References.** Cimasoni 2012 (the dart-based formula, which side-steps the obstruction by construction). Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). For the algebraic-topology background: Hatcher, *Algebraic Topology*, §3.3 (intersection pairing on orientable surfaces).
+
+### 2.7 🟢 Direction-aware intersection on walks (resolves §2.6 obstruction)
+
+> **Setting.** §2.6 documents an algorithmic obstruction: edge-set cycle representations cannot support a Z/2-bilinear *and* direction-sensitive intersection form. The standard literature route is dart-based representations; this entry gives a more lightweight resolution that still uses vertex-walk cycle representations.
+>
+> **Approach.** Represent each cycle as a directed closed walk $(v_0, v_1, \ldots, v_k, v_0)$ — equivalently, an ordered list of darts. The mod-2 intersection number $\langle \alpha, \beta \rangle$ between two walks is:
+>
+> 1. **Shared edges (direction-sensitive).** For each edge $e = \{u, v\}$ traversed by both walks, contribute
+> $$\delta(e) = \begin{cases} 1 & \text{if $\alpha$ and $\beta$ traverse $e$ in opposite directions (transverse crossing)} \\ 0 & \text{if they traverse $e$ in the same direction (tangent)} \end{cases}$$
+> Direction is determined by walk order: if $(u, v)$ appears as a dart in $\alpha$'s walk, then $\alpha$ traverses $e$ from $u$ to $v$; if $(v, u)$ appears, the other way.
+>
+> 2. **Other shared vertices.** For each vertex visited by both walks but not adjacent to any shared edge, compute the standard 4-dart alternation in the rotation order.
+>
+> Sum mod 2.
+>
+> **Key empirical fact.** On the Petersen graph's canonical genus-2 cellular embedding (V=10, E=15, F=3), the four homology generators returned by the spanning-tree-of-primal $+$ spanning-tree-of-dual extraction all share the edge $\{0, 5\}$. Under the symmetric (direction-blind) intersection formula §2.6, the intersection matrix on these four cycles is **all zeros** — even though the cycles span $H_1(\Sigma_2; \mathbf{Z}/2)$. Under the direction-aware walk-based formula, the intersection matrix is
+> $$\begin{pmatrix} 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}$$
+> — already in canonical symplectic form. **No Gauss–Jordan is required**; the canonical homology extraction yields a symplectic basis directly under the direction-aware intersection.
+>
+> **What's novel.** Two pieces:
+>
+> 1. The specific formula (shared-edges-direction-sensitive + alternation-elsewhere) is a simplified combinatorial implementation of the dart-based intersection in Cimasoni 2012, expressed entirely in walk-language without an explicit dart algebra. Confidence: medium ($\approx 60\%$) that this exact formulation is novel as written; high confidence that the result is consistent with Cimasoni 2012's dart-based theory.
+> 2. The empirical observation that the *canonical* homology generators from spanning-tree-based extraction *are* a symplectic basis under direction-aware intersection on the graphs tested (3×3 torus, 4×4 torus, Petersen $\Sigma_2$). This obviates the symplectic Gauss–Jordan step in practice on small examples; the algorithm just needs to verify the matrix is in canonical form and proceed. Confidence: medium that this is a general phenomenon vs a small-graph coincidence; the natural conjecture is that the standard BFS-spanning-tree extraction is "symplectic-friendly" but a counterexample on larger graphs would be welcome.
+>
+> **Honest scope.** The walk representation requires propagating directions through any cycle-XOR operations. If a Gauss–Jordan step is needed (because the canonical basis happens not to be symplectic for some graph), the cycle XOR over edge sets loses direction information. The resolution is then either (a) re-walking the XOR result with a deterministic direction-choice rule, or (b) switching to the full dart-chain representation as in §2.6. Neither is implemented here because the empirical fact above means it has not been needed on tested cases.
+>
+> **Where.** `tools/admissibility/genus.py::direction_aware_intersection_walks` in the admissibility-geometry repository.
+>
+> **References.** Cimasoni 2012 (the underlying dart-based theory). Galluccio–Loebl 1999 (the genus-$g$ Pfaffian-sum context in which the intersection is used).
+
+### 2.8 🟢 Spin-structure base alignment via shift-discovery
+
+> **Setting.** The Galluccio–Loebl perfect-matching formula (§2.1) reads
+> $$\mathrm{PerfMatch}(G) = \frac{1}{2^g} \sum_{\theta \in (\mathbf{Z}/2)^{2g}} \mathrm{Arf}(\theta) \cdot \mathrm{Pf}(M_\theta),$$
+> where $M_\theta$ is the Kasteleyn-oriented matrix corresponding to spin structure $\theta$ and $\mathrm{Arf}(\theta) \in \{+1, -1\}$ is the Arf sign in the symplectic basis $(a_1, b_1, \ldots, a_g, b_g)$ — specifically $\mathrm{Arf}((\epsilon_1, \ldots, \epsilon_{2g})) = (-1)^{\sum_i \epsilon_{2i-1} \epsilon_{2i}}$.
+>
+> Combinatorial construction of $M_\theta$ from a base orientation $M_0$ twists by the cocycle $\sum_k \theta_k \omega_k$ where $\omega_k$ is the PD cocycle of basis cycle $c_k$. The labeling assumption is that $M_0$ corresponds to the "trivial" spin structure $\theta = (0, \ldots, 0)$, so that the resulting $M_\theta$ has Arf-sign $\mathrm{Arf}(\theta)$.
+>
+> **The alignment problem.** $M_0$ does *not* always correspond to the trivial spin structure. The base orientation built by the dual-tree-fixup algorithm (§2.4 / `base_kasteleyn_orientation_genus_g`) is *some* Kasteleyn-like orientation on $\Sigma_g$, but which spin-structure class it occupies depends on the rotation system and the dual-tree root chosen during construction. Under an incorrect labeling, the Arf signs are off by a shift, and the GL sum gives the wrong answer.
+>
+> **Concrete example.** On the Petersen graph genus-2 embedding, $M_0$ corresponds to spin structure $(0, 0, 1, 0)$ in the symplectic basis from §2.7. Without correction, the GL formula gives $\mathrm{GL} = 2$ where the true PM count is 6 — incorrect. With the correct labeling (shifted by $(0, 0, 1, 0)$), $\mathrm{GL} = -6$, matching the PM count up to sign.
+>
+> **Approach.** Compute all $2^{2g}$ twisted matrices indexed by the cocycle-combination labels $\theta \in (\mathbf{Z}/2)^{2g}$, then *discover* the correct shift $c$ such that relabeling $\theta \mapsto \theta + c$ produces the correct Arf-sign alignment. The shift is chosen empirically: try all $2^{2g}$ candidates and pick the one maximizing $|\mathrm{GL\ sum}|$. This corresponds to the spin-structure alignment under which all $2^g$ matchings sum coherently rather than partially cancelling.
+>
+> For genus 2, this is 16 shifts $\times$ 16 Pfaffians = 256 inner-product evaluations — trivial.
+>
+> Algorithmically, the shift is the spin structure of $M_0$. Closed-form combinatorial formulas for this exist (Cimasoni–Reshetikhin 2007 give one in terms of edge-counts along the symplectic-basis cycles plus a length-parity term), but the empirical shift-discovery is cleaner to implement and verifiably correct.
+>
+> **What's novel.** The shift-discovery framing as a practical implementation step. The fact that base orientations need alignment is well-known in principle (any Kasteleyn-style construction must specify *which* spin structure the orientation represents), but most published implementations either rely on a hand-chosen alignment or work modulo a closed-form formula. The "try all shifts, pick the largest-magnitude" approach is a simple correct-by-construction alternative for small genus. Confidence: medium-high ($\approx 70\%$) that this specific framing is novel as a self-contained implementation primitive.
+>
+> **Honest scope.** Brute-force shift discovery is $O(2^{2g})$ — fine for $g \leq 5$ or so, intractable beyond. For larger genus, the closed-form combinatorial formula (Cimasoni–Reshetikhin §3) should replace this step. The empirical approach also relies on the assumption that the *true* PM count is the GL sum with some shift — equivalent to assuming the construction is otherwise correct.
+>
+> **Where.** Inline in `tools/admissibility/kasteleyn.py::kasteleyn_orient_genus_g` (genus ≥ 2 branch).
+>
+> **Verified.** Petersen genus 2: $|\mathrm{GL}| = 6 = \mathrm{PM}$ after shift $(0, 0, 1, 0)$. Matches brute-force perfect-matching count.
+>
+> **References.** Cimasoni–Reshetikhin 2007 (closed-form spin-structure formula). Galluccio–Loebl 1999 (the GL formula whose Arf signs the shift corrects).
 
 ---
 
