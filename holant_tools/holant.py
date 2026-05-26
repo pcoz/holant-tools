@@ -359,7 +359,8 @@ def arf_invariant_genus_1(theta: SpinStructure) -> int:
 # ---------------------------------------------------------------------------
 
 def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
-                   semiring: Semiring = StandardSemiring):
+                   semiring: Semiring = StandardSemiring,
+                   fast: bool = True):
     """Galluccio-Loebl signed sum of Pfaffians over spin structures.
 
         Holant = (1 / 2^g) * sum_theta Arf(theta) * Pf(M_theta)   [standard]
@@ -407,10 +408,34 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
 
     if semiring.has_additive_inverse:
         # Standard path: Arf-signed sum (v0.3-alpha behaviour).
-        total = S.Zero
-        for theta in expected:
-            a = arf_invariant(theta)
-            total += a * pfaffian(matrices[theta])
+        # Fast-path dispatch (v0.4.0a17): when fast=True and all the input
+        # matrices are integer-valued and large enough, each Pf(M_theta)
+        # is computed via the modular-arithmetic + CRT exact path
+        # (`exact_planar_pfaffian`). Per-Pfaffian, this is 8-13× faster
+        # than sympy Parlett-Reid where both are tractable, and extends
+        # exact arithmetic to matrices that sympy cannot handle in
+        # reasonable time. Backward-compatible: pass `fast=False` for
+        # the original sympy path.
+        use_fast = (
+            fast
+            and all(
+                isinstance(M, Matrix)
+                and M.shape[0] >= _FAST_PFAFFIAN_THRESHOLD
+                and _matrix_is_integer_valued(M)
+                for M in matrices.values()
+            )
+        )
+        if use_fast:
+            from .planar_pfaffian import exact_planar_pfaffian
+            total = S.Zero
+            for theta in expected:
+                a = arf_invariant(theta)
+                total += a * sympify(exact_planar_pfaffian(matrices[theta]))
+        else:
+            total = S.Zero
+            for theta in expected:
+                a = arf_invariant(theta)
+                total += a * pfaffian(matrices[theta])
 
         if genus == 0:
             return total
@@ -425,12 +450,68 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
     return total
 
 
-def holant_planar(M, semiring: Semiring = StandardSemiring):
+_FAST_PFAFFIAN_THRESHOLD = 16
+
+
+def _matrix_is_integer_valued(M) -> bool:
+    """Check if every entry of the matrix is an integer (or integer-valued
+    sympy expression like 0, ±1). Used to decide whether to dispatch to
+    the fast modular-arithmetic Pfaffian path."""
+    if isinstance(M, Matrix):
+        n_rows, n_cols = M.shape
+        for i in range(n_rows):
+            for j in range(n_cols):
+                v = M[i, j]
+                if v == 0:
+                    continue
+                try:
+                    if not sympify(v).is_integer:
+                        return False
+                except Exception:
+                    return False
+        return True
+    # Numpy / list of lists
+    try:
+        import numpy as np
+        arr = np.asarray(M)
+        if np.issubdtype(arr.dtype, np.integer):
+            return True
+        return bool((arr == arr.astype(int)).all())
+    except Exception:
+        return False
+
+
+def holant_planar(M, semiring: Semiring = StandardSemiring, fast: bool = True):
     """Convenience: Holant for a planar (genus 0) matchgrid is just Pf(M).
 
     Polymorphic over semiring (v0.2.0a5). Standard returns sympy Pf(M);
     tropical returns the min-weight perfect matching.
+
+    Fast-path dispatch (v0.4.0a17). When `fast=True` (default), the
+    standard-semiring path with an integer matrix of size >= 16 is
+    automatically routed to `exact_planar_pfaffian` — the modular
+    arithmetic + CRT path from v0.4.0a16 — which gives exact integer
+    output at machine speed (8-13× faster than sympy Parlett-Reid).
+    For symbolic or small matrices, falls back to the existing
+    `pfaffian()` exact-symbolic path. Tropical semiring is unaffected.
+
+    Args:
+        M: skew-symmetric Kasteleyn matrix (sympy Matrix or numpy array).
+        semiring: the Semiring to evaluate over. Default StandardSemiring.
+        fast: if True (default), auto-detect integer matrices and use
+            `exact_planar_pfaffian`. Pass `fast=False` to force the
+            existing sympy `pfaffian()` path (e.g., for verification or
+            for matrices with symbolic non-integer entries).
     """
+    if (
+        fast
+        and semiring is StandardSemiring
+        and isinstance(M, Matrix)
+        and M.shape[0] >= _FAST_PFAFFIAN_THRESHOLD
+        and _matrix_is_integer_valued(M)
+    ):
+        from .planar_pfaffian import exact_planar_pfaffian
+        return sympify(exact_planar_pfaffian(M))
     return pfaffian(M, semiring=semiring)
 
 

@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a16"
+__version__ = "0.4.0a17"
 
 from .semiring import (
     Semiring,

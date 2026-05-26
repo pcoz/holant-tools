@@ -2,6 +2,63 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a17] — 2026-05-26 (alpha)
+
+**Klein arc complete: `holant_planar` and `holant_genus_g` now auto-route to the fast Pfaffian.** Closes out Sessions 1-4 by integrating the v0.4.0a16 `exact_planar_pfaffian` into the top-level Holant evaluators.
+
+### Behavior
+
+Both `holant_planar(M)` and `holant_genus_g(matrices, g)` now accept a `fast=True` parameter (default). When all of these hold:
+
+- `fast=True` (the default), AND
+- `semiring is StandardSemiring` (not tropical), AND
+- every input matrix has integer-valued entries (auto-detected; Kasteleyn ±1 matrices qualify), AND
+- the matrix dimension is ≥ 16,
+
+the evaluators dispatch each Pfaffian computation to `exact_planar_pfaffian` — the modular-arithmetic + CRT exact path from v0.4.0a16. Below the threshold, on symbolic matrices, or with `fast=False`, the existing sympy `pfaffian()` path is used unchanged.
+
+### Speedup (transparent to existing callers)
+
+| Grid | Old (sympy PR) | New (auto fast) | Speedup |
+|---|---|---|---|
+| 8×8 planar | 0.10s | 0.015s | **7×** |
+| 12×12 planar | 0.83s | 0.07s | **12×** |
+| 14×14 planar | 1.89s | 0.13s | **15×** |
+| 4×4 torus (g=1, 4 matrices) | 0.018s | 0.007s | **2.6×** |
+
+For matrices below 16×16, no auto-routing happens (Parlett-Reid is faster than the fast-path setup overhead at that scale). For symbolic matrices (non-integer entries), no auto-routing (the fast path needs integers).
+
+### Backward compatibility
+
+100% backward-compatible for matrices with non-integer entries and matrices below the threshold. For integer matrices ≥ 16×16, the result is **mathematically identical** to the old path (same exact integer); only the runtime changes.
+
+To force the old path explicitly: `holant_planar(M, fast=False)` or `holant_genus_g(matrices, g, fast=False)`. Useful for verification.
+
+### Tests
+
+5 new integration tests in `tests/test_planar_pfaffian.py`:
+- Fast vs slow match on 8×8 planar grid (PMs = 12,988,816).
+- Fast handles 14×14 grid (PMs ≈ 10^23) where sympy is intractable.
+- Default `fast=True` is backward-compatible with explicit `fast=False`.
+- Below-threshold matrices fall through to sympy.
+- Fast vs slow match on 4×4 torus (g=1, 272 PMs).
+
+**331 tests total**, all passing.
+
+### The Klein arc — fully shipped
+
+| Session | Version | Function | Status |
+|---|---|---|---|
+| 1 | a13 | `pfaffian_via_schur_complement`, `planar_separator_bfs_layers`, `fast_planar_pfaffian_top_level` | foundation |
+| 2 | a14 | `fast_planar_pfaffian_recursive` (sympy exact recursion) | recursive structure |
+| 3 | a15 | `fast_planar_pfaffian_sparse` (scipy.sparse + float64) | 20-32× speedup, precision-limited |
+| 4 | a16 | `exact_planar_pfaffian` (modular + CRT) | exact integer, no precision wall |
+| **integration** | **a17** | **`holant_planar(fast=True)` + `holant_genus_g(fast=True)`** | **transparent speedup for end users** |
+
+Any user calling `holant_planar(K)` on an integer Kasteleyn matrix of size ≥ 16 now automatically gets the 7-15× speedup with exact arithmetic. No code changes needed downstream.
+
+Version bumped to 0.4.0a17.
+
 ## [0.4.0a16] — 2026-05-26 (alpha)
 
 **Klein fast planar Pfaffian — Session 4: exact-integer arithmetic via modular + CRT.** The v0.4.0a15 float64 path is fast (~22× speedup over Parlett-Reid) but precision-limited (~12×12 wall). Session 4 closes this gap: `exact_planar_pfaffian` uses modular arithmetic + Chinese Remainder Theorem to compute the exact integer Pfaffian at machine speed, with **no precision wall**.

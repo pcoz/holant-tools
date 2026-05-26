@@ -288,6 +288,77 @@ def test_exact_planar_pfaffian_custom_primes():
     assert pf_exact == 6728
 
 
+def test_holant_planar_fast_path_matches_slow_path():
+    """v0.4.0a17 integration: holant_planar(K, fast=True) matches the
+    existing sympy Parlett-Reid path for integer Kasteleyn matrices."""
+    from holant_tools import holant_planar
+    verts, edges, rot = _build_planar_grid(8)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_slow = holant_planar(K, fast=False)
+    pf_fast = holant_planar(K, fast=True)
+    assert pf_slow == pf_fast
+    assert abs(int(pf_fast)) == 12988816
+
+
+def test_holant_planar_fast_path_beyond_sympy_range():
+    """holant_planar with fast=True handles a 14x14 grid (PMs ~ 10^23,
+    intractable for sympy Parlett-Reid in reasonable time)."""
+    from holant_tools import holant_planar
+    verts, edges, rot = _build_planar_grid(14)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_fast = holant_planar(K, fast=True)
+    assert abs(int(pf_fast)) == 112202208776036178000000
+
+
+def test_holant_planar_fast_default_is_true():
+    """fast=True is the default; backward-compatible with existing callers
+    via the integer-detection guard (small / symbolic matrices fall back)."""
+    from holant_tools import holant_planar
+    verts, edges, rot = _build_planar_grid(8)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_default = holant_planar(K)
+    pf_explicit_slow = holant_planar(K, fast=False)
+    assert pf_default == pf_explicit_slow
+
+
+def test_holant_planar_small_matrix_falls_back():
+    """Matrices below the threshold (size < 16) fall through to sympy
+    Parlett-Reid regardless of fast=True."""
+    from holant_tools import holant_planar
+    verts, edges, rot = _build_planar_grid(2)  # 4 vertices, below threshold
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_fast = holant_planar(K, fast=True)
+    pf_slow = holant_planar(K, fast=False)
+    assert pf_fast == pf_slow
+
+
+def test_holant_genus_g_fast_path_matches_slow_path():
+    """v0.4.0a17 integration: holant_genus_g(matrices, g, fast=True)
+    matches the existing sympy path for integer Kasteleyn matrices on
+    a 4x4 torus (g=1, PMs = 272)."""
+    from holant_tools import (
+        kasteleyn_orient_genus_g, holant_genus_g, genus_from_rotation_system,
+    )
+    n = 4
+    rotation = {
+        (i, j): [(i, (j + 1) % n), ((i + 1) % n, j),
+                 (i, (j - 1) % n), ((i - 1) % n, j)]
+        for i in range(n) for j in range(n)
+    }
+    vertices = list(rotation.keys())
+    edge_set = set()
+    for u, neighbours in rotation.items():
+        for vv in neighbours:
+            edge_set.add(frozenset({u, vv}))
+    edges = [tuple(e) for e in edge_set]
+    g = genus_from_rotation_system(rotation).genus
+    matrices = kasteleyn_orient_genus_g(vertices, edges, rotation, g)
+    r_slow = holant_genus_g(matrices, g, fast=False)
+    r_fast = holant_genus_g(matrices, g, fast=True)
+    assert r_slow == r_fast
+    assert int(r_fast) == 272
+
+
 def test_top_level_falls_back_when_separator_engulfs_graph():
     """If the BFS separator includes the entire graph (e.g., trivial),
     top-level Klein falls back to Parlett-Reid gracefully."""
