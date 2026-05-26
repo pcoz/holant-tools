@@ -68,7 +68,7 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .diagnostic import (
     AT_LEAST_K, AT_MOST_K, ALL_DIFFERENT, EXACT_1, EXACT_K, SUM_EQ,
@@ -547,6 +547,83 @@ def _apply_exact_k_rewrite(
     return n * K
 
 
+def _iter_domain_values(domain: Sequence[int]) -> Iterable[int]:
+    """Enumerate the integer values in a CP-SAT domain proto.
+
+    CP-SAT represents a variable's domain as a flat list `[lo_1, hi_1,
+    lo_2, hi_2, ...]` denoting the union of closed intervals
+    `[lo_i, hi_i]`. This helper expands it into the explicit value list.
+    """
+    for i in range(0, len(domain), 2):
+        lo, hi = domain[i], domain[i + 1]
+        for v in range(lo, hi + 1):
+            yield v
+
+
+def _apply_all_different_rewrite(
+    new_model: Any,
+    var_objs: Sequence[Any],
+    var_domains: Sequence[Sequence[int]],
+    name_prefix: str,
+) -> int:
+    """Materialise the ALL_DIFFERENT time-slot rewrite into `new_model` (v0.4.0a6).
+
+    For ALL_DIFFERENT(x_1, ..., x_n) where x_i takes values from domain D_i:
+      - Introduce m_{i,v} for each (i, v) with v in D_i. Each m_{i,v} is
+        the indicator "x_i takes value v".
+      - Per-variable EXACT_1: AddExactlyOne(m_{i,*}) for each i (each
+        variable takes exactly one value from its domain).
+      - Per-value AT_MOST_1: AddAtMostOne(m_{*,v}) over all variables that
+        admit v in their domain (each value is taken by at most one
+        variable). Skipped when only one variable admits the value
+        (vacuous).
+      - Channelling: a single linear equation
+            sum_{v in D_i} v * m_{i,v} == x_i
+        per variable, which (combined with EXACT_1) forces x_i to equal
+        the witnessed value. The channelling is itself rank-1 in matchgate
+        terms (it is a SUM_EQ atom with k = arity of D_i, but its
+        right-hand side is x_i, not a constant; for the rewrite's
+        diagnostic purposes the structural-rank-explosive ALL_DIFFERENT
+        is now replaced by EXACT_1 + AT_MOST_1 + linear linking).
+
+    Returns the count of auxiliary booleans added.
+
+    Honest scope. Restricted to ALL_DIFFERENT on plain integer variables
+    (each `exprs[i]` is a single variable with coefficient 1 and offset 0).
+    Affine expressions inside AllDifferent (e.g., `AddAllDifferent([x+1,
+    y+2])`) are not handled in this iteration; those constraints are
+    passed through unchanged. Large value domains create n * |D| aux
+    booleans, so the rewrite is suited to small / discrete value domains
+    (typical of scheduling, assignment, and rostering use cases).
+    """
+    n = len(var_objs)
+    aux: Dict[Tuple[int, int], Any] = {}
+    for i in range(n):
+        for v in var_domains[i]:
+            aux[(i, v)] = new_model.NewBoolVar(f"{name_prefix}__m_{i}_{v}")
+
+    # Per-variable EXACT_1.
+    for i in range(n):
+        new_model.AddExactlyOne([aux[(i, v)] for v in var_domains[i]])
+
+    # Per-value AT_MOST_1 over the union of all variable domains.
+    union_values = set()
+    for dom in var_domains:
+        union_values.update(dom)
+    for v in sorted(union_values):
+        lits = [aux[(i, v)] for i in range(n) if v in set(var_domains[i])]
+        if len(lits) > 1:
+            new_model.AddAtMostOne(lits)
+
+    # Channelling: each x_i = sum_v(v * m_{i,v}).
+    for i in range(n):
+        new_model.Add(
+            sum(v * aux[(i, v)] for v in var_domains[i]) == var_objs[i]
+        )
+
+    return sum(len(var_domains[i]) for i in range(n))
+
+
 def _apply_at_least_k_rewrite(
     new_model: Any,
     var_objs: Sequence[Any],
@@ -710,8 +787,17 @@ def rewrite_cpsat_model(
             rewrites_passed_through.append(idx)
             continue
 
-        # Apply the rewrite.
-        var_indices_in_constraint = _get_constraint_var_indices(ct)
+        # Apply the rewrite. Extraction may raise NotImplementedError for
+        # constraint shapes outside the rewriter's supported scope (e.g.,
+        # ALL_DIFFERENT with affine expressions in v0.4.0a6); in those
+        # cases we pass the constraint through unchanged.
+        try:
+            var_indices_in_constraint = _get_constraint_var_indices(ct)
+        except NotImplementedError:
+            new_ct = new_model.Proto().constraints.add()
+            new_ct.copy_from(ct)
+            rewrites_passed_through.append(idx)
+            continue
         var_objs = [new_vars[abs(v) if v >= 0 else -v - 1] for v in var_indices_in_constraint]
         name_prefix = f"rw_{idx}_{spec.kind.lower()}"
 
@@ -728,17 +814,25 @@ def rewrite_cpsat_model(
                 new_model, var_objs, spec.k, name_prefix,
             )
         elif spec.kind == ALL_DIFFERENT:
-            # ALL_DIFFERENT in CP-SAT operates on integer variables (not
-            # Booleans). The matchgate-level rewrite is to per-value EXACT_1
-            # on auxiliary "variable-takes-this-value" Booleans. CP-SAT
-            # already handles ALL_DIFFERENT natively well; the rewrite
-            # benefit is marginal. v0.4.0a0 conservatively skips ALL_DIFFERENT
-            # rewriting at the model level (copy as-is) -- the diagnostic
-            # still reports the recommendation. Document and move on.
-            new_ct = new_model.Proto().constraints.add()
-            new_ct.copy_from(ct)
-            rewrites_passed_through.append(idx)
-            continue
+            # v0.4.0a6: materialise the per-(variable, value) channelling
+            # rewrite. Each x_i in (x_1, ..., x_n) admits a domain D_i;
+            # the rewrite introduces n * sum_i |D_i| auxiliary booleans
+            # m_{i,v}, per-variable EXACT_1, per-value AT_MOST_1, and a
+            # linear channelling equation sum_v v*m_{i,v} = x_i.
+            try:
+                var_domains = [
+                    list(_iter_domain_values(list(old_proto.variables[idx2].domain)))
+                    for idx2 in var_indices_in_constraint
+                ]
+            except (NotImplementedError, AttributeError):
+                # Fall back to pass-through on extraction problems.
+                new_ct = new_model.Proto().constraints.add()
+                new_ct.copy_from(ct)
+                rewrites_passed_through.append(idx)
+                continue
+            aux_variable_count += _apply_all_different_rewrite(
+                new_model, var_objs, var_domains, name_prefix,
+            )
         else:
             new_ct = new_model.Proto().constraints.add()
             new_ct.copy_from(ct)
@@ -862,10 +956,24 @@ def _get_constraint_var_indices(ct: Any) -> List[int]:
     if ct_type == "linear":
         return list(ct.linear.vars)
     if ct_type == "all_diff":
-        # all_diff uses LinearExpressionProto -- skipped for v0.4.0a0.
-        raise NotImplementedError(
-            "ALL_DIFFERENT variable extraction not implemented for rewrite"
-        )
+        # all_diff uses LinearExpressionProto. v0.4.0a6 supports the simple
+        # case where each expression is a single variable with coefficient
+        # 1 and offset 0 (i.e., AddAllDifferent([x, y, z]) with plain
+        # integer variables). Affine expressions are not yet supported.
+        indices: List[int] = []
+        for expr in ct.all_diff.exprs:
+            vars_list = list(expr.vars)
+            coeffs_list = list(expr.coeffs)
+            offset = expr.offset
+            if len(vars_list) == 1 and coeffs_list == [1] and offset == 0:
+                indices.append(vars_list[0])
+            else:
+                raise NotImplementedError(
+                    "ALL_DIFFERENT with affine expressions (coefficient != 1 "
+                    "or non-zero offset, or multiple variables per expression) "
+                    "is not supported in v0.4.0a6; use plain integer variables."
+                )
+        return indices
     raise ValueError(f"unsupported constraint type {ct_type!r}")
 
 

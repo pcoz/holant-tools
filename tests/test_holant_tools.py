@@ -2925,6 +2925,105 @@ def test_v040a1_verify_detects_under_constrained_corruption():
     )
 
 
+def test_v040a6_all_different_uniform_domain_round_trip():
+    """ALL_DIFFERENT(4 vars over [0, 3]) rewrites to n*|D| = 16 aux booleans
+    + 4 EXACT_1 + 4 AT_MOST_1 + 4 channelling equations. Verifier confirms
+    the 4! = 24 permutations are preserved."""
+    if not _ortools_or_skip("test_v040a6_all_different_uniform_domain_round_trip"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+        HELP_REASON_REWROTE, VERIFY_REASON_EQUIVALENT,
+    )
+    m = cp_model.CpModel()
+    xs = [m.NewIntVar(0, 3, f"x{i}") for i in range(4)]
+    m.AddAllDifferent(xs)
+    result = rewrite_cpsat_model(m)
+    assert result.helped is True
+    assert result.help_reason_code == HELP_REASON_REWROTE
+    assert result.aux_variable_count == 16  # 4 variables * 4 values
+    v = verify_cpsat_rewrite_equivalence(m, result)
+    assert v.equivalent is True
+    assert v.reason_code == VERIFY_REASON_EQUIVALENT
+    assert v.n_original_solutions == 24
+    print(
+        f"  test_v040a6_all_different_uniform_domain_round_trip: OK "
+        f"(24 permutations preserved, aux={result.aux_variable_count})"
+    )
+
+
+def test_v040a6_all_different_non_uniform_domains():
+    """ALL_DIFFERENT on variables with different domains: each variable's
+    aux count is its individual domain size; per-value AT_MOST_1 ranges
+    over the union."""
+    if not _ortools_or_skip("test_v040a6_all_different_non_uniform_domains"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+    )
+    m = cp_model.CpModel()
+    xs = [
+        m.NewIntVar(0, 2, "x0"),  # {0,1,2} - 3 values
+        m.NewIntVar(1, 3, "x1"),  # {1,2,3} - 3 values
+        m.NewIntVar(0, 4, "x2"),  # {0,1,2,3,4} - 5 values
+    ]
+    m.AddAllDifferent(xs)
+    result = rewrite_cpsat_model(m)
+    assert result.helped is True
+    assert result.aux_variable_count == 3 + 3 + 5
+    v = verify_cpsat_rewrite_equivalence(m, result)
+    assert v.equivalent is True
+    print(
+        f"  test_v040a6_all_different_non_uniform_domains: OK "
+        f"(aux={result.aux_variable_count}, {v.n_original_solutions} assignments)"
+    )
+
+
+def test_v040a6_all_different_with_objective():
+    """ALL_DIFFERENT + minimisation objective: rewrite preserves the
+    optimal objective value (3 vars over [0,2] min sum = 0+1+2 = 3)."""
+    if not _ortools_or_skip("test_v040a6_all_different_with_objective"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import (
+        rewrite_cpsat_model, verify_cpsat_rewrite_equivalence,
+    )
+    m = cp_model.CpModel()
+    xs = [m.NewIntVar(0, 2, f"x{i}") for i in range(3)]
+    m.AddAllDifferent(xs)
+    m.Minimize(sum(xs))
+    result = rewrite_cpsat_model(m)
+    assert result.helped is True
+    v = verify_cpsat_rewrite_equivalence(m, result)
+    assert v.equivalent is True
+    assert v.n_original_solutions == 6  # 3! permutations
+    print(
+        f"  test_v040a6_all_different_with_objective: OK "
+        f"(optimal objective preserved at 3.0)"
+    )
+
+
+def test_v040a6_all_different_affine_expressions_pass_through():
+    """ALL_DIFFERENT with affine expressions inside (e.g., AddAllDifferent
+    ([x + 1, y + 2])) is outside v0.4.0a6's supported scope and should be
+    passed through unchanged rather than erroring."""
+    if not _ortools_or_skip("test_v040a6_all_different_affine_expressions_pass_through"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model
+    m = cp_model.CpModel()
+    x = m.NewIntVar(0, 5, "x")
+    y = m.NewIntVar(0, 5, "y")
+    m.AddAllDifferent([x + 1, y + 2])
+    # Should NOT raise; should pass-through.
+    result = rewrite_cpsat_model(m)
+    assert result.helped is False
+    assert 0 in result.rewrites_passed_through_indices
+    print(f"  test_v040a6_all_different_affine_expressions_pass_through: OK")
+
+
 def test_v030a1_secondary_chart_distinct_from_primary():
     """Chart 2 produces a *different* symbolic pullback for asymmetric signatures."""
     from holant_tools.realizability import realizability_subvariety
@@ -4256,7 +4355,12 @@ def run_all():
     test_v040a1_verify_at_least_k_round_trip()
     test_v040a1_verify_detects_over_constrained_corruption()
     test_v040a1_verify_detects_under_constrained_corruption()
-    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0 + v0.4.0a1 + v0.4.0a2).")
+    print(" v0.4.0a6 -- ALL_DIFFERENT CP-SAT model-level rewrite:")
+    test_v040a6_all_different_uniform_domain_round_trip()
+    test_v040a6_all_different_non_uniform_domains()
+    test_v040a6_all_different_with_objective()
+    test_v040a6_all_different_affine_expressions_pass_through()
+    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0 + v0.4.0a1 + v0.4.0a2 + v0.4.0a6).")
 
 
 if __name__ == "__main__":

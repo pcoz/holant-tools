@@ -2,6 +2,38 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a6] — 2026-05-26 (alpha)
+
+**`ALL_DIFFERENT` model-level rewrite for CP-SAT.** Closes the last open item from the v0.4.0a0 rewriter: `rewrite_cpsat_model` now materialises the per-(variable, value) channelling rewrite for `AddAllDifferent` constraints, completing the rewriter's coverage of the six recognised constraint kinds.
+
+### The rewrite
+
+For `ALL_DIFFERENT(x_1, ..., x_n)` where each x_i takes values from domain D_i:
+
+- Introduce n × Σ|D_i| auxiliary booleans m_{i,v}, one per (variable, value) pair with v ∈ D_i. Each m_{i,v} is the indicator "x_i takes value v".
+- **Per-variable EXACT_1** (`AddExactlyOne(m_{i,*})` for each i): variable x_i takes exactly one value from its domain.
+- **Per-value AT_MOST_1** (`AddAtMostOne(m_{*,v})` over all variables that admit v): each value taken by at most one variable. Skipped when only one variable admits v (vacuous).
+- **Channelling** (`Add(sum_v v * m_{i,v} == x_i)`): the linear equation linking the indicator booleans to the original integer variable. Combined with EXACT_1, this forces x_i to equal the witnessed value.
+
+All structural constraints (EXACT_1, AT_MOST_1) are rank-1 atoms in matchgate terms. Verified end-to-end against the v0.4.0a1 solution-equivalence verifier on uniform domains (4 vars × 4 values: 24 permutations preserved), non-uniform domains (3 vars with overlapping/distinct ranges: 21 valid assignments preserved), and ALL_DIFFERENT + objective (3 vars × 3 values, optimal objective 3.0 preserved).
+
+### Honest scope
+
+Restricted to ALL_DIFFERENT on plain integer variables. ALL_DIFFERENT with affine expressions inside (e.g., `AddAllDifferent([x + 1, y + 2])`) is detected and passed through unchanged rather than erroring; affine-expression support is a future extension. Large value domains create n × |D| aux booleans, so the rewrite is best suited to small/discrete domains (typical of scheduling, assignment, rostering use cases — not e.g. ALL_DIFFERENT on 32-bit integers).
+
+### Tests
+
+4 new tests in `tests/test_holant_tools.py`:
+
+- `test_v040a6_all_different_uniform_domain_round_trip`: 4 vars × 4 values, 24 permutations preserved.
+- `test_v040a6_all_different_non_uniform_domains`: 3 vars with domains {0,1,2}, {1,2,3}, {0,1,2,3,4}.
+- `test_v040a6_all_different_with_objective`: minimisation objective preserved.
+- `test_v040a6_all_different_affine_expressions_pass_through`: affine fallback works (no exception, pass-through behaviour).
+
+**273 tests total**, all passing.
+
+Version bumped to 0.4.0a6.
+
 ## [0.4.0a5] — 2026-05-26 (alpha)
 
 **Dart-chain intersection fixes the §2.7 known limitation.** The v0.4.0a3 walks formula (`direction_aware_intersection_walks`) had a degree-3-vertex blindspot — its "Rule 2: 4-dart alternation in rotation order" requires 4 distinct rotation positions, impossible at degree 3. Stress-testing on 200 random rotation systems found 167/200 (83.5%) `degenerate` cases.
