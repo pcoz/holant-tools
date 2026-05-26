@@ -6,7 +6,7 @@
 
 **Calibration up front.** The matchgate-tractable corner of computational complexity is *narrow but precisely characterised*. Most computational problems do not admit matchgate reformulations. The applications below are not "this tool replaces your SAT solver" — they are the specific contexts where the matchgate route applies, and where having a polynomial-time decision procedure for matchgate-applicability is a meaningful preprocessing or design tool.
 
-**See also.** [README.md](../README.md) for the 30-second introduction, [programmers-guide.md](programmers-guide.md) for a working-programmer's API tour, [holant-tools-theory.md](holant-tools-theory.md) for the extended SRP-procedure write-up, [original-techniques.md](original-techniques.md) for a catalogue of original mathematical techniques (definitions, theorems, derivations), [examples/](../examples/) for runnable worked examples.
+**See also.** [README.md](../README.md) for the 30-second introduction, [programmers-guide.md](programmers-guide.md) for a working-programmer's API tour, [holant-tools-theory.md](holant-tools-theory.md) for the extended SRP-procedure write-up, [insights-and-techniques.md](insights-and-techniques.md) for a catalogue of original mathematical insights and techniques (definitions, theorems, derivations), [examples/](../examples/) for runnable worked examples.
 
 ---
 

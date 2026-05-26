@@ -1,8 +1,10 @@
-# Mathematical techniques in `holant-tools`
+# Mathematical insights and techniques in `holant-tools`
 
 **A structured catalogue of the mathematical contributions of this library, written for mathematicians.**
 
-This document records, for each mathematical technique original to `holant-tools` (or first published in runnable form here), enough content that a mathematician can evaluate the contribution without reading the code. Each entry follows a consistent **Setting → Approach → What's novel → References** template.
+This document records, for each mathematical insight or technique original to `holant-tools` (or first published in runnable form here), enough content that a mathematician can evaluate the contribution without reading the code. Each entry follows a consistent **Setting → Approach → What's novel → References** template.
+
+**Insights vs techniques.** Some entries are *insights* — structural observations or theorems that re-frame a known object (e.g., §3.5: every symmetric signature has basis-aware matchgate rank ≤ 2 via a 3-line argument). Others are *techniques* — concrete algorithms, derivations, or coordinate definitions (e.g., §1.1: the parity-pullback SRP construction; §3.3: field-extension distance). Both kinds are catalogued together because the framework's contribution is unified — every technique is grounded in some insight, and every insight is operationalised by some technique.
 
 ---
 
@@ -43,6 +45,7 @@ The library's mathematical contributions, by area:
 - 🟢 [Tropical matchgate rank + concavity criterion](#32--tropical-matchgate-rank--concavity-criterion)
 - 🟢 [Field-extension distance](#33--field-extension-distance)
 - 🟢 [Sub-signature coverage](#34--sub-signature-coverage)
+- 🟢 [Basis-aware matchgate rank ≤ 2 for symmetric signatures (parity-split decomposition)](#35--basis-aware-matchgate-rank--2-for-symmetric-signatures-parity-split-decomposition)
 
 **§4 Encoding-level results**
 - 🟢 [Time-slot encoding as a rank-collapsing rewrite](#41--time-slot-encoding-as-a-rank-collapsing-rewrite)
@@ -85,9 +88,11 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 > $$\beta(u, v) = \begin{pmatrix} 1 & u \\ 1 & v \end{pmatrix}, \quad u \neq v.$$
 > A symmetric arity-$n$ signature $\sigma = [x_0, \ldots, x_n]$ has multilinear-form representative
 > $$P_\sigma(s, t) = \sum_{k=0}^n \binom{n}{k} x_k\, s^{n-k} t^k.$$
-> Under the basis change $\beta(u, v)$, the pullback $\tau$ corresponds to the substitution $s \mapsto s_2 + t_2$, $t \mapsto u \cdot s_2 + v \cdot t_2$ — yielding a new polynomial in $(s_2, t_2)$ whose coefficients (after dividing by the binomial coefficients) give $\tau$ as a polynomial in $(u, v)$. Concretely,
-> $$\tau_k(u, v) = \sum_{i+j = k} \binom{n}{i,\,j,\,n-k} (uv)^? \cdot (\text{specific polynomial})$$
-> (the exact form is encoded in `_pullback_tau`).
+> Under the basis change $\beta(u, v)$, the pullback $\tau$ corresponds to the substitution $s \mapsto s_2 + t_2$, $t \mapsto u \cdot s_2 + v \cdot t_2$ — yielding a new polynomial in $(s_2, t_2)$ whose coefficients (after dividing by the binomial coefficients) give $\tau$ as a polynomial in $(u, v)$.
+>
+> *Worked example: arity 2.* For $\sigma = (x_0, x_1, x_2)$ the generating polynomial is $P_\sigma(s, t) = x_0 s^2 + 2 x_1 s t + x_2 t^2$. Substituting $s = s_2 + t_2$ and $t = u s_2 + v t_2$ and expanding gives
+> $$P_\tau(s_2, t_2) = (x_0 + 2 u x_1 + u^2 x_2)\,s_2^2 + 2(x_0 + (u + v) x_1 + uv\, x_2)\,s_2 t_2 + (x_0 + 2 v x_1 + v^2 x_2)\,t_2^2.$$
+> Dividing the $s_2^{2-k} t_2^k$ coefficient by $\binom{2}{k}$ yields the three pullback values $\tau_0(u, v) = x_0 + 2 u x_1 + u^2 x_2$, $\tau_1(u, v) = x_0 + (u + v) x_1 + uv\, x_2$, $\tau_2(u, v) = x_0 + 2 v x_1 + v^2 x_2$. For general arity $n$ the formula is the analogous multinomial expansion, encoded in `_pullback_tau`.
 >
 > A signature is matchgate-realisable on $\beta(u,v)$ iff $\tau$ lies in the standard matchgate variety, which for symmetric arity-$n$ decomposes into two branches: $\tau_k = 0$ for all odd $k$ (the **even branch**) or $\tau_k = 0$ for all even $k$ (the **odd branch**). The SRP feasibility question thus reduces to:
 > $$\exists (u, v) \in F^2 \text{ with } u \neq v \text{ such that } \forall \sigma_i \in \mathcal{F}, \ \tau^{(i)}(u, v) \text{ has all odd (or all even) coefficients vanishing}.$$
@@ -115,17 +120,25 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 
 ### 1.3 🔵 Hand-coded arity-4 Grassmann–Plücker matchgate identities
 
-> **Setting.** For *non-symmetric* signatures of arity $\geq 4$, parity is *necessary but not sufficient* for matchgate-realisability. Valiant 2008 [Val08] Propositions 6.1–6.3 give the additional conditions as Grassmann–Plücker identities on the tau-image. For arity 4, two identities are required (one per parity branch):
+> **Setting.** For *non-symmetric* signatures of arity $n \geq 4$ the parity-pullback condition of §1.1 is **necessary but not sufficient** for matchgate-realisability. Recall what parity gives: a symmetric arity-$n$ signature has $n+1$ values $\tau_0, \ldots, \tau_n$, and the matchgate variety on a given basis is cut out by **either** $\tau_k = 0$ for odd $k$ (even branch) **or** $\tau_k = 0$ for even $k$ (odd branch). For non-symmetric signatures the analogue picks out parity in the *Hamming weight* of the bit-string indices $\mathbf{b} \in \{0,1\}^n$, and the realisability locus is *contained in* but **strictly smaller than** the parity-zero locus. The extra conditions are **Grassmann–Plücker identities** on the $\tau$-image — quadratic relations among the $\tau_\mathbf{b}$ values for $\mathbf{b}$ in one parity class. Valiant 2008 [Val08] Propositions 6.1–6.3 derive these as Plücker relations on the Kasteleyn matrix associated to the matchgate; they hold because the $\tau$-image is the **Plücker embedding** of the Grassmannian $\mathrm{Gr}(n, 2n)$ (modulo the appropriate index-set restriction), and any quadratic relation on Plücker coordinates becomes a constraint on the $\tau$ values.
 >
-> $$\text{Even branch:} \quad \tau_{0000}\tau_{1111} - \tau_{0011}\tau_{1100} + \tau_{0101}\tau_{1010} - \tau_{0110}\tau_{1001} = 0$$
+> For arity 4, *two* such identities are required — one per parity branch:
 >
-> $$\text{Odd branch (augmented-Pfaffian form):} \quad \tau_{0001}\tau_{1110} - \tau_{0010}\tau_{1101} + \tau_{0100}\tau_{1011} - \tau_{1000}\tau_{0111} = 0$$
+> $$\text{Even branch:} \quad \tau_{0000}\tau_{1111} - \tau_{0011}\tau_{1100} + \tau_{0101}\tau_{1010} - \tau_{0110}\tau_{1001} = 0.$$
 >
-> **Approach.** Both identities implemented in closed form as `matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`. Verified against Valiant 2008's examples and against the symmetric reduction (a non-symmetric signature whose values depend only on Hamming weight produces equivalent realisability conclusions to the symmetric path).
+> $$\text{Odd branch (augmented-Pfaffian form):} \quad \tau_{0001}\tau_{1110} - \tau_{0010}\tau_{1101} + \tau_{0100}\tau_{1011} - \tau_{1000}\tau_{0111} = 0.$$
 >
-> **What's novel.** Runnable form of Valiant's published identities.
+> **How to read each identity.** Each is a 4-term quadratic relation. The 8 entries on a single side all have the same Hamming-weight parity (all even for the first, all odd for the second). The pairing structure is: each term pairs an index $\mathbf{b}$ with its complement $\overline{\mathbf{b}} = \mathbf{1}^4 \oplus \mathbf{b}$ (e.g., $0000 \leftrightarrow 1111$, $0011 \leftrightarrow 1100$); the signs follow the standard Plücker alternation. The even-branch identity uses the 4 weight-0/4 and weight-2 complement-pairs; the odd-branch identity uses the 4 weight-1/3 complement-pairs.
 >
-> **References.** Valiant 2008, Propositions 6.1–6.3.
+> **How they're used in the SRP solver.** The realisability subvariety construction of §1.1 produces the parity-zero equations on $\tau$. For non-symmetric arity-4 input, the solver augments this equation set with the appropriate Plücker identity (even or odd, matching the parity branch under consideration). The augmented system is then solved as before. Symmetric arity-4 signatures pass through the same code path; the Plücker identity reduces to a tautology after the symmetric reduction, so the symmetric-case answer is unchanged.
+>
+> *Why the identity is non-trivial in the non-symmetric case.* The matchgate variety has codimension $\binom{n}{4} \cdot 2^{n-5}$ (for $n \geq 5$, fewer at $n = 4$) inside the parity-zero locus. At $n = 4$ this is codimension 1 per branch, exactly the single Plücker identity above. A non-symmetric signature could have parity-zero $\tau$ but fail the Plücker identity, in which case it is **not** matchgate-realisable on $\beta(u,v)$ despite parity satisfaction.
+>
+> **Approach.** Both identities implemented in closed form as `matchgate_identity_arity_4_even` and `matchgate_identity_arity_4_odd`, which take a 16-entry $\tau$ dictionary and return the (signed-quadratic) residual. The realisability check tests whether this residual vanishes. Verified against Valiant 2008's examples and against the symmetric reduction (a non-symmetric signature whose values depend only on Hamming weight produces residuals that vanish identically modulo the symmetric-case parity equations).
+>
+> **What's novel.** Runnable form of Valiant's published identities. The mathematical content is Valiant 2008; the contribution here is the closed-form Python expression and verification harness that exposes any deviation between the identity-check and the parity-check.
+>
+> **References.** Valiant 2008, Propositions 6.1–6.3. Cai–Choudhary 2007 [CC07] §3 for a complementary derivation.
 
 ### 1.4 🟢 General-arity Plücker matchgate identities enumeration
 
@@ -161,11 +174,25 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 
 ### 1.6 🔵 Hardness-candidate screening across fields
 
-> **Setting.** A signature collection $\mathcal{F}$ that is SRP-infeasible over $\overline{\mathbf{Q}}$ may still be SRP-feasible modulo some prime $p$ (the canonical example: Cai–Lu's $\#_7\,\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$, infeasible over $\overline{\mathbf{Q}}$ but feasible over $\mathbf{F}_7$). A YES answer over $\mathbf{F}_p$ for some specific $p$ is part of the dichotomy structure; a NO answer across *all* candidate fields is structural evidence of #P-hardness.
+> **Setting.** SRP feasibility is *field-dependent*: a signature collection $\mathcal{F}$ that is SRP-infeasible over $\overline{\mathbf{Q}}$ may still be SRP-feasible modulo some prime $p$. The canonical example is Cai–Lu's $\#_7\,\mathrm{Pl}\text{-}\mathrm{Rtw}\text{-}\mathrm{Mon}\text{-}3\mathrm{CNF}$ from §5.1 of their 2011 paper — infeasible over $\overline{\mathbf{Q}}$ (the realisability subvariety intersection has no rational or algebraic points) but feasible over $\mathbf{F}_7$ with explicit witness $(u, v) = (2, 3)$. The mechanism is that finite-field reduction can collapse subvariety equations to identities — equations that are non-trivial over characteristic 0 can become $0 = 0 \pmod{p}$ for specific primes.
 >
-> **Approach.** Loop the SRP solver over $\overline{\mathbf{Q}}$ and over $\mathbf{F}_p$ for a configurable list of small primes. Report which fields admit a basis. Failure across all fields is not a *proof* of hardness but is the structural evidence used as a screening criterion.
+> The dichotomy reading: a YES answer over *any* field (including a specific finite $\mathbf{F}_p$) places $\mathcal{F}$ on the **tractable** side of the Holant dichotomy, with polynomial-time counting via the holographic algorithm over that field. A NO answer over *all candidate fields* is **structural evidence** of #P-hardness for the corresponding counting problem — not a proof (the candidate-field list is finite and could miss a feasible prime), but a strong screening signal used in the Cai–Lu–Xia dichotomy programme.
 >
-> **What's novel.** The systematic implementation. The idea is standard in the Holant-dichotomy literature; the runnable screening loop is the contribution.
+> **Approach.** The screening loop `hardness_candidate(F, primes=[2, 3, 5, 7, 11, 13, ...])`:
+>
+> 1. Run the SRP solver over $\overline{\mathbf{Q}}$. On YES, return `tractable_over_Q_bar` with witness.
+> 2. For each $p$ in the prime list, run the SRP solver over $\mathbf{F}_p$. On the first YES, return `tractable_over_F_p` with $p$ and witness.
+> 3. On NO across all tried fields, return `candidate_hard` together with the full per-field trace.
+>
+> The default prime list is $\{2, 3, 5, 7, 11, 13, 17, 19, 23\}$ — chosen for two reasons: (a) the mod-$p$ enumeration is brute-force $O(p^2)$ per signature subvariety in the worst case, so primes much above 23 become impractical without symbolic finite-field machinery; (b) the published dichotomy literature's witnesses (the canonical examples in Cai–Lu 2011 and Cai–Lu–Xia) all live at small primes, suggesting the screening sweet spot is the first $\approx 10$ primes. The list is configurable.
+>
+> **What about the field-extension distance? (§3.3)** That coordinate quantifies how far the screening result is from $\mathbf{Q}$. If the first feasible field is $\mathbf{F}_7$, the field-extension distance is `mod 7 only`. If the first feasible field is $\mathbf{Q}(\sqrt{2})$, the distance is the algebraic-extension degree 2. The screening result and the distance are complementary outputs: screening yields a YES/NO with witness; the distance yields the *minimum-cost* witnessing field.
+>
+> **Honest scope.** The screening is **necessary** but not **sufficient** for #P-hardness — a NO across the candidate primes leaves open the possibility of YES at a larger prime that was not tried. To upgrade from candidate-hard to proven-hard requires composing the screening with the Cai–Lu–Xia dichotomy theorem, which is not implemented here.
+>
+> **What's novel.** The systematic implementation. The screening idea is standard in the Holant-dichotomy literature; the runnable loop with a stable result-shape (`HardnessReport` with full per-field trace) is the contribution. Particularly useful for reproducing the mod-7 phenomenon from first principles, which v0.2 of this library did independently of Cai–Lu's specific reasoning.
+>
+> **Where.** `holant_tools/hardness.py::hardness_candidate`, `HardnessReport`.
 
 ---
 
@@ -240,6 +267,8 @@ The library introduces four coordinates on the affine space of symmetric matchga
 >
 > **What's novel.** The **use as a structural-fingerprint coordinate** for general counting problems, not just quantum-circuit simulability. The Hankel-rank framework is classical; the application to constraint-counting tractability is what differentiates this from Bravyi's quantum context.
 >
+> **Standard-basis vs basis-aware rank.** What §3.1 computes is the *standard-basis* matchgate rank — counting matchgate components that share the standard basis $\beta = \mathrm{Id}$. The *basis-aware* matchgate rank (each component allowed its own basis) is a different and finer quantity. For symmetric signatures it always satisfies basis-aware $\leq 2$ via the parity-split construction of §3.5; for non-symmetric / general fermionic states (Bravyi 2008) it can be arbitrarily large.
+>
 > **References.** Bravyi 2008. Berlekamp–Massey for the linear-recurrence recovery.
 
 ### 3.2 🟢 Tropical matchgate rank + concavity criterion
@@ -289,6 +318,45 @@ The library introduces four coordinates on the affine space of symmetric matchga
 > **What's novel.** The coordinate itself. The idea of probing a signature via its 0/1 restrictions is classical (restriction polytopes, partial-assignment counting); the *coverage fraction as a structural coordinate* — i.e., as a number in $[0, 1]$ correlating with practical tractability — is original here.
 >
 > **Where.** `holant_tools/coverage.py::signature_coverage`, `configuration_coverage`.
+
+### 3.5 🟢 Basis-aware matchgate rank ≤ 2 for symmetric signatures (parity-split decomposition)
+
+> **Setting.** The §3.1 matchgate rank is the *standard-basis* rank — the minimum $r$ such that $\sigma$ is a sum of $r$ standard-basis matchgate signatures, equal to $\lceil \mathrm{rank}(H_\sigma)/2 \rceil$. The **basis-aware** version is the natural Bravyi-style rank for the Holant setting: the minimum $r$ such that
+> $$\sigma = \sum_{j=1}^{r} \lambda_j\, \sigma_j^{\mathrm{mg}}$$
+> where each $\sigma_j^{\mathrm{mg}}$ is matchgate-realisable on its *own* basis $\beta_j \in \mathcal{M}$ (each component allowed its own basis). For non-symmetric / general fermionic states (Bravyi 2008), basis-aware rank is unbounded — generic states have rank growing with arity. The question for *symmetric* signatures has not been addressed in the published literature.
+>
+> **Theorem (Parity-split rank-2 decomposition).** *Every symmetric matchgate signature $\sigma$ has basis-aware matchgate rank at most 2, with a decomposition on a common basis.*
+>
+> *Proof.* If $\sigma \equiv 0$, the rank is 0. If $\sigma$ is matchgate-realisable on some $\beta \in \mathcal{M}$ (Cai–Lu Theorem 2.5), the rank is at most 1. Otherwise, choose any $\beta = \beta(u, v) \in \mathcal{M}$ with $u \neq v$ in the working field — e.g., $\beta = \beta(1, -1)$ over any field of characteristic $\neq 2$. Compute the forward pullback $\tau = \beta \cdot \sigma$ via $\sigma_w \mapsto \tau_w(u, v)$ as in §1.1. Split:
+> $$\tau_{\text{even}} = (\tau_0, 0, \tau_2, 0, \tau_4, 0, \ldots), \qquad \tau_{\text{odd}} = (0, \tau_1, 0, \tau_3, 0, \tau_5, \ldots),$$
+> so $\tau = \tau_{\text{even}} + \tau_{\text{odd}}$ componentwise. Inverse-pullback each summand back to standard coordinates: $\sigma^{(1)} := \beta^{-1} \cdot \tau_{\text{even}}$, $\sigma^{(2)} := \beta^{-1} \cdot \tau_{\text{odd}}$. By linearity of the pullback, $\sigma = \sigma^{(1)} + \sigma^{(2)}$. By construction, $\sigma^{(1)}$'s pullback under $\beta$ is parity-zero on the odd branch (zero on odd indices), so $\sigma^{(1)}$ is matchgate-realisable on $\beta$ (even-parity branch) by Cai–Lu Theorem 2.5; symmetrically for $\sigma^{(2)}$. Hence $\sigma$ admits a basis-aware rank-2 decomposition on the common basis $\beta$. ☐
+>
+> **Corollary (Rank exact values).** For symmetric signatures, the basis-aware matchgate rank takes exactly one of three values:
+> - **0** iff $\sigma \equiv 0$
+> - **1** iff $\sigma$ is matchgate-realisable on some basis (equivalently: the parity-pullback realisability subvariety $\mathcal{B}(\sigma) \subseteq \mathcal{M}$ is non-empty over the working field)
+> - **2** otherwise.
+>
+> This contrasts sharply with the standard-basis matchgate rank (§3.1), which can be arbitrarily large for symmetric signatures of high Hankel rank.
+>
+> **Worked example (Hankel rank 3, basis-aware rank 2).** Let $\sigma_w = 1 + 2^w + 3^w$ for $w = 0, \ldots, 5$ — a sum of three distinct geometric progressions, with values $\sigma = (3, 6, 14, 36, 98, 276)$. Its standard-basis Hankel matrix has rank 3, so its **standard-basis** matchgate rank (§3.1) is $\lceil 3/2 \rceil = 2$. Furthermore, no basis $\beta \in \mathcal{M}$ makes $\sigma$ individually matchgate (Cai–Lu's individual-realisability check fails because the minimal recurrence has order 3, exceeding the order-2 bound of Form 1/2/3), so the **basis-aware** rank is strictly $> 1$.
+>
+> Apply the parity-split construction at $\beta = \beta(1, -1)$. The pullback values (computed via $P_\sigma(s_2 + t_2,\, s_2 - t_2)$) are
+> $$\tau \;=\; (1299,\, -593,\, 283,\, -137,\, 67,\, -33).$$
+> The parity-split is
+> $$\tau_{\text{even}} = (1299,\, 0,\, 283,\, 0,\, 67,\, 0), \qquad \tau_{\text{odd}} = (0,\, -593,\, 0,\, -137,\, 0,\, -33).$$
+> Inverse-pullback under $\beta = \beta(1, -1)$ (substituting $s_2 = (s + t)/2$, $t_2 = (s - t)/2$ in the corresponding generating polynomials and reading off coefficients) gives
+> $$\sigma^{(1)} = (279/2,\, 52,\, 25,\, 25,\, 52,\, 279/2), \qquad \sigma^{(2)} = (-273/2,\, -46,\, -11,\, 11,\, 46,\, 273/2).$$
+> A direct check confirms $\sigma^{(1)}_w + \sigma^{(2)}_w = \sigma_w$ at every $w$, and that $\sigma^{(1)}$'s pullback under $\beta(1, -1)$ has zero odd-indexed entries (so $\sigma^{(1)}$ is matchgate on $\beta(1, -1)$, even branch), while $\sigma^{(2)}$'s pullback has zero even-indexed entries (so $\sigma^{(2)}$ is matchgate on $\beta(1, -1)$, odd branch). The basis-aware matchgate rank of $\sigma$ is therefore exactly 2, with the explicit common-basis decomposition above.
+>
+> **Approach (implementation).** The construction is computationally cheap: one forward pullback $O(n^2)$ + one inverse pullback $O(n^2)$ in sympy. The default basis is $\beta(1, -1)$, falling back to $\beta(0, 1)$ in characteristic 2.
+>
+> **What's novel.** This appears to be an original observation. Bravyi 2008 introduces matchgate rank for *general* (non-symmetric) fermionic Gaussian states, where the rank is unbounded; the symmetric restriction is not analysed in that line. Cai–Lu 2011 establish the rank-1 (realizability) decision procedure but do not address rank $> 1$. The post-Cai–Lu Holant literature focuses on dichotomy classification (Cai–Xia–Lu), not rank-style structure theorems for symmetric signatures. Confidence: high ($\approx 80\%$) that the result is not in the published literature; lower ($\approx 60\%$) that no senior researcher has informally noticed it — the proof is a 3-line argument once the basis-aware vs standard-basis distinction is made explicit.
+>
+> **What this insight implies.** The basis-aware rank coordinate is *trivial* for single symmetric signatures (it is bounded by 2, so the "rank" coordinate carries no asymptotic information beyond the 0/1/2 classification). The *interesting* basis-aware rank lives at the **configuration level**: for a collection $\mathcal{F} = \{\sigma_1, \ldots, \sigma_k\}$ jointly decomposed on a *common* basis $\beta$, the minimum number of common-basis matchgate signatures needed for *every* $\sigma_i$ simultaneously can exceed 2. That is the genuinely structured rank coordinate for the Holant tractability question; this section's theorem says the per-signature version reduces to a 0/1/2 indicator.
+>
+> **Where.** Discovery and prototype: `tools/admissibility/matchgate_rank.py::basis_aware_matchgate_rank` (private admissibility-geometry repository, v0.4 $(\alpha')$ direction). Public migration pending stabilisation.
+>
+> **References.** Cai–Lu 2011 Theorem 2.5 (the load-bearing tool). Bravyi 2008 (matchgate rank for general fermionic states; for context). The parity-pullback construction §1.1 of this document (the forward direction that the proof inverts).
 
 ---
 
@@ -392,7 +460,7 @@ A fuller reference list lives in [`holant-tools-theory.md`](holant-tools-theory.
   title   = {holant-tools: decision procedures for matchgate-Holant tractability},
   year    = {2026},
   url     = {https://github.com/pcoz/holant-tools},
-  version = {0.4.0a0},
+  version = {0.4.0a2},
 }
 ```
 

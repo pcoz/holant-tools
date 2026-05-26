@@ -421,4 +421,4 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 - [`docs/holant-tools-applications.md`](holant-tools-applications.md) — domain-by-domain application catalogue.
 - [`examples/`](../examples/) — fourteen worked examples, runnable.
 - [`CHANGELOG.md`](../CHANGELOG.md) — release notes with honest scope flags for every alpha.
-- [`docs/original-techniques.md`](original-techniques.md) — catalogue of original mathematical techniques (definitions, theorems, derivations). Useful if you're citing this work; not needed for day-to-day API use.
+- [`docs/insights-and-techniques.md`](insights-and-techniques.md) — catalogue of original mathematical insights and techniques (definitions, theorems, derivations). Useful if you're citing this work; not needed for day-to-day API use.
