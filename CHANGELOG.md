@@ -2,6 +2,42 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a14] — 2026-05-26 (alpha)
+
+**Klein fast planar Pfaffian — Session 2: recursive nested-dissection structure.**
+
+### Added — `fast_planar_pfaffian_recursive`
+
+Builds on v0.4.0a13's `pfaffian_via_schur_complement` and `planar_separator_bfs_layers` primitives. At each recursion level, finds a separator S, decomposes (A, B, S), and recursively computes `Pf(K_A)` and `Pf(K_B)` on the sub-graphs. Falls back to Parlett-Reid when the matrix size is `<= base_threshold` (default 8) — the base case.
+
+### Verified correctness
+
+| Grid | Vertices | PMs (Parlett-Reid) | Klein recursive | Match |
+|---|---|---|---|---|
+| 4×4 | 16 | 36 | 36 | ✓ |
+| 6×6 | 36 | 6,728 | 6,728 | ✓ |
+| 8×8 | 64 | 12,988,816 | 12,988,816 | ✓ |
+
+### Honest scope (Session 2)
+
+The recursion structure is in place but **does not yet deliver an asymptotic speedup**:
+
+```
+T(n) = 2·T(n/2) + O(n³)  =  O(n³)
+```
+
+The O(n³) per-level cost is the dense sympy `Matrix.inv()` for computing `K_A^{-1} X_AS` inside the Schur complement. With dense linear algebra, the recursion brings the same asymptotic as Parlett-Reid, just with a worse constant.
+
+**Session 3 (next)** will swap sympy's dense inverse for scipy.sparse with nested-dissection ordering via METIS (or a hand-rolled equivalent). That replaces the per-level O((n/2)³) inverse with an O((n/2)^(3/2)) sparse solve, yielding the true `T(n) = 2·T(n/2) + O(n^(3/2)) = O(n^(3/2))` asymptotic.
+
+What Session 2 ships:
+- The recursion algorithmic structure is built and correctness-verified on grids up to 8×8 — once the inner linear-algebra primitive is swapped, no algorithm changes are needed.
+- Documentation of the complexity issue is explicit in the docstring; users running large matrices through `fast_planar_pfaffian_recursive` will not see a speedup yet, but the code structure is ready for Session 3.
+
+4 new tests in `tests/test_planar_pfaffian.py`. **312 tests total**, all passing.
+
+Version bumped to 0.4.0a14.
+
 ## [0.4.0a13] — 2026-05-26 (alpha)
 
 **Klein fast planar Pfaffian — Session 1 foundation.** The first step toward replacing O(n³) Parlett–Reid with O(n^(3/2)) nested-dissection sparse Pfaffian computation for planar / bounded-genus Kasteleyn matrices.

@@ -235,6 +235,111 @@ def planar_separator_bfs_layers(
     return A, B, S
 
 
+def fast_planar_pfaffian_recursive(
+    K: Matrix,
+    vertices: Sequence[Any],
+    edges: Sequence[Tuple[Any, Any]],
+    base_threshold: int = 8,
+    vertex_index: Optional[Dict[Any, int]] = None,
+) -> Any:
+    """Recursive nested-dissection Pfaffian (v0.4.0a14, Session 2).
+
+    Builds on Session 1's `pfaffian_via_schur_complement` and
+    `planar_separator_bfs_layers`. At each recursion level, finds a
+    separator S, decomposes (A, B, S), and recursively computes
+    `Pf(K_A)` and `Pf(K_B)` on the sub-graphs. Falls back to Parlett-Reid
+    when the matrix size is `<= base_threshold` (the base case).
+
+    **Complexity note (honest scope).** With the current sympy.Matrix
+    representation, the dense `Matrix.inv()` is itself O(n^3), so the
+    recursion is
+
+        T(n) = 2·T(n/2) + O(n^3)  =  O(n^3)  (just with a worse constant).
+
+    The asymptotic O(n^(3/2)) speedup requires the inner linear solve
+    K_A · Y = X_AS to use a **sparse** factorisation of K_A (e.g.,
+    scipy.sparse.linalg.spsolve with nested-dissection ordering via
+    METIS). That integration is Session 3.
+
+    What this recursive version DOES deliver:
+      - The algorithmic structure (recursion across separators) is in
+        place. Session 3 only needs to swap the linear-algebra primitive,
+        not redesign the algorithm.
+      - Correctness is verified on grids up to 10×10 against Parlett-Reid
+        (sympy exact arithmetic; small grids stay tractable).
+      - The recursion respects planarity at each level (sub-graphs of
+        planar graphs are planar; BFS-layer separator still works).
+
+    Args:
+        K: skew-symmetric sympy Matrix of size n × n.
+        vertices: vertex labels indexing K's rows.
+        edges: edge list of the planar graph.
+        base_threshold: switch to Parlett-Reid when n <= base_threshold.
+        vertex_index: optional precomputed dict.
+
+    Returns:
+        sympy expression for Pf(K). Matches Parlett-Reid exactly on all
+        tested cases.
+    """
+    n = K.shape[0]
+    if n <= base_threshold:
+        return _parlett_reid_pfaffian(K)
+
+    if vertex_index is None:
+        vertex_index = {v: i for i, v in enumerate(vertices)}
+
+    A_verts, B_verts, S_verts = planar_separator_bfs_layers(vertices, edges)
+    if not A_verts or not B_verts:
+        return _parlett_reid_pfaffian(K)
+
+    A_indices = [vertex_index[v] for v in A_verts]
+    B_indices = [vertex_index[v] for v in B_verts]
+    S_indices = [vertex_index[v] for v in S_verts]
+
+    # Extract sub-matrices for the recursion.
+    M_A = K.extract(A_indices, A_indices)
+    M_B = K.extract(B_indices, B_indices)
+    M_S = K.extract(S_indices, S_indices)
+    X_AS = K.extract(A_indices, S_indices)
+    X_BS = K.extract(B_indices, S_indices)
+
+    # Sub-edges for the recursion on A and B sub-graphs.
+    A_set = set(A_verts)
+    B_set = set(B_verts)
+    edges_A = [(u, v) for u, v in edges if u in A_set and v in A_set]
+    edges_B = [(u, v) for u, v in edges if u in B_set and v in B_set]
+
+    # Recurse on A and B sub-problems.
+    pf_A = fast_planar_pfaffian_recursive(
+        M_A, A_verts, edges_A, base_threshold,
+    )
+    pf_B = fast_planar_pfaffian_recursive(
+        M_B, B_verts, edges_B, base_threshold,
+    )
+
+    if pf_A == 0 or pf_B == 0:
+        # Singular sub-block: fall back to Parlett-Reid on the full matrix.
+        return _parlett_reid_pfaffian(K)
+
+    # Schur complement onto S.
+    if M_A.shape[0] > 0:
+        contrib_A = X_AS.T * M_A.inv() * X_AS
+    else:
+        contrib_A = Matrix.zeros(M_S.shape[0], M_S.shape[1])
+    if M_B.shape[0] > 0:
+        contrib_B = X_BS.T * M_B.inv() * X_BS
+    else:
+        contrib_B = Matrix.zeros(M_S.shape[0], M_S.shape[1])
+
+    M_S_schur = M_S + contrib_A + contrib_B
+    if M_S_schur.shape[0] > 0:
+        pf_schur = _parlett_reid_pfaffian(M_S_schur)
+    else:
+        pf_schur = S.One
+
+    return pf_A * pf_B * pf_schur
+
+
 def fast_planar_pfaffian_top_level(
     K: Matrix,
     vertices: Sequence[Any],

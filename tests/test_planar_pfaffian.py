@@ -14,6 +14,7 @@ from holant_tools.planar_pfaffian import (
     pfaffian_via_schur_complement,
     planar_separator_bfs_layers,
     fast_planar_pfaffian_top_level,
+    fast_planar_pfaffian_recursive,
 )
 
 
@@ -119,6 +120,46 @@ def test_partition_validation():
         assert False, "expected ValueError for overlapping partition"
     except ValueError as e:
         assert "overlap" in str(e).lower() or "partition" in str(e).lower()
+
+
+def test_recursive_4x4_grid_matches_parlett_reid():
+    """Recursive Klein (Session 2) on 4x4 grid matches Parlett-Reid."""
+    verts, edges, rot = _build_planar_grid(4)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = pfaffian(K)
+    pf_recur = fast_planar_pfaffian_recursive(K, verts, edges, base_threshold=8)
+    assert pf_pr == pf_recur
+    assert abs(int(pf_pr)) == 36
+
+
+def test_recursive_6x6_grid_matches_parlett_reid():
+    """Recursive Klein on 6x6 grid: 6728 perfect matchings."""
+    verts, edges, rot = _build_planar_grid(6)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = pfaffian(K)
+    pf_recur = fast_planar_pfaffian_recursive(K, verts, edges, base_threshold=8)
+    assert pf_pr == pf_recur
+    assert abs(int(pf_pr)) == 6728
+
+
+def test_recursive_8x8_grid_matches_parlett_reid():
+    """Recursive Klein on 8x8 grid: |Pf| = 12,988,816 (known dimer count)."""
+    verts, edges, rot = _build_planar_grid(8)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = pfaffian(K)
+    pf_recur = fast_planar_pfaffian_recursive(K, verts, edges, base_threshold=8)
+    assert pf_pr == pf_recur
+    assert abs(int(pf_pr)) == 12988816
+
+
+def test_recursive_base_case_is_parlett_reid():
+    """At n <= base_threshold, recursion falls through to Parlett-Reid."""
+    verts, edges, rot = _build_planar_grid(2)
+    K = kasteleyn_orient(verts, edges, rot)
+    # 2x2 grid has 4 vertices = 4, way below default threshold 8.
+    pf_recur = fast_planar_pfaffian_recursive(K, verts, edges, base_threshold=8)
+    pf_pr = pfaffian(K)
+    assert pf_recur == pf_pr  # both via Parlett-Reid
 
 
 def test_top_level_falls_back_when_separator_engulfs_graph():
