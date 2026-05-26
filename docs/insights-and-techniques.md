@@ -40,6 +40,7 @@ The library's mathematical contributions, by area:
 - 🔵 [Free-fermion ↔ matchgate covariance correspondence](#23--free-fermion--matchgate-covariance-correspondence)
 - 🔵 [Kasteleyn orientation construction theorem](#24--kasteleyn-orientation-construction-theorem)
 - 🟢 [Linear-system Poincaré-dual cocycle for spin-structure Kasteleyn](#25--linear-system-poincaré-dual-cocycle-for-spin-structure-kasteleyn)
+- 🟢 [Bilinearity-vs-direction obstruction for edge-set cycle XOR](#26--bilinearity-vs-direction-obstruction-for-edge-set-cycle-xor)
 
 **§3 Structural-fingerprint coordinates**
 - 🔵 [Matchgate rank via Hankel decomposition](#31--matchgate-rank-via-hankel-decomposition)
@@ -280,6 +281,37 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 > **Where.** `tools/admissibility/genus.py::poincare_dual_cocycle_linear_system` (genus 1) and `poincare_dual_cocycle_general` (general $g$) in the admissibility-geometry research repository. Public migration pending stabilisation of the upstream symplectic-basis extraction for $g \geq 2$.
 >
 > **References.** Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). Galluccio–Loebl 1999 (the $2^{2g}$ Pfaffian sum formula). Cimasoni 2012 (cycle deformation for the standard intersection-based approach — which this technique sidesteps).
+
+### 2.6 🟢 Bilinearity-vs-direction obstruction for edge-set cycle XOR
+
+> **Setting.** The natural Z/2 group operation on the cycle space $C(G; \mathbf{Z}/2)$ of a graph $G$ is **edge-set XOR** (symmetric difference of edge sets). Many algorithms — including symplectic Gauss–Jordan reducing the $2g \times 2g$ intersection matrix on a homology basis $\{c_1, \ldots, c_{2g}\}$ to canonical symplectic form $\bigoplus_g [[0,1],[1,0]]$ — operate via XOR-based basis transformations $c_i \mapsto c_i \oplus c_j$.
+>
+> For such an algorithm to converge to the correct symplectic form, the intersection form $\langle \cdot, \cdot \rangle$ must be **bilinear over Z/2**:
+> $$\langle \alpha \oplus \beta, \gamma \rangle = \langle \alpha, \gamma \rangle + \langle \beta, \gamma \rangle \pmod 2.$$
+> Otherwise, after a basis transformation, the recomputed intersection matrix can fail to satisfy the elimination identity, and Gauss–Jordan does not reduce to canonical form.
+>
+> **Observation.** When two cycles $\alpha, \beta$ share an edge $e = (u, v)$ in $G$ cellularly embedded on $\Sigma_g$, two distinct families of combinatorial formulas can be used to compute their contribution to $\langle \alpha, \beta \rangle$ at the endpoints $u, v$:
+>
+> - **Symmetric formula** (e.g., "the contribution at a shared-edge endpoint is 1 iff the cycles' non-shared darts lie on opposite sides of the shared dart in the cyclic rotation, defined symmetrically in $\alpha, \beta$"). This formula is **bilinear over Z/2** under XOR. But it is **direction-blind**: it cannot distinguish whether $\alpha$ and $\beta$ traverse the shared edge in the same direction (tangent) or opposite directions (transverse crossing). At a single shared edge $e$, the two endpoints contribute equally — both 0 or both 1 — and **sum to 0 mod 2** regardless of which case it is. This is correct in some topological cases but undercounts the "transverse crossing" case where the topological intersection is genuinely 1.
+>
+> - **Asymmetric formula** (Cimasoni 2012-style dart-splitting with a fixed convention, e.g., "$\alpha$'s perturbation of the shared dart sits just CCW from the original, $\beta$'s sits just CW"). This formula is **direction-sensitive** — the perturbation convention effectively encodes which cycle is "in front" of the other, which is determined by traversal direction. But it is **not bilinear over Z/2**: $\langle \alpha \oplus \beta, \gamma \rangle \neq \langle \alpha, \gamma \rangle + \langle \beta, \gamma \rangle$ in general, because XORing cycles destroys the "$\alpha$-vs-$\beta$ label" that the asymmetric convention relies on.
+>
+> **Consequence.** For edge-set-XOR-based algorithms on $H_1(\Sigma_g; \mathbf{Z}/2)$ ($g \geq 2$), neither formula gives a correct symplectic reduction:
+>
+> - With the symmetric formula, the intersection matrix can be degenerate (all-zero, even though the underlying cycles form an $H_1$ basis), because shared-edge contributions cancel pairwise without distinguishing transverse crossings.
+> - With the asymmetric formula, the intersection matrix is non-degenerate, but Gauss–Jordan elimination leaves residual off-block entries — the elimination identity $M[i,k]_{\text{new}} = M[i,k]_{\text{old}} + M[i,j] M[j,k]$ fails because $M[i,k]$ does not decompose bilinearly under $c_k \mapsto c_k \oplus c_j$.
+>
+> The obstruction is **topological**, not implementational: cycle XOR is an Z/2 operation on **un**directed edge sets, while the orientable-surface intersection form distinguishes the two transverse-crossing senses (encoded in the cyclic rotation at each vertex, which has a chirality the edge set forgets).
+>
+> **Resolution.** Switch the cycle representation from edge sets to **directed darts** (= half-edges, of which each undirected edge has two). A cycle in $C(G; \mathbf{Z}/2)$ corresponds to a balanced (even-degree-per-vertex) subset of darts in the directed-dart space, and XOR of dart-cycles is well-defined; the intersection form is both direction-sensitive *and* bilinear over Z/2 under dart-XOR. This is the framework Cimasoni 2012 uses implicitly.
+>
+> **Where this matters in practice.** For the spin-structure Kasteleyn construction on $\Sigma_g$ via the PD-cocycle linear system §2.5: once the symplectic basis is in hand, the PD cocycles are computed without intersection numbers and the construction goes through. The bottleneck is upstream: extracting a symplectic basis from a candidate $H_1$ basis requires the symplectic Gauss–Jordan, which requires bilinearity of the intersection form, which in edge-set representation fails for the reason above. This explains why the $4 \times 4$ torus pipeline (genus 1, where the canonical extraction luckily gives an already-symplectic pair via a fundamental-cycle search) verifies end-to-end while the Petersen-graph genus-2 embedding (where the canonical basis cycles share unavoidable edge subpaths) does not — without the dart-representation upgrade.
+>
+> **What's novel.** The observation that *no* edge-set-XOR cycle algorithm can correctly handle higher-genus intersection forms via either of the two natural shared-edge formulas — and that the resolution requires the algorithmic primitive itself (cycle representation) to change to directed-dart form. The two formulas and their failure modes have appeared in the literature ([Cimasoni–Reshetikhin 2007] uses an axiomatic spin-structure description; [Cimasoni 2012] handles edge overlap via cycle deformation in directed setting), but framing the *edge-set XOR* approach as fundamentally obstructed by a direction–bilinearity tradeoff appears not to have been stated explicitly. Confidence: medium-high ($\approx 70\%$) that the observation is novel as a framing, with the lower confidence reflecting that this is the kind of fact experts may know as folklore but rarely write down because the dart-based formulation is the standard route.
+>
+> **Honest scope.** This entry is an *observation about algorithmic obstruction*, not a positive construction. It explains why the most natural edge-set-based approach to higher-genus Kasteleyn cannot work and identifies the specific algebraic property (Z/2 bilinearity vs surface orientability) that fails. The corresponding positive result — a direct dart-based implementation of symplectic Gauss–Jordan on higher-genus surfaces — is a follow-on.
+>
+> **References.** Cimasoni 2012 (the dart-based formula, which side-steps the obstruction by construction). Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). For the algebraic-topology background: Hatcher, *Algebraic Topology*, §3.3 (intersection pairing on orientable surfaces).
 
 ---
 
