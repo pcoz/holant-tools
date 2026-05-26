@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a12"
+__version__ = "0.4.0a13"
 
 from .semiring import (
     Semiring,
@@ -319,6 +319,12 @@ from .kasteleyn import (
     base_kasteleyn_orientation_genus_g,
     perfect_matching_count_brute_force,
 )
+# v0.4.0a13: Klein/Borradaile-Klein fast planar Pfaffian (Session 1 -- single-level Schur)
+from .planar_pfaffian import (
+    pfaffian_via_schur_complement,
+    planar_separator_bfs_layers,
+    fast_planar_pfaffian_top_level,
+)
 # v0.4.0a3: genus extraction + homology + symplectic basis + PD cocycles
 from .genus import (
     GenusExtractionResult,
@@ -427,6 +433,9 @@ __all__ = [
     "holant_genus_g",
     "holant_planar",
     "kasteleyn_orient",
+    "pfaffian_via_schur_complement",
+    "planar_separator_bfs_layers",
+    "fast_planar_pfaffian_top_level",
     # v0.4.0a3: full genus-g Kasteleyn pipeline + helpers
     "kasteleyn_orient_genus_g",
     "BaseKasteleynOrientation",

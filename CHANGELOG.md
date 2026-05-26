@@ -2,6 +2,46 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a13] — 2026-05-26 (alpha)
+
+**Klein fast planar Pfaffian — Session 1 foundation.** The first step toward replacing O(n³) Parlett–Reid with O(n^(3/2)) nested-dissection sparse Pfaffian computation for planar / bounded-genus Kasteleyn matrices.
+
+This release ships the **foundational primitives** with a correctness baseline against Parlett-Reid; the **asymptotic speedup** comes in Session 2 (recursion) and Session 3 (worked example at scale).
+
+### Added — `holant_tools.planar_pfaffian`
+
+- `pfaffian_via_schur_complement(M, A_indices, B_indices, S_indices)`: the 3-way Schur complement decomposition. Given a partition of [n] into A, B, S with no M-entries between A and B (S is the separator), computes
+  ```
+  Pf(M) = Pf(M_A) * Pf(M_B) *
+          Pf(M_S + X_AS^T M_A^{-1} X_AS + X_BS^T M_B^{-1} X_BS)
+  ```
+  Verified symbolically on a 6×6 block matrix.
+- `planar_separator_bfs_layers(vertices, edges, root=None)`: simple Lipton–Tarjan-style separator via BFS-level balancing. Finds a layer L such that removing L disconnects the graph; for planar graphs guaranteed |S| ≤ O(√N). Sufficient as a correctness baseline; will be replaced/improved in future sessions if needed.
+- `fast_planar_pfaffian_top_level(K, vertices, edges)`: single-level top decomposition combining the separator + Schur complement. Sub-Pfaffians on |A| ≈ |B| ≈ N/2 are still computed via Parlett-Reid, so the total cost is still O((N/2)³ + ...) = O(N³). **Session 1 ships correctness, not speedup**; Session 2 adds recursion for the real O(N^(3/2)).
+
+### Verified correctness
+
+| Graph | Vertices | Perfect matchings (Parlett–Reid) | Klein single-level | Match |
+|---|---|---|---|---|
+| Planar 4-cycle | 4 | 2 | 2 | ✓ |
+| Planar 4×4 grid | 16 | 36 | 36 | ✓ |
+| Planar 6×6 grid | 36 | 6,728 | 6,728 | ✓ |
+| Planar 5×5 grid (odd) | 25 | 0 (no PM) | 0 | ✓ |
+
+The BFS-layer separator gives |S| ≤ 2⌈√N⌉ on grids (= 4 for 16-vertex 4×4, = 6 for 36-vertex 6×6, matching the √N bound).
+
+### Honest scope
+
+**This is Session 1 of a multi-session piece**:
+
+- **Session 1 (this release)**: foundation. Schur complement primitive + simple separator + correctness baseline. **No asymptotic speedup** — sub-Pfaffians still O((N/2)³).
+- **Session 2 (next)**: recursion. Replace the Parlett-Reid base case with recursive Schur decomposition, getting the true O(N^(3/2)) asymptotic.
+- **Session 3 (after)**: integration + benchmark + worked example at industrial scale (e.g., 50×50 toroidal dimer count).
+
+7 new tests in `tests/test_planar_pfaffian.py`. **308 tests total**, all passing.
+
+Version bumped to 0.4.0a13.
+
 ## [0.4.0a12] — 2026-05-26 (alpha)
 
 **Non-symmetric matchgate rank via Hankel-tensor flattenings.** Lifts the matchgate-rank coordinate from symmetric signatures (the Hankel-matrix-based exact case) to arbitrary Boolean functions / non-symmetric signatures.
