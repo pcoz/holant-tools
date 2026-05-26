@@ -77,7 +77,7 @@ from holant_tools import (
 # then evaluate via the appropriate Pfaffian-based call.
 ```
 
-**When this helps:** your constraint structure is matchgate-tractable on a basis the SRP solver finds. The library's worked examples in [`examples/01-counting-csps/`](../examples/01-counting-csps/) and [`examples/03-perfect-matchings/`](../examples/03-perfect-matchings/) walk through specific instances.
+**When this helps:** your constraint structure is matchgate-tractable on a basis the SRP solver finds. The library's worked examples in [`examples/01-counting-csps/`](../examples/01-counting-csps/) and [`examples/03-perfect-matchings/`](../examples/03-perfect-matchings/) walk through specific instances. For perfect-matching counts specifically, the v0.4.0a13-a17 Klein arc routes integer Kasteleyn matrices of size ≥ 16 through a modular-arithmetic exact Pfaffian, giving sub-second evaluation on grids that previously took minutes — see workflow 3.7.
 
 **When this doesn't help:** if the SRP solver returns infeasible for your signatures, no polynomial-time matchgate route exists for your problem and you're stuck with #P-hardness. The library will tell you this clearly.
 
@@ -319,6 +319,109 @@ for inst in instances:
 
 Use coordinates to budget BEFORE solving. The structural number is computed in milliseconds.
 
+### 3.7 Workflow: "Count perfect matchings on a planar or bounded-genus graph, fast"
+
+```python
+from holant_tools import (
+    kasteleyn_orient, holant_planar,
+    genus_from_rotation_system, kasteleyn_orient_genus_g, holant_genus_g,
+)
+
+# --- Planar case (genus 0) ---
+K = kasteleyn_orient(vertices, edges, rotation)
+pm_count = abs(int(holant_planar(K)))    # fast=True is the default for integer K, n >= 16
+# Returns the exact integer count of perfect matchings.
+
+# --- Bounded-genus case (g >= 1) ---
+gres = genus_from_rotation_system(rotation)        # Euler formula: chi = V - E + F = 2 - 2g
+matrices = kasteleyn_orient_genus_g(
+    vertices, edges, rotation, gres.genus,
+)                                                  # builds 2^(2g) spin-structure-twisted matrices
+gl = holant_genus_g(matrices, gres.genus)          # Galluccio-Loebl signed sum, auto-fast
+pm_count = abs(int(gl))
+```
+
+**Key calls:** `holant_planar(K)` (genus 0), `holant_genus_g(matrices, g)` (closed orientable surface of genus `g`). Both have `fast=True` as the default and auto-route integer Kasteleyn matrices of size `>= 16` through `exact_planar_pfaffian` (modular Parlett-Reid + Chinese Remainder Theorem). Output is exact-integer; for `n < 16` they stay on the sympy path (scipy overhead dominates below the threshold).
+
+**Why it pays off:** at n = 8x8 (64 vertices) the Klein arc is roughly 7-9x faster than sympy Parlett-Reid; at n = 24x24 (576 vertices) sympy is impractical (sub-second vs. minutes). Exact integer output, no precision loss.
+
+**When this doesn't help:** non-integer (algebraic / rational with denominators) Kasteleyn weights stay on the sympy path. You can force either path by passing `fast=True` or `fast=False` explicitly.
+
+See [`examples/18-fast-planar-pfaffian/`](../examples/18-fast-planar-pfaffian/) for the raw primitive and [`examples/19-transparent-fast-holant/`](../examples/19-transparent-fast-holant/) for the transparent integration. For the genus-g pipeline see [`examples/15-toroidal-dimer-counting/`](../examples/15-toroidal-dimer-counting/).
+
+### 3.8 Workflow: "Classify a Boolean function's matchgate structure"
+
+```python
+from holant_tools import (
+    Signature,
+    basis_aware_matchgate_rank, matchgate_form_decomposition,
+)
+
+sigma = Signature(values=(1, 0, 1), kind="recognizer", name="EQ_2")
+
+# 1. Basis-aware rank: is sigma matchgate-realisable on SOME basis?
+r = basis_aware_matchgate_rank(sigma, max_rank=2)
+if r.status == "rank_1":
+    print(f"rank 1 on basis u={r.witness_basis['u']}, v={r.witness_basis['v']}, "
+          f"branch={r.branch}")
+elif r.status == "rank_2":
+    print(f"rank 2 via parity-split on common basis "
+          f"u={r.witness_basis['u']}, v={r.witness_basis['v']}")
+    for component, branch in r.decomposition_components:
+        print(f"  component on branch {branch}: {component}")
+
+# 2. Cai-Lu Form 1/2/3 decomposition: which root-power atoms?
+fd = matchgate_form_decomposition(sigma)
+print(f"overall form: {fd.overall_form}  (rank={fd.rank}, hankel_rank={fd.hankel_rank})")
+for xi, m, P, form in zip(fd.roots, fd.multiplicities,
+                          fd.polynomial_coefficients, fd.forms):
+    print(f"  root {xi} (multiplicity {m}) classified as {form}, P(k) coeffs = {P}")
+```
+
+**Key calls:** `basis_aware_matchgate_rank` (always returns rank in `{0, 1, 2}` for a single symmetric signature — the v0.4.0a4 parity-split theorem); `matchgate_form_decomposition` (closes the v0.1.5 deferred gap by extracting the explicit `(root, polynomial-in-k)` atoms).
+
+**When to reach for this:** you have a Boolean function or a CSP relation and want to know (i) does it have any matchgate route at all (rank 1 or 2), (ii) what the explicit form is for theoretical analysis or for citing Cai-Lu Form-1/2/3 classification in a paper.
+
+### 3.9 Workflow: "Check Holant^c feasibility with pinning"
+
+```python
+from holant_tools import srp_solve_holant_c_multi_chart, Signature
+
+# Holant^c = Holant with free pinning (delta_0 and delta_1 always available)
+sigs = [Signature(values=(1, 0, 1), name="EQ_2")]
+r = srp_solve_holant_c_multi_chart(sigs, modulus=7)
+print(r.feasible, r.notes)
+# v0.4.0a7 identity chart: EQ_2 is feasible at the identity basis
+# (under the older 2-chart-only system it returned infeasible)
+```
+
+**Key call:** `srp_solve_holant_c_multi_chart`. With the v0.4.0a7 identity-basis chart added, `F = {EQ_2}` (the canonical positive case) now correctly returns feasible — pinning δ_0 and δ_1 is simultaneously realisable on the identity chart. For F that misses both the primary, secondary, *and* identity charts, the result is still `feasible == False` and `notes` says which charts were exhausted.
+
+**When this is the right call:** your Holant problem permits pinning literals (which is the standard Holant^c framing for #SAT and weighted-model-counting reductions).
+
+See [`examples/17-pinning-and-identity-chart/`](../examples/17-pinning-and-identity-chart/) for the worked positive sub-family demo.
+
+### 3.10 Workflow: "Get matchgate rank for non-symmetric signatures"
+
+```python
+from holant_tools import NonSymmetricSignature, nonsymmetric_matchgate_rank
+
+# A non-symmetric signature: 2^n values indexed by bitstring
+ns = NonSymmetricSignature(arity=4, values={
+    (0, 0, 0, 0): 1, (1, 1, 0, 0): 1, (0, 0, 1, 1): 1, (1, 1, 1, 1): 1,
+    # ... remaining 12 entries default to 0 ...
+})
+
+r = nonsymmetric_matchgate_rank(ns)
+print(f"lower bound on matchgate rank: {r.rank_lower_bound}")
+print(f"max flattening rank: {r.max_flattening_rank}")
+# r.flattening_ranks maps each bipartition A | [n]\A to rank(M_A).
+```
+
+**Key call:** `nonsymmetric_matchgate_rank`. Uses Hankel-tensor flattenings across all non-trivial bipartitions of the wire positions; returns `r >= ceil(log_2(max_A rank(M_A)))` via Bravyi 2008's fermionic-Gaussian-state bond-dimension bound.
+
+**Honest scope.** This is a **lower bound** on the non-symmetric rank, not the exact rank — exact computation would require searching the optimal fermionic-Gaussian-state representation (deferred). For symmetric signatures, `matchgate_rank` (Hankel-based, exact) and `nonsymmetric_matchgate_rank` (flattening, lower bound) measure different quantities and do not in general agree; use the former for the symmetric case.
+
 ---
 
 ## 4. When does the library *not* help, and how do I tell?
@@ -351,13 +454,15 @@ if not result.feasible:
     print(result.notes)  # diagnostic text
 ```
 
-### 4.3 The Holant^c variant is always infeasible in the current 2-chart system
+### 4.3 The Holant^c variant: identity chart is now in scope
 
-This is a known mathematical finding, not a bug. Calling `srp_solve_holant_c` correctly returns infeasible for any non-trivial F because the identity basis (which would make δ_0 and δ_1 simultaneously realisable) isn't in either chart. The function is shipped for API stability against future chart-system extensions.
+In v0.3.0a3 the Holant^c entry point (`srp_solve_holant_c`) ran only the primary + secondary charts and would correctly report infeasibility for any non-trivial F (the identity basis, which makes δ_0 and δ_1 simultaneously realisable, wasn't in either chart). The v0.4.0a7 release added the identity chart as a third chart, and `srp_solve_holant_c_multi_chart` now correctly returns feasible for the positive sub-family (e.g. `F = {EQ_2}`). If your F misses all three charts, you still get `feasible == False` with `notes` reporting which charts were exhausted. See workflow 3.9.
 
-### 4.4 The planar tropical Pfaffian is currently the same as Edmonds
+### 4.4 The planar TROPICAL Pfaffian is currently the same as Edmonds
 
-The v0.3.0a4 `planar_tropical_pfaffian(weights, rotation_system=...)` API is shipped, but the implementation currently dispatches to the same Edmonds-via-NetworkX path at O(n³) that `min_weight_perfect_matching` uses. The `algorithm_used` and `complexity_class` fields on the result tell you which path was taken. The Klein 2007 O(n^{3/2}) algorithm is future work.
+The v0.3.0a4 `planar_tropical_pfaffian(weights, rotation_system=...)` API is shipped, but the implementation currently dispatches to the same Edmonds-via-NetworkX path at O(n³) that `min_weight_perfect_matching` uses. The `algorithm_used` and `complexity_class` fields on the result tell you which path was taken. A native tropical Klein-style algorithm is future work.
+
+(Note: this is the *tropical* — (min, +) semiring — Pfaffian. The standard-semiring fast Pfaffian for counting is shipped via `exact_planar_pfaffian` and is auto-routed by `holant_planar` / `holant_genus_g` (v0.4.0a13-a17) — see workflow 3.7.)
 
 ### 4.5 Tropical `matchgate_rank` returns `+inf` for non-concave sequences
 
@@ -409,6 +514,13 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 | Count CSP solutions exactly | Build signatures + `srp_solve` + Pfaffian-based evaluation (examples 01, 03) |
 | Evaluate a Holant network | `pfaffian(M, semiring=...)`, `holant_sum_of_pfaffians`, `holant_genus_g` |
 | Bucket a fleet of instances by complexity | `tropical_instance_coordinates(instance, cost_fn)` |
+| Count perfect matchings on a planar graph, fast | `K = kasteleyn_orient(...)`; `holant_planar(K)` (auto-fast for integer K, n ≥ 16) |
+| Count perfect matchings on a bounded-genus graph | `kasteleyn_orient_genus_g(...)` + `holant_genus_g(matrices, g)` |
+| Decide if a Boolean function is matchgate-realisable on some basis | `basis_aware_matchgate_rank(sigma, max_rank=2)` |
+| Get the explicit Cai-Lu Form 1/2/3 decomposition | `matchgate_form_decomposition(sigma)` |
+| Check Holant^c feasibility with pinning | `srp_solve_holant_c_multi_chart(sigs, modulus=...)` |
+| Lower-bound the matchgate rank of a non-symmetric signature | `nonsymmetric_matchgate_rank(sig)` |
+| Verify a CP-SAT rewrite is solution-equivalent to the original | `verify_cpsat_rewrite_equivalence(model, rewritten)` |
 | See what the library thinks of my model | `diagnose_cpsat_model(model)` then read `diag.reasoning` |
 | Know when the library can't help | Check `result.helped == False`, then `result.help_reason_code` |
 
@@ -422,3 +534,167 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 - [`examples/`](../examples/) — fourteen worked examples, runnable.
 - [`CHANGELOG.md`](../CHANGELOG.md) — release notes with honest scope flags for every alpha.
 - [`docs/insights-and-techniques.md`](insights-and-techniques.md) — catalogue of original mathematical insights and techniques (definitions, theorems, derivations). Useful if you're citing this work; not needed for day-to-day API use.
+
+---
+
+## Appendix A. Worked examples — cross-reference
+
+Each subfolder under [`examples/`](../examples/) is a self-contained walkthrough. For each one this appendix gives:
+
+- **How it works** — the problem and the algorithmic strategy.
+- **How it's implemented** — the key API calls and supporting infrastructure used.
+- **What it demonstrates** — which library capability is the headline.
+- **Wider context** — where else the pattern transfers.
+
+### A.1 [`examples/01-counting-csps/`](../examples/01-counting-csps/) — Counting CSPs (Cai–Lu §5.1 / §5.2 / §6.1)
+
+- **How it works.** Three canonical literature instances of counting CSPs (`#_7 Pl-Rtw-Mon-3CNF`, `#_7 Pl-k/2-Bip-VC`, `#Pl-3-NAE-SAT`) expressed as JSON signature lists; the SRP solver decides matchgate-realisability and (when feasible) returns the witness basis $(u, v)$.
+- **How it's implemented.** Each example is a `[{values, kind, name}, ...]` JSON file consumed by `holant solve <file>.json [--modulus p]`. Internally: `srp_solve` (single chart) for the historical 2-chart parameterisation, with mod-$p$ specificity falling out of constraints like $(1+v)^3 = 1$.
+- **Demonstrates.** The headline decision procedure: does a counting CSP admit a polynomial-time matchgate route over $\overline{\mathbf{Q}}$ or some $\mathbf{F}_p$?
+- **Wider context.** Any structured counting CSP can be tested by encoding its constraints as symmetric signatures and running the same call. The mod-7 result reproducing in five lines of code is exactly the kind of "literature-claim reproducibility" that makes structured complexity theory testable.
+
+### A.2 [`examples/02-hardness-screening/`](../examples/02-hardness-screening/) — Hardness-candidate screening
+
+- **How it works.** Three signature families are run through `holant hardness`, which probes SRP over $\overline{\mathbf{Q}}$ plus a list of small primes. The verdicts are matchgate-realisable / hardness candidate / short-circuit.
+- **How it's implemented.** Wraps `srp_solve` across a prime list (default {2, 3, 5, 7, 11, 13}) and consolidates verdicts.
+- **Demonstrates.** A polynomial-time first-pass screen for "no matchgate route on the searched charts/fields" — necessary, not sufficient, for #P-hardness.
+- **Wider context.** Useful when designing new CSP families for a complexity-theoretic study: it tells you whether the matchgate route is *unavailable* (so other tractability mechanisms or hardness proofs are needed) before any reduction work begins.
+
+### A.3 [`examples/03-perfect-matchings/`](../examples/03-perfect-matchings/) — FKT + Galluccio–Loebl
+
+- **How it works.** Two scripts: `planar_4cycle_pfaffian.py` (FKT on the 4-cycle — the simplest non-trivial planar graph with perfect matchings) and a Galluccio–Loebl genus-1 evaluator demonstration.
+- **How it's implemented.** Hand-built Kasteleyn orientation → skew matrix → `pfaffian(M)` for the planar case; spin-structure enumeration + `holant_genus_g` for the genus-1 case.
+- **Demonstrates.** The Pfaffian-based evaluator that follows a successful SRP decision — counting in the matchgate corner.
+- **Wider context.** Statistical mechanics on planar and bounded-genus lattices reduces to exactly this kernel. Any counting problem reducible to "perfect matchings on a planar / surface-embedded graph" benefits directly.
+
+### A.4 [`examples/04-matchgate-quantum-circuits/`](../examples/04-matchgate-quantum-circuits/) — Free-fermion / matchgate quantum simulation
+
+- **How it works.** Three threads: (i) matchgate-identity check via an arity-4 even-parity signature built from an augmented $5 \times 5$ skew matrix (Cai–Lu Theorem 2.2); (ii) a free-fermion `FreeFermionCircuit` simulator with Pauli-string observables; (iii) a 20-qubit Trotterised transverse-field Ising chain X-X correlator.
+- **How it's implemented.** `is_matchgate_unitary`, `unitary_to_majorana_rotation`, `FreeFermionCircuit`, and the Majorana-rotation primitives (`majorana_rotation_z_left`, `_xx`, `_yy`, etc.).
+- **Demonstrates.** Classical simulability of matchgate quantum gates — the decision and the simulator.
+- **Wider context.** Quantum-advantage circuit design (verifying a benchmark circuit is *not* in the matchgate-simulable class) and matchgate-restricted variational ansatz design (NISQ-era hybrid algorithms).
+
+### A.5 [`examples/05-portfolio-routing/`](../examples/05-portfolio-routing/) — Try-matchgate-first routing
+
+- **How it works.** A small portfolio router that tries the polynomial-time matchgate route first and falls back to a placeholder general solver if SRP says infeasible.
+- **How it's implemented.** `srp_solve_multi_chart` returning a result with `feasible: bool`; the wrapper dispatches.
+- **Demonstrates.** The architectural pattern for deploying the library inside a larger solver stack.
+- **Wider context.** Compiler-style routing layers (MiniZinc's flatzinc-to-backend dispatch, SMT preprocessing) — the matchgate check is essentially free and prunes problems into a tractable subcategory before more expensive solvers run.
+
+### A.6 [`examples/06-scheduling-assignment-counting/`](../examples/06-scheduling-assignment-counting/) — Bipartite assignment counting via FKT
+
+- **How it works.** A 3-worker / 3-task planar-bipartite compatibility graph; the number of valid assignments is counted exactly via FKT.
+- **How it's implemented.** Build the compatibility graph → Kasteleyn-orient → `pfaffian(M)` → integer count.
+- **Demonstrates.** The matchgate-tractable corner of operations scheduling: bipartite assignment with capacity 1 and a planar compatibility graph.
+- **Wider context.** The seed for the larger v0.1.5–9 structural-fingerprint apparatus (examples 07–09) that lifts this from "narrow corner" to "diagnostic for any scheduling encoding."
+
+### A.7 [`examples/07-structural-fingerprint/`](../examples/07-structural-fingerprint/) — The four-coordinate apparatus
+
+- **How it works.** Demonstrates the four-coordinate structural fingerprint (matchgate rank, genus-correction distance, field-extension distance, sub-signature coverage) on a small scheduling-primitive library.
+- **How it's implemented.** `matchgate_rank`, `holant_genus_g` (genus), `field_extension_distance`, `signature_coverage` / `configuration_coverage`.
+- **Demonstrates.** A quantitative measure of "how far from the matchgate base case" any signature configuration is, in four independent axes.
+- **Wider context.** Diagnostic for any structured #CSP / Holant problem before solving — the rank coordinate alone determines whether a polynomial-time matchgate evaluation is available, and the four together factorise the evaluation cost.
+
+### A.8 [`examples/08-scheduling-adapter/`](../examples/08-scheduling-adapter/) — `SchedulingInstance` → coordinates
+
+- **How it works.** Builds a `SchedulingInstance` (jobs, machines, time slots), compiles to a Holant configuration, and computes the four instance-level coordinates.
+- **How it's implemented.** `SchedulingInstance` + `compile_to_holant` + `instance_coordinates`. The compiler maps an instance to a configuration; the coordinates apparatus rates it.
+- **Demonstrates.** Lift from per-signature coordinates to per-instance coordinates: a fleet of scheduling instances can be rated structurally before any solver runs.
+- **Wider context.** Cloud meta-scheduling / batch-solving systems — allocate CPU budget proportional to the structural complexity number rather than learning it empirically per workload.
+
+### A.9 [`examples/09-swf-parser/`](../examples/09-swf-parser/) — Real PWA archives + the 28-orders-of-magnitude time-slot win
+
+- **How it works.** Parses real Parallel Workloads Archive traces (KTH-SP2, HPC2N) and applies the four-coordinate scan across (window × partition) cells. Compares the bipartite-with-capacity encoding (rank explodes with capacity) against the time-slot encoding (rank = 1 regardless of capacity).
+- **How it's implemented.** `parse_swf`, `instance_from_window`, `compile_to_holant_time_slot`, plus `tropical_instance_coordinates` for the weighted variant.
+- **Demonstrates.** The empirical headline of the v0.1 line: 28 orders of magnitude reduction in evaluation cost via encoding choice, verified on a real industrial workload.
+- **Wider context.** The encoding-selection presolve idea applies anywhere capacity-style constraints appear (e.g., licence pools, room capacities, machine slots) — the time-slot decomposition is the structural fix.
+
+### A.10 [`examples/10-tropical-optimisation/`](../examples/10-tropical-optimisation/) — Tropical (min, +) Holant
+
+- **How it works.** Builds a skew weight matrix for a 5-job / 5-machine bipartite assignment, calls `pfaffian(M, semiring=TropicalMinPlusSemiring)`, and verifies the result matches the brute-force minimum cost over all 5! = 120 admissible matchings. End-to-end PWA → `min_cost_schedule` is also walked through.
+- **How it's implemented.** Polymorphic Pfaffian kernel over `Semiring`; Hungarian dispatch for the bipartite case; Edmonds via NetworkX for the non-bipartite case.
+- **Demonstrates.** Optimisation as a semiring choice: the same Holant network that counts under $(+, \times)$ minimises under $(\min, +)$.
+- **Wider context.** Any optimisation problem with bounded matchgate rank under some encoding becomes a polynomial-time tropical Pfaffian. Counting and optimisation are the same operation in a different algebra.
+
+### A.11 [`examples/11-network-flow/`](../examples/11-network-flow/) — Transportation problem
+
+- **How it works.** Factory → warehouse min-cost flow with capacities and a cost matrix; the answer is returned in polynomial time when the structure is bipartite-assignment-shaped.
+- **How it's implemented.** `MinCostFlowInstance` + `min_cost_flow`. Same underlying kernel as the scheduling module; different vocabulary.
+- **Demonstrates.** A second domain module on the same tropical-Pfaffian kernel — vocabulary lift, not new mathematics.
+- **Wider context.** Any supply-demand / transportation problem reduces to this template. The library is a thin domain layer over the kernel.
+
+### A.12 [`examples/12-rostering/`](../examples/12-rostering/) — Weekly nurse roster
+
+- **How it works.** Five nurses, six shifts across a week, mixed certifications (RN / LPN / BLS / ACLS), per-nurse weekly caps, per-nurse preferences, one requested day off — solved for the minimum-total-preference roster.
+- **How it's implemented.** `Employee`, `Shift`, `RosteringInstance`, `min_cost_roster`. Certifications and unavailability are filtered into the compatibility graph before the tropical Pfaffian runs.
+- **Demonstrates.** Workforce rostering with the tropical-Pfaffian backbone — exact, polynomial-time, no MIP timeout.
+- **Wider context.** Hospital, transit-dispatch, factory-line and similar small-to-medium rostering problems within the bounded-coordinate regime. Solves go from "minutes via MIP heuristic" to "milliseconds, exact."
+
+### A.13 [`examples/13-mdm/`](../examples/13-mdm/) — Master Data Management entity-resolution
+
+- **How it works.** Eight customer records, four canonical entities, regulatory cap of two records per entity, similarity-driven cost. Returns the exact min-cost dedup assignment.
+- **How it's implemented.** `Record`, `EntityCandidate`, `MDMInstance`, `min_cost_dedup` — cardinality caps map onto bipartite-assignment-with-capacity, which the time-slot encoding flattens to rank 1.
+- **Demonstrates.** A regulatory-compliance use case where *exact* counts and assignments matter (audit trails), not heuristic approximations.
+- **Wider context.** Financial-services dedup, GDPR/right-to-be-forgotten reconciliation, healthcare record reconciliation — anywhere "exact answer is auditable, approximate isn't" applies.
+
+### A.14 [`examples/14-cpsat-rewrite/`](../examples/14-cpsat-rewrite/) — CP-SAT model rewrite (v0.4.0a0)
+
+- **How it works.** Builds a CP-SAT model with rank-explosive `AT_MOST_K` constraints; runs `rewrite_cpsat_model` and dispatches on the explicit `helped: bool` signal.
+- **How it's implemented.** `diagnose_cpsat_model` for the per-constraint diagnostic; `rewrite_cpsat_model` for the materialised rewritten model; `verify_cpsat_rewrite_equivalence` for solution-set equivalence verification.
+- **Demonstrates.** The v0.4 headline practical workflow — "CP-SAT preflight": diagnose → rewrite → dispatch. The explicit "we can / cannot help" signal means there is never a question of whether the library helped on a given input.
+- **Wider context.** Anyone running OR-Tools / CP-SAT solves with bounded capacity constraints can drop this into their pipeline; the rewriter helps where it can and is explicit when it can't.
+
+### A.15 [`examples/15-toroidal-dimer-counting/`](../examples/15-toroidal-dimer-counting/) — Galluccio–Loebl on a torus (v0.4.0a3 / a5)
+
+- **How it works.** Counts dimer tilings of a 4×4 toroidal lattice (genus 1, answer 272) and the Petersen graph on Σ₂ (genus 2, answer 6) via the signed sum of $2^{2g}$ Pfaffians indexed by spin structures. Includes a scaling table on 4×4 / 6×6 / 8×8 tori using the v0.4.0a17 Klein integration.
+- **How it's implemented.** `genus_from_rotation_system`, `kasteleyn_orient_genus_g` (which internally uses `homology_generators`, `dart_chain_intersection`, `poincare_dual_cocycle_general`, `base_kasteleyn_orientation_genus_g`), `holant_genus_g` for the Galluccio–Loebl sum, `perfect_matching_count_brute_force` as cross-check.
+- **Demonstrates.** The full v0.4 genus-g pipeline end-to-end on a classical stat-mech problem; also that `holant_genus_g(matrices, g)` auto-routes through the Klein arc for sub-second integer evaluation.
+- **Wider context.** Any bounded-genus matchgate problem — dimer / Ising / Potts on non-planar lattices, matchgate quantum circuits with non-trivial topology. The pipeline is fully automated from a rotation system.
+
+### A.16 [`examples/16-all-different-timetable/`](../examples/16-all-different-timetable/) — ALL_DIFFERENT rewrite (v0.4.0a6 / a9)
+
+- **How it works.** A timetable assignment with per-lecturer offsets expressed as `AddAllDifferent([slot[i] + offset[i]])` — i.e. single-variable affine expressions, the v0.4.0a9 extension over the v0.4.0a6 plain-`AllDifferent` rewrite.
+- **How it's implemented.** Same `diagnose_cpsat_model` / `rewrite_cpsat_model` API, with the rewriter now recognising the `ALL_DIFFERENT` pattern (which is rank-explosive in the standard CP-SAT encoding) and flattening it via the time-slot decomposition.
+- **Demonstrates.** A common-domain CP-SAT pattern (timetabling) that benefits from the rewriter without the user having to know anything about matchgate structure.
+- **Wider context.** Timetabling, sports-tournament scheduling, frequency-assignment — anywhere `AllDifferent` over a slot vector appears with affine offsets.
+
+### A.17 [`examples/17-pinning-and-identity-chart/`](../examples/17-pinning-and-identity-chart/) — Holant^c + identity chart (v0.4.0a7)
+
+- **How it works.** Runs `srp_solve_holant_c_multi_chart` on `F = {EQ_2}` (the canonical positive case) and demonstrates that the previous "always infeasible in primary + secondary" verdict is corrected by the new third (identity) chart.
+- **How it's implemented.** Chart-system extension inside `srp_solve_holant_c_multi_chart`: the identity basis $\{e_0, e_1\}$ is searched alongside primary and secondary.
+- **Demonstrates.** The positive sub-family for Holant^c: F sets that need free pinning ($\delta_0$, $\delta_1$) now correctly resolve to feasible when realisable on the identity basis.
+- **Wider context.** Any reduction that pins literals — #SAT preprocessing, weighted model counting in probabilistic programming — can stay inside the holant-tools decision procedure without falling out at the pinning step.
+
+### A.18 [`examples/18-fast-planar-pfaffian/`](../examples/18-fast-planar-pfaffian/) — Klein sparse Pfaffian (v0.4.0a15 / a16)
+
+- **How it works.** Benchmark table from 4×4 through 24×24 planar grids comparing the v0.1.x Parlett–Reid sympy baseline against `fast_planar_pfaffian_sparse` (scipy sparse + float64 + integer rounding) and `exact_planar_pfaffian` (modular Parlett–Reid + CRT for exact integer at scale).
+- **How it's implemented.** `kasteleyn_orient` + `fast_planar_pfaffian_sparse(K, vertices, edges)` for the float64-rounded path, `exact_planar_pfaffian(K)` for the CRT path. Internally: top-level Schur complement reduction from a planar separator + sparse LU + (modular) CRT recombination.
+- **Demonstrates.** The raw Klein-arc primitive, plus the precision-scope contract (float64 OK to ~10^15; CRT for anything beyond that).
+- **Wider context.** Anywhere a large planar Pfaffian is on the critical path — stat-mech on lattices, exact perfect-matching counts on planar graphs, matchgate quantum-circuit contraction on planar interaction graphs.
+
+### A.19 [`examples/19-transparent-fast-holant/`](../examples/19-transparent-fast-holant/) — Transparent Klein integration (v0.4.0a17)
+
+- **How it works.** Demonstrates that `holant_planar(K)` and `holant_genus_g(matrices, g)` now auto-route integer Kasteleyn matrices of size ≥ 16 through the fast exact-integer path. The example builds planar grids of increasing size and times the slow (`fast=False`) and fast (default) paths side-by-side; the answer is identical, the runtime drops 7–15×.
+- **How it's implemented.** `kasteleyn_orient` + `holant_planar(K)` — that's the whole user-side API. The integration sits inside `holant_planar` and dispatches based on dtype and size.
+- **Demonstrates.** The most important property of the v0.4.0a17 release: same API, faster runtime, exact integer output, no code changes required downstream.
+- **Wider context.** Any downstream code from v0.4.0a12 or earlier picks up the speedup automatically on upgrade. The transparency is the value.
+
+---
+
+## Appendix B. Reading order by use case
+
+If you have a **CP-SAT model that's solving slowly:** A.14, A.16, then §3.1 of this guide.
+
+If you're **counting solutions or partition functions:** A.1, A.3, A.15, A.18, A.19, then §3.2 and §3.7.
+
+If you're **doing quantum / free-fermion simulation:** A.4.
+
+If you're **routing problems through a portfolio of solvers:** A.2, A.5.
+
+If you're **scheduling at fleet scale and care about budget allocation:** A.6, A.7, A.8, A.9, then §3.3 and §3.6.
+
+If you're **doing min-cost flow / rostering / MDM dedup:** A.10, A.11, A.12, A.13.
+
+If you're **classifying a Boolean function's matchgate structure:** §3.8 plus the underlying theory in [`insights-and-techniques.md`](insights-and-techniques.md) §3.5.
+
+If you're **doing Holant^c with pinning:** A.17 and §3.9.

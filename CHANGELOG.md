@@ -2,6 +2,62 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a18] — 2026-05-26 (alpha)
+
+**Pre-stable audit pass: API surface cleanup, CI, and docs restructure.** No new mathematical content — this release bundles the audit and infrastructure work that gates a 0.4.0 stable release.
+
+### Bug fixes
+
+- **`diagnose_cpsat_model` is now importable from the top-level package.** The function existed in `holant_tools.diagnostic_cpsat` from v0.3.0a5 onwards but was never re-exported via `__init__.py`, so `from holant_tools import diagnose_cpsat_model` raised `ImportError` despite the function being referenced in the README, programmers-guide, and applications doc. Real bug; fixed.
+
+### API surface cleanup (additive only — no breaking changes)
+
+- **`__all__` extended from 150 to 185 names.** The audit found ~35 public names that were imported (and hence available via `from holant_tools import ...`) but missing from `__all__`, so they did not appear under `from holant_tools import *` and would be hidden from tooling that respects `__all__`. The newly-listed names cover:
+  - Holant^c entry points: `srp_solve_holant_c`, `srp_solve_holant_c_multi_chart`.
+  - Planar tropical Pfaffian: `PlanarTropicalPfaffianResult`, `planar_tropical_pfaffian`.
+  - Encoding-selection diagnostic: `ConstraintSpec`, `ConstraintDiagnostic`, `EncodingDiagnostic`, `AT_MOST_K`, `EXACT_K`, `AT_LEAST_K`, `EXACT_1`, `SUM_EQ`, `ALL_DIFFERENT`, `diagnose_constraints`, `constraint_to_signature`, `RewriteBlueprint`, `RewriteSetBlueprint`, `rewrite_to_time_slot`, `rewrite_constraints`.
+  - CP-SAT diagnostic + rewriter: `CPSATExtractionResult`, `diagnose_cpsat_model`, `CPSATRewriteResult`, `rewrite_cpsat_model`, all five `HELP_REASON_*` constants, `CPSATVerificationResult`, `verify_cpsat_rewrite_equivalence`, all six `VERIFY_REASON_*` constants.
+  - General-arity Plücker identities: `matchgate_identities_arity_n_even`, `matchgate_identities_arity_n_odd`, `matchgate_identity_augmented_weight_1_arity_n_odd`.
+- **`FieldExtensionDistanceResult.feasible` property added.** Convenience boolean derived from `status`, matching the `feasible: bool` field on sibling result classes (`SRPResult`, `IntersectionResult`, `MinCostFlowResult`, etc.). Non-breaking; the underlying `status` field is unchanged.
+- **Duplicated `from .tropical import ...` block consolidated** in `__init__.py`. Cosmetic.
+
+### Packaging / metadata
+
+- **`requires-python = ">=3.10"`** (was `>=3.9`). Honest about what CI tests.
+- **Trove classifiers updated** to Python 3.10 / 3.11 / 3.12 / 3.13 — matches the CI matrix exactly.
+
+### GitHub Actions CI (`.github/workflows/ci.yml`)
+
+- Runs `pytest tests/` on push to `main` and on pull requests.
+- Matrix across Python 3.10, 3.11, 3.12, 3.13 on Ubuntu.
+- Installs optional dependencies (`networkx`, `numpy`, `scipy`, `ortools`) so the full test suite (including Klein-arc sparse path and CP-SAT diagnostic) runs.
+- Separate `smoke-minimal` job verifies the package imports under no-optional-deps (only `sympy` installed).
+
+### Documentation
+
+- **README restructured into a layered progression** (plain-English at top → practitioner-level toolbox tour → math at bottom → metadata):
+  - New "**When should a developer reach for this library?**" trigger table (12 concrete situations → which call → where to read more).
+  - New "**What's in the library**" toolbox tour — components described in problem-flavored language, not math.
+  - New "first taste" example shows the CP-SAT rewriter workflow up front (replaces the Cai-Lu §5.1 example as the opening worked example; Cai-Lu §5.1 moved to the math-content layer where it belongs).
+  - Eight-domain "where the framework moves an intractable problem into reach" section updated with v0.4 anchors (CP-SAT rewriter for industrial schedule counting, Klein arc for statistical-mechanics partition functions, identity chart for Holant^c pinning, non-symmetric rank for quantum supremacy verification).
+  - Header renamed from `holant-tools` to `Holant Tools`.
+- **`docs/programmers-guide.md`** extended with v0.4 workflows (3.7 fast Pfaffian, 3.8 basis-aware rank + Form decomposition, 3.9 Holant^c with pinning, 3.10 non-symmetric rank), updated §4.3 / §4.4 to reflect shipped capabilities, and a new **Appendix A** cross-referencing all 19 worked examples with how-it-works / how-it's-implemented / what-it-demonstrates / wider-context for each.
+- **`docs/holant-tools-applications.md`** swept for stale "v0.2 will ship" / "v0.2 work" mentions that have since shipped; new **§11** added covering the v0.4 capabilities by application impact.
+
+### Tests
+
+**331 tests passing**, no regressions.
+
+### Backward compatibility
+
+100% backward-compatible. Every change is additive (new `__all__` entries, new `feasible` property) or strictly bug-fix (`diagnose_cpsat_model` was supposed to be importable already). `requires-python = ">=3.10"` is the only metadata tightening — if you were relying on the Python 3.9 claim, pin to 0.4.0a17 or earlier.
+
+### What's next
+
+If no issues surface during the soak, **0.4.0 stable** follows from this tree.
+
+---
+
 ## [0.4.0a17] — 2026-05-26 (alpha)
 
 **Klein arc complete: `holant_planar` and `holant_genus_g` now auto-route to the fast Pfaffian.** Closes out Sessions 1-4 by integrating the v0.4.0a16 `exact_planar_pfaffian` into the top-level Holant evaluators.

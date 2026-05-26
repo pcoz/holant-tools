@@ -383,6 +383,15 @@ class FieldExtensionDistanceResult:
     status: str = "computed"
     notes: str = ""
 
+    @property
+    def feasible(self) -> bool:
+        """Convenience: True iff some searched field was feasible.
+
+        Matches the `feasible: bool` field on `SRPResult`, `IntersectionResult`,
+        `MinCostFlowResult`, and other sibling result types.
+        """
+        return self.status in ("feasible_in_Q_bar", "feasible_in_F_p")
+
     def __repr__(self) -> str:
         if self.status == "individually_infeasible":
             return (f"FieldExtensionDistanceResult(distance=None, "

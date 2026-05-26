@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a17"
+__version__ = "0.4.0a18"
 
 from .semiring import (
     Semiring,
@@ -109,6 +109,9 @@ from .tropical import (
     min_weight_perfect_matching,
     detect_bipartite_block_structure,
     extract_bipartite_cost_matrix,
+    # v0.3.0a4: planar tropical Pfaffian API (signpost; currently dispatches to Edmonds)
+    PlanarTropicalPfaffianResult,
+    planar_tropical_pfaffian,
 )
 from .signatures import (
     Signature,
@@ -142,11 +145,6 @@ from .srp_solver import (
     FieldExtensionDistanceResult,
     field_extension_distance,
 )
-# v0.3.0a4: planar tropical Pfaffian API (signpost; currently dispatches to Edmonds)
-from .tropical import (
-    PlanarTropicalPfaffianResult,
-    planar_tropical_pfaffian,
-)
 # v0.3.0a5: encoding-selection diagnostic layer (above industrial schedulers)
 from .diagnostic import (
     ConstraintSpec,
@@ -173,6 +171,8 @@ from .diagnostic import (
 # downstream code can write `from holant_tools import rewrite_cpsat_model`
 # even before installing ortools.
 from .diagnostic_cpsat import (
+    CPSATExtractionResult,
+    diagnose_cpsat_model,
     CPSATRewriteResult,
     rewrite_cpsat_model,
     HELP_REASON_REWROTE,
@@ -417,6 +417,9 @@ __all__ = [
     # Decision procedures
     "srp_solve",
     "srp_solve_multi_chart",
+    # v0.3.0a3 / v0.4.0a7: Holant^c variant (free pinning) — single and multi-chart
+    "srp_solve_holant_c",
+    "srp_solve_holant_c_multi_chart",
     "hardness_candidate",
     "is_realizable_somewhere",
     "classify_form",
@@ -429,8 +432,51 @@ __all__ = [
     "pullback_tau_non_symmetric",
     "matchgate_identity_arity_4_even",
     "matchgate_identity_arity_4_odd",
+    # v0.3.0a0 / v0.3.0a2: general-arity matchgate identities
+    "matchgate_identities_arity_n_even",
+    "matchgate_identities_arity_n_odd",
+    "matchgate_identity_augmented_weight_1_arity_n_odd",
     "NonSymmetricMatchgateRankResult",
     "nonsymmetric_matchgate_rank",
+    # v0.3.0a4: planar tropical Pfaffian API
+    "PlanarTropicalPfaffianResult",
+    "planar_tropical_pfaffian",
+    # v0.3.0a5: encoding-selection diagnostic layer
+    "ConstraintSpec",
+    "ConstraintDiagnostic",
+    "EncodingDiagnostic",
+    "AT_MOST_K",
+    "EXACT_K",
+    "AT_LEAST_K",
+    "EXACT_1",
+    "SUM_EQ",
+    "ALL_DIFFERENT",
+    "diagnose_constraints",
+    "constraint_to_signature",
+    # v0.3.0a6: pattern-rewriting transformer
+    "RewriteBlueprint",
+    "RewriteSetBlueprint",
+    "rewrite_to_time_slot",
+    "rewrite_constraints",
+    # v0.4.0a0: CP-SAT model diagnostic + rewriter
+    "CPSATExtractionResult",
+    "diagnose_cpsat_model",
+    "CPSATRewriteResult",
+    "rewrite_cpsat_model",
+    "HELP_REASON_REWROTE",
+    "HELP_REASON_EMPTY_MODEL",
+    "HELP_REASON_ALL_ALREADY_RANK_1",
+    "HELP_REASON_NO_RECOGNISED_PATTERNS",
+    "HELP_REASON_REWRITES_DISABLED",
+    # v0.4.0a1: solution-equivalence verifier
+    "CPSATVerificationResult",
+    "verify_cpsat_rewrite_equivalence",
+    "VERIFY_REASON_EQUIVALENT",
+    "VERIFY_REASON_TRIVIAL",
+    "VERIFY_REASON_MISSING_SOLUTIONS",
+    "VERIFY_REASON_SPURIOUS_SOLUTIONS",
+    "VERIFY_REASON_OBJECTIVE_MISMATCH",
+    "VERIFY_REASON_ENUMERATION_INCOMPLETE",
     # Holant evaluation
     "pfaffian",
     "arf_invariant",

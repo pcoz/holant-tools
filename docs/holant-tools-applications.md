@@ -107,7 +107,7 @@ Given a candidate quantum circuit expressed as a tensor network with matchgate-s
 
 ### Reachable
 
-- **A `from_2qubit_unitary(U)` helper** that translates a $4 \times 4$ unitary matrix to the equivalent matchgate signature in the framework's conventions. Convention translation between the Valiant 2002 "matchgate gate" definition (determinant condition on $2 \times 2$ blocks) and the Valiant 2008 / Cai–Lu 2011 "matchgate signature" definition (Grassmann–Plücker on a 4-tensor) is well-defined but a few lines of dedicated code; v0.2 will ship it.
+- **Matchgate-unitary recognition and Majorana-rotation extraction** are shipped via `holant_tools.is_matchgate_unitary(U)` and `holant_tools.unitary_to_majorana_rotation(U)`. Both accept a $4 \times 4$ unitary in the standard computational basis and check / extract the corresponding free-fermion (Bogoliubov) structure. A dedicated `from_2qubit_unitary(U)` shim that returns a `NonSymmetricSignature` in the Cai–Lu signature conventions (rather than the Majorana-rotation matrix) is a small follow-on and not yet shipped — but the underlying conversion machinery is.
 - **A quantum-circuit-simulability frontend.** Input a circuit specification (gate list + qubit topology); output a verdict on classical simulability via the matchgate route. Useful for quantum-research teams designing circuits that should remain classically simulable (benchmarks, hybrid quantum-classical algorithms), or for verifying that a claimed quantum-advantage circuit is *not* matchgate-simulable.
 
 ### Honestly out of scope
@@ -150,7 +150,7 @@ For the bounded-genus case, the partition function evaluates in $\exp[O(g)] \cdo
 
 ### Reachable
 
-A **statistical-mechanics frontend** that takes a lattice + interaction specification, automatically constructs the Kasteleyn orientation (planar) or the $2^{2g}$ orientations (genus $g$), and computes the partition function. The Kasteleyn-orientation construction from a rotation-system input is v0.2 work.
+A **statistical-mechanics frontend** that takes a lattice + interaction specification, automatically constructs the Kasteleyn orientation (planar) or the $2^{2g}$ orientations (genus $g$), and computes the partition function. The Kasteleyn-orientation construction from a rotation-system input is **shipped** (v0.3.0a8 / v0.4.0a3): `kasteleyn_orient(vertices, edges, rotation)` for the planar case, `kasteleyn_orient_genus_g(...)` for the bounded-genus case (see workflow 3.7 in the programmer's guide and [`examples/15-toroidal-dimer-counting/`](../examples/15-toroidal-dimer-counting/)). A higher-level lattice-builder DSL on top of these primitives is a natural future addition.
 
 ### Honestly out of scope
 
@@ -171,9 +171,9 @@ The same Pfaffian examples in [`../examples/03-perfect-matchings/`](../examples/
 
 ### Shipped now
 
-`holant_tools.holant_planar(M)` computes the Pfaffian of a Kasteleyn-oriented planar matrix — the FKT planar perfect-matching count. `holant_tools.holant_genus_g(matrices, genus)` does the genus-$g$ extension.
+`holant_tools.holant_planar(M)` computes the Pfaffian of a Kasteleyn-oriented planar matrix — the FKT planar perfect-matching count. `holant_tools.holant_genus_g(matrices, genus)` does the genus-$g$ extension. Both auto-route integer matrices of size $n \geq 16$ through the v0.4.0a13-a17 Klein arc (`exact_planar_pfaffian`, modular arithmetic + CRT) for exact-integer, sub-second evaluation on grids that previously took minutes.
 
-The input is the matrix family (one matrix per spin structure for genus ≥ 1). Automatic Kasteleyn-orientation construction from a graph + surface-embedding specification is v0.2 work — at v0.1 the user constructs the orientations by hand or via an external tool.
+Automatic Kasteleyn-orientation construction from a graph + rotation-system specification is **shipped** via `kasteleyn_orient(vertices, edges, rotation)` (planar) and `kasteleyn_orient_genus_g(...)` (bounded-genus). End-to-end pipelines on the planar case are at [`examples/19-transparent-fast-holant/`](../examples/19-transparent-fast-holant/); the toroidal genus-1 and Petersen genus-2 cases are at [`examples/15-toroidal-dimer-counting/`](../examples/15-toroidal-dimer-counting/).
 
 ### Honestly out of scope
 
@@ -281,7 +281,7 @@ A specific deployment of the routing layer. Researchers designing new counting C
 ### Caveats (always)
 
 1. **Necessary, not sufficient** for hardness. A "hardness candidate" verdict means the polynomial-time matchgate route is unavailable; other tractability mechanisms (Markov–Shi bounded-treewidth, planar reductions, ad-hoc) may still apply.
-2. **Single chart of $\mathcal{M}$.** A realising basis could exist outside the implementation's chart. False positives are possible. v0.2 will add multi-chart coverage.
+2. **Chart coverage of $\mathcal{M}$.** A realising basis could exist outside the implementation's charts. The primary and secondary charts of $\mathcal{M}$ are searched via `srp_solve_multi_chart` (v0.3.0a1); for Holant^c the identity basis is added as a third chart via `srp_solve_holant_c_multi_chart` (v0.4.0a7). If your $F$ misses all the searched charts, a false-positive hardness-candidate verdict is still possible — the implementation reports which charts were exhausted in `result.notes`.
 3. **Screening, not a proof.** Actual #P-hardness proofs require gadget reductions (Cai–Xia and successors); the creative mathematical content of those proofs is not automatable.
 
 The most appropriate use is as a first-pass screen: *"worth investigating further as hardness-side"* vs *"almost certainly polynomial-time via the matchgate route."*
@@ -472,7 +472,7 @@ The framework operates as a **structural diagnostic layer** above CP-SAT, Gurobi
 
 1. **Encoding-selection presolve**. Measure matchgate-rank under candidate encodings; pick the rank-1 one *before* passing to the solver. Milliseconds of preflight; hours of saved downstream solve time. The v0.1.9 bipartite-vs-time-slot comparison is exactly this kind of diagnosis. **Shipped in v0.3.0a5** via `holant_tools.diagnostic.diagnose_constraints(constraints)`. CP-SAT model extraction via `holant_tools.diagnostic_cpsat.diagnose_cpsat_model(model)` (optional `ortools` dep).
 
-2. **Rank-explosive pattern rewriting**. Detect high-rank patterns (single `AT_MOST_50` on 200 vars) and auto-rewrite to rank-1 equivalents. Same solver, better-structured input. **Shipped in v0.3.0a6** via `rewrite_to_time_slot(spec)` and `rewrite_constraints(constraints)` — returns a structural blueprint (`RewriteBlueprint` / `RewriteSetBlueprint`) describing the rewritten constraints, auxiliary variable counts, and linking constraints. Materialising the blueprint into a runnable rewritten CP-SAT model (`rewrite_cpsat_model`) is deferred to v0.4.
+2. **Rank-explosive pattern rewriting**. Detect high-rank patterns (single `AT_MOST_50` on 200 vars) and auto-rewrite to rank-1 equivalents. Same solver, better-structured input. **Shipped in v0.3.0a6** via `rewrite_to_time_slot(spec)` and `rewrite_constraints(constraints)` (returns a structural blueprint), and **materialised in v0.4.0a0** as `rewrite_cpsat_model(model)` — takes a `cp_model.CpModel`, returns a fully-runnable rewritten model plus an explicit `helped: bool` signal and `help_reason_code` enum for "we can / cannot help" dispatch. The v0.4.0a1 `verify_cpsat_rewrite_equivalence(model, rewritten)` provides hand-buildable solution-set equivalence verification. The v0.4.0a6 / v0.4.0a9 release extended the rewriter to `ALL_DIFFERENT` constraints (including single-variable affine expressions of the form `AddAllDifferent([slot[i] + offset[i]])` — see [`examples/16-all-different-timetable/`](../examples/16-all-different-timetable/)).
 
 3. **Coverage-driven decomposition**. High coverage = "matchgate almost everywhere with structured exceptions." Decompose: Pfaffian counter for the bulk + brute-force for the exceptions + combine. (Available via the `signature_coverage` apparatus; integration with the encoding-selection diagnostic is future work.)
 
@@ -542,11 +542,43 @@ The "category limit" framing this project once asserted — *"Holant counts and 
 
 ---
 
+## 11. v0.4 capabilities: scale, structure-classification, pinning, non-symmetric rank
+
+The v0.4 line extended the framework along four practical axes — each removes a previous "deferred / future work" line from this document.
+
+### 11.1 Klein arc: fast exact-integer Pfaffian for planar and bounded-genus graphs (v0.4.0a13–a17)
+
+`exact_planar_pfaffian(K)` ships a Pfaffian primitive that operates on scipy sparse matrices via per-prime modular Parlett–Reid LDLT plus Chinese Remainder Theorem reconstruction; combined with a top-level Schur-complement reduction from Klein 2007 and a Lipton–Tarjan BFS-layer planar separator. The result is exact integer output with the asymptotic favour of sparse LU plus CRT. `holant_planar(K)` and `holant_genus_g(matrices, g)` auto-route integer matrices of size $n \geq 16$ through this path (`fast=True` is the default; passable as `fast=False` for the legacy sympy Parlett–Reid). The 8×8 toroidal dimer count moves from sub-second-but-painful to genuinely instantaneous; the 24×24 planar grid is feasible where the sympy path is impractical.
+
+**Application impact:** statistical mechanics on real bounded-genus lattices is exactly where size matters. The headline statistical-mechanics example (§4 above) now scales meaningfully. Worked example: [`examples/18-fast-planar-pfaffian/`](../examples/18-fast-planar-pfaffian/) (raw primitive) and [`examples/19-transparent-fast-holant/`](../examples/19-transparent-fast-holant/) (transparent integration).
+
+### 11.2 Basis-aware matchgate rank + Form 1/2/3 decomposition (v0.4.0a4, v0.4.0a11)
+
+`basis_aware_matchgate_rank(sigma, max_rank=2)` decides matchgate-realisability on *any* basis $\beta \in \mathcal{M}$ (not just standard), and for rank 2 returns the explicit parity-split decomposition: $\sigma = \sigma_1 + \sigma_2$ with each $\sigma_i$ matchgate on a common basis. The accompanying theorem (basis-aware rank is always in $\{0, 1, 2\}$ for symmetric signatures) collapses a previously open structural question into a closed-form classification.
+
+`matchgate_form_decomposition(sigma)` closes the v0.1.5 deferred gap by extracting the explicit (root, polynomial-in-$k$) atoms from the Hankel minimal recurrence — Cai–Lu Form 1 / Form 2 / Form 3 classification per component, plus an aggregate `overall_form` label and a reconstruction check.
+
+**Application impact:** for tractable-CSP design (§7) and for theoretical analysis of CSP families, these are the explicit handles users need to ask "what kind of matchgate is this?" rather than just "is it any matchgate?"
+
+### 11.3 Identity-basis chart for Holant^c with pinning (v0.4.0a7)
+
+`srp_solve_holant_c_multi_chart(F, modulus=...)` now searches three charts of $\mathcal{M}$ — primary, secondary, and identity. The identity chart is the basis on which $\delta_0$ and $\delta_1$ are simultaneously realisable, which is exactly the Holant^c (free-pinning) requirement. Previously the implementation searched only primary + secondary and would return `feasible == False` for any non-trivial $F$ in Holant^c. Now `F = \{EQ_2\}` and other identity-realisable families correctly return feasible. Worked example: [`examples/17-pinning-and-identity-chart/`](../examples/17-pinning-and-identity-chart/).
+
+**Application impact:** weighted model counting (§2) and #SAT preprocessing (§1) commonly require pinning literals as part of the reduction. With the identity chart, those reductions stay within the holant-tools decision procedure end-to-end rather than falling out at the pinning step.
+
+### 11.4 Non-symmetric matchgate rank via Hankel-tensor flattenings (v0.4.0a12)
+
+`nonsymmetric_matchgate_rank(sig)` computes a lower bound on the matchgate rank of an arbitrary non-symmetric signature by enumerating bipartitions $A \mid [n] \setminus A$ of wire positions and flattening to matrices $M_A$; the bound is $r \geq \lceil \log_2(\max_A \mathrm{rank}(M_A)) \rceil$ via Bravyi's 2008 fermionic-Gaussian-state bond-dimension result. Exact non-symmetric rank requires a search over fermionic-Gaussian-state representations and remains deferred; the flattening bound is the cheap, mechanical, decision-quality lower bound.
+
+**Application impact:** matchgate quantum circuits (§3) operate natively on non-symmetric arity-$n$ signatures (one per gate). For symmetric signatures, `matchgate_rank` gives the exact rank via Hankel; for non-symmetric, this is the first quantitative handle in the public API.
+
+---
+
 ## Citation
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.2.0 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.4.0 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 
