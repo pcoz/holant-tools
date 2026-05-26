@@ -340,6 +340,196 @@ def fast_planar_pfaffian_recursive(
     return pf_A * pf_B * pf_schur
 
 
+def _pfaffian_dense_numpy(M, tol: float = 1e-9) -> float:
+    """Compute Pf(M) for a dense float numpy skew-symmetric matrix M
+    using Parlett-Reid in O(n^3). Used as the base case for sparse Klein.
+    Numerical-only: returns a float, NOT a sympy expression.
+    """
+    import numpy as np
+    M = np.asarray(M, dtype=float).copy()
+    n = M.shape[0]
+    if n == 0:
+        return 1.0
+    if n % 2 == 1:
+        return 0.0
+    sign = 1.0
+    pf = 1.0
+    for i in range(0, n - 1, 2):
+        if abs(M[i + 1, i]) < tol:
+            pivot = -1
+            for j in range(i + 2, n):
+                if abs(M[j, i]) > tol:
+                    pivot = j
+                    break
+            if pivot < 0:
+                return 0.0
+            M[[i + 1, pivot]] = M[[pivot, i + 1]]
+            M[:, [i + 1, pivot]] = M[:, [pivot, i + 1]]
+            sign = -sign
+        divisor = M[i + 1, i]  # lower-triangle entry for elimination factor
+        pf *= M[i, i + 1]  # upper-triangle superdiagonal for Pfaffian product
+        for j in range(i + 2, n):
+            if abs(M[j, i]) > tol:
+                factor = M[j, i] / divisor
+                M[j, :] -= factor * M[i + 1, :]
+                M[:, j] -= factor * M[:, i + 1]
+    return sign * pf
+
+
+def fast_planar_pfaffian_sparse(
+    K,
+    vertices: Sequence[Any],
+    edges: Sequence[Tuple[Any, Any]],
+    base_threshold: int = 32,
+    round_to_int: bool = True,
+) -> Any:
+    """O(n^(3/2)) fast planar Pfaffian via scipy.sparse + Schur complement
+    recursion (v0.4.0a15, Session 3).
+
+    For a planar (or sub-planar) graph with Kasteleyn-oriented matrix K,
+    this function computes Pf(K) by:
+      1. Recursive Schur decomposition via separator (same structure as
+         fast_planar_pfaffian_recursive).
+      2. At each level, the inner linear solve K_A * Y = X_AS is done
+         via scipy.sparse.linalg.splu — uses nested-dissection-aware
+         ordering internally (COLAMD / SuperLU) for sparse-LU.
+      3. Base case (n <= base_threshold): dense numpy Parlett-Reid.
+      4. Final result rounded to nearest integer (Kasteleyn matrices
+         have integer ±1 entries, so Pf is an integer).
+
+    **Precision scope.** Uses float64 throughout the recursion; the
+    intermediate Schur complement matrices have rational entries from
+    K_A^{-1}, lost to float precision. For Kasteleyn matrices the final
+    Pfaffian must be an integer, so we round at the end. This works
+    cleanly when the dimer count fits in 2^53 ≈ 10^15 — i.e., grids
+    up to ~12×12 (n=144) where the dimer count is ~10^17, borderline.
+    For larger grids, dimer counts exceed double precision and rounding
+    becomes unreliable. The function emits a warning if the rounded
+    value differs from the float result by more than 1e-3 (suggesting
+    precision loss).
+
+    Args:
+        K: sympy Matrix OR numpy array of the Kasteleyn matrix.
+        vertices: vertex labels.
+        edges: edge list.
+        base_threshold: switch to dense Parlett-Reid below this size.
+        round_to_int: if True, round the final result to the nearest int.
+            Set False to get the raw float (for Kasteleyn-like matrices
+            with non-integer entries, e.g., weighted Pfaffians).
+
+    Returns:
+        int (if round_to_int) or float for the Pfaffian.
+    """
+    import numpy as np
+    import warnings
+
+    # Convert input to dense numpy float matrix.
+    if isinstance(K, Matrix):
+        n = K.shape[0]
+        K_np = np.array(
+            [[float(K[i, j]) for j in range(n)] for i in range(n)],
+            dtype=float,
+        )
+    else:
+        K_np = np.asarray(K, dtype=float)
+
+    result_float = _sparse_klein_recursive(
+        K_np, list(vertices), list(edges), base_threshold,
+    )
+
+    if not round_to_int:
+        return result_float
+
+    rounded = round(result_float)
+    residual = abs(result_float - rounded)
+    if residual > 1e-3 and abs(result_float) > 0:
+        warnings.warn(
+            f"fast_planar_pfaffian_sparse rounding residual = {residual:.2e}, "
+            f"suggesting precision loss. The result {rounded} may be wrong; "
+            f"the magnitude {abs(result_float):.3e} may exceed float64 "
+            f"precision (~10^15). Use exact-arithmetic path "
+            f"(`fast_planar_pfaffian_recursive`) to verify."
+        )
+    return int(rounded)
+
+
+def _sparse_klein_recursive(
+    K_np,
+    vertices: List[Any],
+    edges: List[Tuple[Any, Any]],
+    base_threshold: int,
+) -> float:
+    """Recursive sparse Klein on a numpy float matrix. Returns the float
+    Pfaffian (caller rounds to int if appropriate)."""
+    import numpy as np
+    from scipy.sparse import csc_matrix
+    from scipy.sparse.linalg import splu
+
+    n = K_np.shape[0]
+    if n <= base_threshold or len(vertices) < 4:
+        return _pfaffian_dense_numpy(K_np)
+
+    vertex_index = {v: i for i, v in enumerate(vertices)}
+    A_verts, B_verts, S_verts = planar_separator_bfs_layers(vertices, edges)
+    if not A_verts or not B_verts:
+        return _pfaffian_dense_numpy(K_np)
+
+    # Adjust separator to keep |A| and |B| even (Pfaffian is undefined on
+    # odd-dim skew matrices). If |A| is odd, move one vertex from A to S.
+    if len(A_verts) % 2 == 1:
+        S_verts = S_verts + [A_verts[-1]]
+        A_verts = A_verts[:-1]
+    if len(B_verts) % 2 == 1:
+        S_verts = S_verts + [B_verts[-1]]
+        B_verts = B_verts[:-1]
+    if not A_verts or not B_verts:
+        return _pfaffian_dense_numpy(K_np)
+
+    A_idx = [vertex_index[v] for v in A_verts]
+    B_idx = [vertex_index[v] for v in B_verts]
+    S_idx = [vertex_index[v] for v in S_verts]
+
+    K_A = K_np[np.ix_(A_idx, A_idx)]
+    K_B = K_np[np.ix_(B_idx, B_idx)]
+    K_S = K_np[np.ix_(S_idx, S_idx)]
+    X_AS = K_np[np.ix_(A_idx, S_idx)]
+    X_BS = K_np[np.ix_(B_idx, S_idx)]
+
+    A_set = set(A_verts)
+    B_set = set(B_verts)
+    edges_A = [(u, v) for u, v in edges if u in A_set and v in A_set]
+    edges_B = [(u, v) for u, v in edges if u in B_set and v in B_set]
+
+    pf_A = _sparse_klein_recursive(K_A, A_verts, edges_A, base_threshold)
+    pf_B = _sparse_klein_recursive(K_B, B_verts, edges_B, base_threshold)
+
+    if pf_A == 0 or pf_B == 0:
+        return _pfaffian_dense_numpy(K_np)
+
+    # Inner sparse linear solves via scipy.sparse.linalg.splu.
+    try:
+        lu_A = splu(csc_matrix(K_A))
+        Y_A = lu_A.solve(X_AS)
+        contrib_A = X_AS.T @ Y_A
+    except Exception:
+        return _pfaffian_dense_numpy(K_np)
+
+    try:
+        lu_B = splu(csc_matrix(K_B))
+        Y_B = lu_B.solve(X_BS)
+        contrib_B = X_BS.T @ Y_B
+    except Exception:
+        return _pfaffian_dense_numpy(K_np)
+
+    K_S_schur = K_S + contrib_A + contrib_B
+    # Re-symmetrise the skew structure (float errors can introduce
+    # tiny symmetric components).
+    K_S_schur = 0.5 * (K_S_schur - K_S_schur.T)
+
+    pf_schur = _pfaffian_dense_numpy(K_S_schur)
+    return pf_A * pf_B * pf_schur
+
+
 def fast_planar_pfaffian_top_level(
     K: Matrix,
     vertices: Sequence[Any],

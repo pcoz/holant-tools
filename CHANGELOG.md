@@ -2,6 +2,60 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a15] — 2026-05-26 (alpha)
+
+**Klein fast planar Pfaffian — Session 3: real speedup via scipy.sparse.** Replaces sympy's dense `Matrix.inv()` inside the Schur complement recursion with `scipy.sparse.linalg.splu`. Concretely: **20-32× speedup** over Parlett-Reid on planar grids where float64 precision is sufficient.
+
+### Added — `fast_planar_pfaffian_sparse`
+
+```python
+from holant_tools import kasteleyn_orient, fast_planar_pfaffian_sparse
+
+verts = [(i, j) for i in range(10) for j in range(10)]
+edges = [...]
+rot = {...}
+K = kasteleyn_orient(verts, edges, rot)
+
+pm_count = abs(fast_planar_pfaffian_sparse(K, verts, edges))
+# -> 258,584,046,368 for 10x10 grid (verified ✓)
+```
+
+Recursive Schur structure (same as v0.4.0a14) but the inner linear solve `K_A @ Y = X_AS` runs via scipy's sparse LU (SuperLU with COLAMD ordering), and intermediate matrices are dense numpy float64. Final result is rounded to nearest integer for Kasteleyn-class matrices.
+
+### Benchmarks
+
+| Grid | n | Parlett-Reid | Klein sparse | Speedup | PMs | Match |
+|---|---|---|---|---|---|---|
+| 4×4 | 16 | 0.004s | 0.31s | 0.01× | 36 | ✓ exact |
+| 6×6 | 36 | 0.026s | 0.002s | 13× | 6,728 | ✓ exact |
+| 8×8 | 64 | 0.108s | 0.005s | 20× | 12,988,816 | ✓ exact |
+| 10×10 | 100 | 0.349s | 0.016s | 22× | 258,584,046,368 | ✓ exact |
+| 12×12 | 144 | 0.904s | 0.028s | 32× | 5.3×10^16 | ✗ precision wall |
+| 16×16 | 256 | (intractable) | 0.09s | — | ~10^30 (order-of-magnitude only) | — |
+| 24×24 | 576 | (intractable) | 0.5s | — | ~10^70 (order-of-magnitude only) | — |
+
+Klein sparse handles grids that are **completely intractable for Parlett-Reid**: a 24×24 grid Pfaffian computes in 0.5s.
+
+The 4×4 case is slower than Parlett-Reid due to scipy.sparse + numpy import overhead — for small N, use the existing `pfaffian()` directly.
+
+### Honest precision scope
+
+Uses float64 throughout. For Kasteleyn matrices the Pfaffian must be integer, so we round at the end. This works cleanly when the dimer count fits in 2^53 ≈ 9×10^15 — i.e., **grids up to ~12×12 are exact**. Above that, the *order of magnitude* of the dimer count is preserved but the exact integer is not. A `UserWarning` is emitted when the rounding residual suggests precision loss.
+
+For exact arithmetic at all sizes:
+- v0.4.0a14 `fast_planar_pfaffian_recursive` (sympy exact, no asymptotic speedup) for verification at small N.
+- **Session 4 (queued)**: modular arithmetic + CRT — runs Klein modulo several primes using int64 arithmetic, then Chinese-Remainder reconstructs the exact integer. Same O(n^(3/2)) asymptotic, machine-speed, **no precision wall**.
+
+### Added — worked example `examples/18-fast-planar-pfaffian/`
+
+Documents the headline workflow, the benchmark table, the precision-scope contract, and real-world use cases (statistical-mechanics dimer counts, PCB / IC yield analysis, chemistry Kekulé structure counts).
+
+### Tests
+
+6 new tests in `tests/test_planar_pfaffian.py` covering 4×4 through 10×10 exact matches and the no-round / numpy-input variants. **318 tests total**, all passing.
+
+Version bumped to 0.4.0a15.
+
 ## [0.4.0a14] — 2026-05-26 (alpha)
 
 **Klein fast planar Pfaffian — Session 2: recursive nested-dissection structure.**

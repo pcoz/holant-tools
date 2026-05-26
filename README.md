@@ -79,7 +79,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.4.0a14 — current alpha; v0.3.0 is current stable)
+## Scope (v0.4.0a15 — current alpha; v0.3.0 is current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 

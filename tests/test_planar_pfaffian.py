@@ -15,6 +15,7 @@ from holant_tools.planar_pfaffian import (
     planar_separator_bfs_layers,
     fast_planar_pfaffian_top_level,
     fast_planar_pfaffian_recursive,
+    fast_planar_pfaffian_sparse,
 )
 
 
@@ -160,6 +161,61 @@ def test_recursive_base_case_is_parlett_reid():
     pf_recur = fast_planar_pfaffian_recursive(K, verts, edges, base_threshold=8)
     pf_pr = pfaffian(K)
     assert pf_recur == pf_pr  # both via Parlett-Reid
+
+
+def test_sparse_klein_4x4_grid_matches_exact():
+    """Sparse Klein on 4x4 grid: 36 PMs (within float64 precision)."""
+    verts, edges, rot = _build_planar_grid(4)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = abs(int(pfaffian(K)))
+    pf_klein = abs(fast_planar_pfaffian_sparse(K, verts, edges))
+    assert pf_pr == pf_klein == 36
+
+
+def test_sparse_klein_6x6_grid_matches_exact():
+    """Sparse Klein on 6x6 grid: 6,728 PMs."""
+    verts, edges, rot = _build_planar_grid(6)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = abs(int(pfaffian(K)))
+    pf_klein = abs(fast_planar_pfaffian_sparse(K, verts, edges))
+    assert pf_pr == pf_klein == 6728
+
+
+def test_sparse_klein_8x8_grid_matches_exact():
+    """Sparse Klein on 8x8 grid: 12,988,816 PMs (fits comfortably in float64)."""
+    verts, edges, rot = _build_planar_grid(8)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = abs(int(pfaffian(K)))
+    pf_klein = abs(fast_planar_pfaffian_sparse(K, verts, edges))
+    assert pf_pr == pf_klein == 12988816
+
+
+def test_sparse_klein_10x10_grid_matches_exact():
+    """Sparse Klein on 10x10 grid: 258,584,046,368 PMs (~2.5e11, well within float64)."""
+    verts, edges, rot = _build_planar_grid(10)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = abs(int(pfaffian(K)))
+    pf_klein = abs(fast_planar_pfaffian_sparse(K, verts, edges))
+    assert pf_pr == pf_klein == 258584046368
+
+
+def test_sparse_klein_no_round_returns_float():
+    """round_to_int=False returns the raw float Pfaffian."""
+    verts, edges, rot = _build_planar_grid(6)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_raw = fast_planar_pfaffian_sparse(K, verts, edges, round_to_int=False)
+    assert isinstance(pf_raw, float)
+    assert abs(abs(pf_raw) - 6728) < 1e-6
+
+
+def test_sparse_klein_accepts_numpy_input():
+    """fast_planar_pfaffian_sparse accepts numpy arrays directly (skipping sympy conversion)."""
+    import numpy as np
+    verts, edges, rot = _build_planar_grid(6)
+    K = kasteleyn_orient(verts, edges, rot)
+    K_np = np.array([[float(K[i, j]) for j in range(K.shape[1])] for i in range(K.shape[0])])
+    pf_klein = abs(fast_planar_pfaffian_sparse(K_np, verts, edges))
+    assert pf_klein == 6728
 
 
 def test_top_level_falls_back_when_separator_engulfs_graph():

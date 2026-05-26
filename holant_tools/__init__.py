@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a14"
+__version__ = "0.4.0a15"
 
 from .semiring import (
     Semiring,
@@ -324,8 +324,10 @@ from .planar_pfaffian import (
     pfaffian_via_schur_complement,
     planar_separator_bfs_layers,
     fast_planar_pfaffian_top_level,
-    # v0.4.0a14 (Session 2): recursive nested-dissection structure
+    # v0.4.0a14 (Session 2): recursive nested-dissection structure (exact, sympy)
     fast_planar_pfaffian_recursive,
+    # v0.4.0a15 (Session 3): scipy.sparse + float64 fast path (real speedup)
+    fast_planar_pfaffian_sparse,
 )
 # v0.4.0a3: genus extraction + homology + symplectic basis + PD cocycles
 from .genus import (
@@ -439,6 +441,7 @@ __all__ = [
     "planar_separator_bfs_layers",
     "fast_planar_pfaffian_top_level",
     "fast_planar_pfaffian_recursive",
+    "fast_planar_pfaffian_sparse",
     # v0.4.0a3: full genus-g Kasteleyn pipeline + helpers
     "kasteleyn_orient_genus_g",
     "BaseKasteleynOrientation",
