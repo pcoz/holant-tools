@@ -2,6 +2,34 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0] — 2026-05-26 (stable)
+
+**First stable release of the 0.4 line.** Same code tree as v0.4.0a18 (no functional changes); promotes the alpha to stable after the v0.4.0a0–a18 arc that landed the CP-SAT rewriter + verifier, the full genus-g Kasteleyn / Galluccio-Loebl pipeline, the basis-aware matchgate rank theorem, the identity-basis chart for Holant^c with pinning, the Cai-Lu Form 1/2/3 decomposition, the non-symmetric matchgate rank lower bound, the Klein-arc fast planar Pfaffian (a13-a17), and the v0.4.0a18 audit pass (extended `__all__`, fixed missing `diagnose_cpsat_model` re-export, `FieldExtensionDistanceResult.feasible`, `requires-python>=3.10`, GitHub Actions CI matrix, README restructure, programmers-guide v0.4 workflows + worked-examples appendix, applications.md sweep).
+
+### Headline capabilities (cumulative across the 0.x line)
+
+- **CP-SAT preflight & rewriter.** `diagnose_cpsat_model`, `rewrite_cpsat_model` (with explicit `helped: bool` signal), `verify_cpsat_rewrite_equivalence`. Supports `AT_MOST_K`, `EXACT_K`, `AT_LEAST_K`, `EXACT_1`, `SUM_EQ`, `ALL_DIFFERENT` (including single-variable affine expressions).
+- **Domain modules.** `min_cost_schedule`, `min_cost_flow`, `min_cost_roster`, `min_cost_dedup` — one-line APIs over a shared polynomial-time kernel.
+- **Holant evaluator + Klein arc.** `pfaffian`, `holant_planar`, `holant_genus_g`, `holant_sum_of_pfaffians`. `holant_planar` and `holant_genus_g` auto-route integer Kasteleyn matrices of size ≥ 16 through `exact_planar_pfaffian` (modular arithmetic + CRT) for 7-19× speedup with exact integer output — transparent on upgrade.
+- **Tropical (min, +) optimisation kernel.** `hungarian_min_cost`, `min_weight_perfect_matching`, polymorphic `pfaffian(M, semiring=...)`.
+- **Kasteleyn-orientation pipeline.** `kasteleyn_orient` (planar), `kasteleyn_orient_genus_g` (closed orientable surface of genus g, with `homology_generators`, `symplectic_basis`, `dart_chain_intersection`, `poincare_dual_cocycle_general`). Verified end-to-end against brute-force PM counts on the 4×4 torus (272) and Petersen on Σ_2 (6).
+- **Free-fermion / matchgate quantum simulator.** `FreeFermionCircuit` with Pauli-string observables.
+- **SRP decision procedure with three charts of M.** `srp_solve`, `srp_solve_multi_chart`, `srp_solve_holant_c_multi_chart` (primary + secondary + identity).
+- **Structural fingerprint coordinates.** `matchgate_rank`, `basis_aware_matchgate_rank` (provably ∈ {0, 1, 2} for symmetric signatures), `nonsymmetric_matchgate_rank` (Hankel-tensor flattening lower bound), `matchgate_form_decomposition` (Cai-Lu Form 1/2/3), `field_extension_distance`, `signature_coverage`, `tropical_instance_coordinates`.
+- **CLI.** `holant signature`, `holant check`, `holant solve`, `holant hardness`.
+
+### Tests
+
+**331 tests passing** across all subsystems. CI: GitHub Actions matrix on Python 3.10 / 3.11 / 3.12 / 3.13.
+
+### Backward compatibility
+
+**100% backward-compatible with v0.4.0a18.** The 0.4.0 stable release is the same code tree with `__version__` and `pyproject.toml version` flipped from `"0.4.0a18"` to `"0.4.0"`, and the trove classifier moved from `Development Status :: 3 - Alpha` to `Development Status :: 4 - Beta`. No code or API changes.
+
+For the full per-release history of the 0.4 line, see the v0.4.0a0 through v0.4.0a18 entries below.
+
+---
+
 ## [0.4.0a18] — 2026-05-26 (alpha)
 
 **Pre-stable audit pass: API surface cleanup, CI, and docs restructure.** No new mathematical content — this release bundles the audit and infrastructure work that gates a 0.4.0 stable release.
