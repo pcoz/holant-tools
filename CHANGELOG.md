@@ -2,6 +2,41 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a10] — 2026-05-26 (alpha)
+
+**Sharpening of the v0.4.0a8 correction: the v0.3.0a2 weight-1 augmented Plücker identity is *redundant* at arity ≥ 6, not just "meaningful at even arities".**
+
+### Finding
+
+v0.4.0a8 showed that the v0.3.0a2 weight-1 augmented identity is vacuous on the strict odd-parity branch at *odd* arities (n = 5, 7, 9, ...) — both factors weight 1 and weight n−1 needed to be odd, requiring n even. v0.4.0a10 sharpens this with a Jacobian-rank test:
+
+- At a smooth matchgate point at arity 6 odd-parity, the standard 4-term Plücker enumeration (30 identities) spans a rank-**16** tangent constraint subspace of the 32-dim odd-weight τ space.
+- Adding the v0.3.0a2 augmented identity gives rank 16. **Increment is zero.**
+- Repeated over 5 different random matchgate seeds — rank increment is identically zero every time.
+
+So the augmented identity at arity 6 is a polynomial *consequence* of standard Plücker, not a new generator. The same pattern is expected at n = 8, 10, ... (where the standard enumeration grows even larger).
+
+The augmented identity is essential *only* at arity 4 — where the standard 4-term Plücker enumeration is **empty** (the |S|-odd subset loop has zero iterations because the complement of {a,b,c,d} in {0,1,2,3} is empty). At arity 4 the augmented identity provides the unique codim-1 cut for the matchgate variety.
+
+### Implications for "higher-order augmented Plücker" research
+
+Two natural conjectured families of higher-order identities, both ruled out empirically at arity 6:
+
+1. **Weight-w with bit-flip complement for w > 1**: naïve antisymmetric signs ((-1)^{Σ T} and similar) cancel pairwise under T ↔ T̄ symmetry, giving identically zero polynomials.
+2. **Standard 4-term Sylvester–Plücker on the augmented (n+1)×(n+1) matrix**: produces the *same* 30 polynomials as the standard 4-term enumeration at n = 6 (verified symbolically: 30 candidates all identical to existing identities, 0 new).
+
+Genuine higher-order content beyond standard 4-term Plücker would need **degree-3+ Pfaffian Plücker relations** (Stembridge 1990, Wenzl-type) or **non-standard augmented constructions**. Both are research-grade and not yet derived in clean implementable form. The exploration script is in `tools/augmented_plucker_research.py` in the admissibility-geometry research repository.
+
+### Changes
+
+- `docs/insights-and-techniques.md` §1.5 updated with the redundancy finding, the empirical Jacobian-rank evidence, and the honest characterisation of the v0.3.0a2 contribution (closed-form derivation of Valiant 2008's arity-4 identity, *not* a "higher-order Plücker" extension to arity ≥ 6).
+- No code changes. The `realizability_subvariety_non_symmetric` continues to add the augmented identity at even arities — it is redundant but harmless (intersecting with a polynomial consequence of existing identities does not change the variety).
+- No test changes. **280 tests total**, all passing.
+
+This is a documentation-only release: the v0.4.0a10 ship is the strengthened claim, not a code change.
+
+Version bumped to 0.4.0a10.
+
 ## [0.4.0a9] — 2026-05-26 (alpha)
 
 **ALL_DIFFERENT now supports single-variable affine expressions.** v0.4.0a6 shipped `rewrite_cpsat_model` for `AddAllDifferent` on plain integer variables. v0.4.0a9 extends to single-variable affine expressions `c*x + b` (e.g., `AddAllDifferent([x+1, y+2, z])` or `AddAllDifferent([-x, 2*y+5])`).
