@@ -2,6 +2,42 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a12] — 2026-05-26 (alpha)
+
+**Non-symmetric matchgate rank via Hankel-tensor flattenings.** Lifts the matchgate-rank coordinate from symmetric signatures (the Hankel-matrix-based exact case) to arbitrary Boolean functions / non-symmetric signatures.
+
+### The mathematics
+
+For a non-symmetric signature τ of arity n with matchgate rank r, Bravyi 2008's bond-dimension bound (for fermionic Gaussian states) gives
+
+    max_A rank(M_A) <= 2^r
+
+where M_A is the flattening matrix with rows indexed by {0,1}^|A| and columns by {0,1}^([n]\A): M_A[a_bits, b_bits] = τ(merge(a_bits, b_bits)). So
+
+    matchgate_rank(τ) >= ceil(log_2(max_A rank(M_A))).
+
+This is a polynomial-time lower bound on the matchgate rank, computable for any non-symmetric signature.
+
+### Added — `holant_tools.non_symmetric`
+
+- `NonSymmetricMatchgateRankResult` dataclass: `arity`, `flattening_ranks` (per-subset rank dict), `max_flattening_rank`, `rank_lower_bound`, `status`.
+- `nonsymmetric_matchgate_rank(sig)`: top-level entry point. Accepts both `Signature` (auto-converted to non-symmetric tensor) and `NonSymmetricSignature`. Enumerates all non-trivial bipartitions A ⊂ [n] with 1 ≤ |A| ≤ n/2, computes rank(M_A) for each, returns max + lower bound.
+
+### Verified
+
+- Symmetric cross-check: for EQ_2 (rank 1), OR_3 (rank 1), sum_3_exp (rank 2), all_ones (rank 1), the flattening lower bound recovers the exact Hankel-rank-based matchgate rank.
+- Random non-symmetric arity-3 matchgates (built from 6×6 skew matrices via Pfaffians): max_flat = 2 → rank_lower_bound = 1, consistent with the expected generic rank.
+
+### Honest scope
+
+The function returns a *lower bound* on matchgate rank, not the exact rank. The exact non-symmetric rank requires a search for the optimal fermionic Gaussian state representation (Bravyi 2008 + extensions) — research-grade, deferred. The lower bound is a useful coordinate in the matchgate viewing frame.
+
+### Tests
+
+9 new tests in `tests/test_nonsymmetric_matchgate_rank.py`. **301 tests total**, all passing.
+
+Version bumped to 0.4.0a12.
+
 ## [0.4.0a11] — 2026-05-26 (alpha)
 
 **Explicit Cai–Lu Form 1 / 2 / 3 decomposition for symmetric matchgate signatures.** Closes the v0.1.5 deferred gap: `matchgate_rank` returned the rank and the minimal recurrence, but the explicit `(root, polynomial-in-k)` decomposition into Form-1/2/3 atoms was a documented follow-up. v0.4.0a11 ships it.

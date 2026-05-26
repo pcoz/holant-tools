@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a11"
+__version__ = "0.4.0a12"
 
 from .semiring import (
     Semiring,
@@ -298,6 +298,9 @@ from .non_symmetric import (
     realizability_subvariety_non_symmetric,
     matchgate_identity_arity_4_even,
     matchgate_identity_arity_4_odd,
+    # v0.4.0a12: non-symmetric matchgate rank via Hankel-tensor flattenings
+    NonSymmetricMatchgateRankResult,
+    nonsymmetric_matchgate_rank,
     # v0.3.0a0: general-arity Plücker matchgate identities (arity >= 5)
     matchgate_identities_arity_n_even,
     matchgate_identities_arity_n_odd,
@@ -414,6 +417,8 @@ __all__ = [
     "pullback_tau_non_symmetric",
     "matchgate_identity_arity_4_even",
     "matchgate_identity_arity_4_odd",
+    "NonSymmetricMatchgateRankResult",
+    "nonsymmetric_matchgate_rank",
     # Holant evaluation
     "pfaffian",
     "arf_invariant",

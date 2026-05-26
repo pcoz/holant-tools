@@ -22,13 +22,15 @@ See BOUNDED_GENUS.md sibling NON_SYMMETRIC.md for the design + scope statement.
 """
 
 from __future__ import annotations
+import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Sequence, Tuple
+from itertools import combinations, product
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from sympy import Symbol, symbols, expand, sympify
+from sympy import Matrix, Symbol, symbols, expand, sympify
 from sympy.polys.polytools import Poly
 
-from .signatures import SignatureKind
+from .signatures import Signature, SignatureKind
 from .realizability import Subvariety, U, V
 
 
@@ -560,3 +562,201 @@ def realizability_subvariety_non_symmetric(
     proxy = Signature(values=(0,) * (n + 1), kind=sig.kind, name=sig.name or f"<non-sym arity {n}>")
     sv = Subvariety(proxy, even_eqs, odd_eqs, tau=list(tau.values()), is_trivial=False, chart=chart)
     return sv
+
+
+# ---------------------------------------------------------------------------
+# v0.4.0a12: non-symmetric matchgate rank via Hankel-tensor flattenings
+# ---------------------------------------------------------------------------
+#
+# Symmetric matchgate signatures have rank computable via the Hankel matrix:
+# matchgate_rank(sigma) = ceil(Hankel_rank / 2). For NON-symmetric signatures
+# (depending on the full 2^n-bit-string indexing, not just Hamming weight),
+# the natural generalisation is the *multilinear rank* of the 2^n-dim tensor.
+#
+# A non-trivial bipartition A | [n]\A of the n wire positions induces a
+# *flattening matrix* M_A with rows indexed by {0,1}^A and columns indexed
+# by {0,1}^([n]\A): M_A[a_bits, b_bits] = tau(merge(a_bits, b_bits)) where
+# merge places a_bits at positions in A and b_bits at positions in [n]\A.
+#
+# Bravyi 2008 (fermionic Gaussian states / matchgate quantum simulation):
+# for a matchgate state with matchgate rank r, the maximum flattening rank
+# is bounded by 2^r — the "bond dimension" of the underlying free-fermion
+# state. So
+#
+#     max_{A} rank(M_A) <= 2^r
+#         <=>  r >= ceil(log_2(max_flattening_rank)).
+#
+# This gives a LOWER BOUND on the matchgate rank, computable in polynomial
+# time once the signature is given.
+#
+# Honest scope (v0.4.0a12). This module ships the lower-bound computation
+# only. The exact matchgate rank (involving a search for the optimal
+# fermionic Gaussian state representation) is research-grade; the lower
+# bound from flattenings is a useful coordinate in the matchgate viewing
+# frame.
+
+
+@dataclass
+class NonSymmetricMatchgateRankResult:
+    """Result of a non-symmetric matchgate rank computation via flattenings.
+
+    For a non-symmetric (or symmetric) signature tau of arity n, the
+    matchgate rank r satisfies max_A rank(M_A) <= 2^r (Bravyi 2008), so
+    r >= ceil(log_2(max_flattening_rank)). This dataclass holds the
+    per-flattening ranks and the derived lower bound.
+
+    Attributes:
+        arity: signature arity n.
+        flattening_ranks: dict mapping each subset A (as a sorted tuple
+            of positions) to rank(M_A). Only one of {A, [n]\\A} is
+            stored (the smaller-or-lex-earlier one) since rank(M_A) =
+            rank(M_{[n]\\A}^T) is the same.
+        max_flattening_rank: max over all A of rank(M_A).
+        rank_lower_bound: ceil(log_2(max_flattening_rank)). A lower
+            bound on the true matchgate rank.
+        status: "computed" or "zero".
+        notes: free-form.
+    """
+
+    arity: int
+    flattening_ranks: Dict[Tuple[int, ...], int] = field(default_factory=dict)
+    max_flattening_rank: int = 0
+    rank_lower_bound: int = 0
+    status: str = "computed"
+    notes: str = ""
+
+    def __repr__(self) -> str:
+        if self.status == "zero":
+            return f"NonSymmetricMatchgateRankResult(arity={self.arity}, rank=0, zero)"
+        return (
+            f"NonSymmetricMatchgateRankResult(arity={self.arity}, "
+            f"max_flattening_rank={self.max_flattening_rank}, "
+            f"rank_lower_bound={self.rank_lower_bound}, "
+            f"{len(self.flattening_ranks)} flattenings)"
+        )
+
+
+def _signature_to_value_dict(
+    sig: Union[Signature, NonSymmetricSignature],
+) -> Tuple[Dict[BitString, Any], int]:
+    """Normalise either a symmetric `Signature` or a `NonSymmetricSignature`
+    to a `(values_dict, arity)` pair indexed by bit strings of length arity.
+    """
+    if isinstance(sig, NonSymmetricSignature):
+        return dict(sig.values), sig.arity
+    if isinstance(sig, Signature):
+        n = sig.arity
+        values: Dict[BitString, Any] = {}
+        for mask in range(1 << n):
+            b = tuple((mask >> i) & 1 for i in range(n))
+            values[b] = sympify(sig.values[sum(b)])
+        return values, n
+    raise TypeError(
+        f"expected Signature or NonSymmetricSignature, got {type(sig).__name__}"
+    )
+
+
+def _flatten_signature(
+    values: Dict[BitString, Any], arity: int, A: Tuple[int, ...]
+) -> Matrix:
+    """Build the flattening matrix M_A for the given subset A subset of [arity].
+
+    Rows are indexed by {0,1}^|A| (size 2^|A|), columns by {0,1}^(arity - |A|)
+    (size 2^(arity - |A|)). Entry M_A[a_bits, b_bits] = tau(merge(a_bits, b_bits))
+    where merge places a_bits at positions in A and b_bits at the remaining
+    positions, with iteration in ascending bit-vector order.
+    """
+    A_set = set(A)
+    B_positions = [p for p in range(arity) if p not in A_set]
+    rows = []
+    for a_bits in product((0, 1), repeat=len(A)):
+        row = []
+        for b_bits in product((0, 1), repeat=len(B_positions)):
+            full = [0] * arity
+            for idx, p in enumerate(A):
+                full[p] = a_bits[idx]
+            for idx, p in enumerate(B_positions):
+                full[p] = b_bits[idx]
+            row.append(values.get(tuple(full), sympify(0)))
+        rows.append(row)
+    return Matrix(rows)
+
+
+def nonsymmetric_matchgate_rank(
+    sig: Union[Signature, NonSymmetricSignature],
+) -> NonSymmetricMatchgateRankResult:
+    """Compute the non-symmetric matchgate rank lower bound via Hankel-tensor
+    flattenings (v0.4.0a12).
+
+    For each non-trivial bipartition A | [arity]\\A of the wire positions,
+    forms the flattening matrix M_A (rows in {0,1}^|A|, cols in
+    {0,1}^(arity-|A|)) and computes its rank. The maximum over all bipartitions
+    bounds the matchgate rank from below:
+
+        matchgate_rank(sigma) >= ceil(log_2(max_A rank(M_A)))
+
+    via Bravyi's 2008 fermionic-Gaussian-state bond-dimension result.
+
+    Args:
+        sig: either a symmetric `Signature` (converted to non-symmetric on
+            the fly) or a `NonSymmetricSignature`.
+
+    Returns:
+        A `NonSymmetricMatchgateRankResult` with the per-flattening ranks
+        and the derived lower bound on matchgate rank.
+
+    Honest scope. Lower bound only; the exact rank requires a search for
+    the optimal fermionic Gaussian state representation (deferred). For
+    SYMMETRIC signatures, comparison to `matchgate_rank` (the Hankel-based
+    exact rank for symmetric signatures): the two are NOT in general equal
+    -- they measure different quantities. For a symmetric signature with
+    matchgate rank r, max_flattening_rank can be up to 2^r (achieved when
+    the flattening matrix is full-rank), while the symmetric Hankel rank
+    is at most 2r. So the flattening lower bound `ceil(log_2(max_flat))`
+    is comparable to the exact symmetric rank when the flattening
+    saturates Bravyi's bound, but may under-estimate when it does not.
+    """
+    values, n = _signature_to_value_dict(sig)
+
+    if all(sympify(v) == 0 for v in values.values()):
+        return NonSymmetricMatchgateRankResult(
+            arity=n,
+            flattening_ranks={},
+            max_flattening_rank=0,
+            rank_lower_bound=0,
+            status="zero",
+            notes="zero signature",
+        )
+
+    flattening_ranks: Dict[Tuple[int, ...], int] = {}
+    max_rank = 0
+    # Enumerate bipartitions A | [n]\A with 1 <= |A| <= n/2 (the other
+    # half is a transpose; same rank).
+    for k in range(1, n // 2 + 1):
+        for A in combinations(range(n), k):
+            # Skip duplicates from the symmetric case (only when k == n - k)
+            if k == n - k and A > tuple(p for p in range(n) if p not in set(A)):
+                continue
+            M = _flatten_signature(values, n, A)
+            r = M.rank()
+            flattening_ranks[A] = r
+            if r > max_rank:
+                max_rank = r
+
+    if max_rank <= 1:
+        rank_lower_bound = 0 if max_rank == 0 else 1
+    else:
+        rank_lower_bound = math.ceil(math.log2(max_rank))
+
+    return NonSymmetricMatchgateRankResult(
+        arity=n,
+        flattening_ranks=flattening_ranks,
+        max_flattening_rank=max_rank,
+        rank_lower_bound=rank_lower_bound,
+        status="computed",
+        notes=(
+            f"computed via {len(flattening_ranks)} non-trivial bipartitions; "
+            f"max flattening rank = {max_rank}; "
+            f"matchgate rank >= ceil(log_2({max_rank})) = {rank_lower_bound}"
+        ),
+    )
