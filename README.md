@@ -79,7 +79,7 @@ JSON input format (`sigs.json`):
 
 See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation.
 
-## Scope (v0.4.0a3 — current alpha; v0.3.0 is current stable)
+## Scope (v0.4.0a5 — current alpha; v0.3.0 is current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -155,6 +155,8 @@ The v0.3 line extends the realisability theory, formalises a second Holant varia
 - **Solution-equivalence verifier `verify_cpsat_rewrite_equivalence` (v0.4.0a1):** sample feasible solutions on the original and rewritten CP-SAT models, marginalise auxiliaries, and verify that the rewrite preserves the feasible set (and objective values when present) on the original variables. Surfaces `verdict.equivalent: bool` plus a structured reason code in {`equivalent`, `trivial`, `missing_solutions`, `spurious_solutions`, `objective_mismatch`, `enumeration_incomplete`}. The verifier flagged a real `AT_LEAST_K` rewriter bug on its first run (v0.4.0a2 ships the fix).
 - **AT_LEAST_K rewriter fix (v0.4.0a2):** the v0.4.0a0 `_apply_at_least_k_rewrite` used `AddMaxEquality(x_i, m_{i,*})` (bi-directional linking, enforces `sum == K`), where the correct semantics is the one-way implication `m_{i,j} -> x_i`. v0.4.0a2 ships the fix; the verifier confirms equivalence on the canonical 11-solution test case.
 - **Full genus-g Kasteleyn / Galluccio–Loebl pipeline (v0.4.0a3):** the genus-1 and genus-2 branches of `kasteleyn_orient_genus_g` are now implemented end-to-end. New module `holant_tools.genus` — `genus_from_rotation_system`, `homology_generators`, `symplectic_basis` (with direction-aware walk-intersection fallback for $g \geq 2$), `poincare_dual_cocycle_linear_system`, `poincare_dual_cocycle_general`, `direction_aware_intersection_walks`. The pipeline `rotation_system → genus → symplectic basis → PD cocycles → base orientation + spin-structure twists → holant_genus_g` reproduces the perfect-matching count exactly on the 4×4 torus (272) and the Petersen graph on Σ_2 (6). Four novel techniques documented at `docs/insights-and-techniques.md` §§2.5–2.8.
+- **Basis-aware matchgate rank (v0.4.0a4):** the parity-split rank-≤-2 theorem for symmetric signatures is now in the public package. `basis_aware_matchgate_rank` (single signature) and `configuration_basis_aware_matchgate_rank` (configuration level) plus hand-buildable corruption-detection verifiers. For symmetric inputs, the basis-aware rank is provably in {0, 1, 2}; rank=2 constructions are explicit via the parity-split. Closes the §3.5 doc loop (was previously pointing at code in the private research repo). See `docs/insights-and-techniques.md` §3.5.
+- **Dart-chain intersection — degree-3-vertex blindspot fixed (v0.4.0a5):** the v0.4.0a3 walks-formula intersection had a hidden blindspot at degree-3 vertices (its "Rule 2: 4-dart alternation" requires 4 distinct rotation positions). Stress-testing on 200 random rotation systems across K_5, K_{3,3}, K_7, K_8, Heawood found 167/200 (83.5%) `degenerate` cases. v0.4.0a5 ships `dart_chain_intersection`, a passage-arc cyclic-interleaving formula that handles shared darts correctly and works at all vertex degrees. Same stress test now gives 200/200 non-degenerate. `symplectic_basis` (g≥2) uses the dart-chain primitive internally; the genus-g Kasteleyn pipeline is now correct by construction on arbitrary rotation systems. See `docs/insights-and-techniques.md` §2.7.
 
 ### The polymorphic four-coordinate apparatus — what lifts and what doesn't
 
@@ -249,7 +251,7 @@ pip install -e .
 python tests/test_holant_tools.py
 ```
 
-248 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow + rostering + MDM domain modules + CP-SAT rewriter + solution-equivalence verifier + AT_LEAST_K fix + full genus-g Kasteleyn pipeline).
+269 tests across all subsystems (signatures, realizability, intersection, SRP solver, Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-4 identities, hardness screening, Kasteleyn orientation, free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel + polynomial-time Hungarian + Edmonds blossom + polymorphic multilinear evaluator + weighted scheduling compiler + end-to-end min-cost schedule + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions + network_flow + rostering + MDM domain modules + CP-SAT rewriter + solution-equivalence verifier + AT_LEAST_K fix + full genus-g Kasteleyn pipeline + basis-aware matchgate rank + dart-chain intersection).
 
 ## License
 
