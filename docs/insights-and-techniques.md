@@ -315,30 +315,42 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **References.** Cimasoni 2012 (the dart-based formula, which side-steps the obstruction by construction). Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). For the algebraic-topology background: Hatcher, *Algebraic Topology*, §3.3 (intersection pairing on orientable surfaces).
 
-### 2.7 🟢 Direction-aware intersection on walks (resolves §2.6 obstruction)
+### 2.7 🟡 Direction-aware intersection on walks — failure modes and diagnostic
 
-> **Setting.** §2.6 documents an algorithmic obstruction: edge-set cycle representations cannot support a Z/2-bilinear *and* direction-sensitive intersection form. The standard literature route is dart-based representations; this entry gives a more lightweight resolution that still uses vertex-walk cycle representations.
+> **Setting.** §2.6 documents an algorithmic obstruction: edge-set cycle representations cannot support a Z/2-bilinear *and* direction-sensitive intersection form. The standard literature route is dart-based representations; this entry covers a *lightweight* walk-language attempt at the same job, together with the empirical finding that the lightweight version is incomplete.
 >
-> **Approach.** Represent each cycle as a directed closed walk $(v_0, v_1, \ldots, v_k, v_0)$ — equivalently, an ordered list of darts. The mod-2 intersection number $\langle \alpha, \beta \rangle$ between two walks is:
+> **The walk-language formula.** Represent each cycle as a directed closed walk $(v_0, v_1, \ldots, v_k, v_0)$ — equivalently, an ordered list of darts. The mod-2 intersection number $\langle \alpha, \beta \rangle$ between two walks is:
 >
 > 1. **Shared edges (direction-sensitive).** For each edge $e = \{u, v\}$ traversed by both walks, contribute
 > $$\delta(e) = \begin{cases} 1 & \text{if $\alpha$ and $\beta$ traverse $e$ in opposite directions (transverse crossing)} \\ 0 & \text{if they traverse $e$ in the same direction (tangent)} \end{cases}$$
-> Direction is determined by walk order: if $(u, v)$ appears as a dart in $\alpha$'s walk, then $\alpha$ traverses $e$ from $u$ to $v$; if $(v, u)$ appears, the other way.
->
 > 2. **Other shared vertices.** For each vertex visited by both walks but not adjacent to any shared edge, compute the standard 4-dart alternation in the rotation order.
 >
 > Sum mod 2.
 >
-> **Key empirical fact.** On the Petersen graph's canonical genus-2 cellular embedding (V=10, E=15, F=3), the four homology generators returned by the spanning-tree-of-primal $+$ spanning-tree-of-dual extraction all share the edge $\{0, 5\}$. Under the symmetric (direction-blind) intersection formula §2.6, the intersection matrix on these four cycles is **all zeros** — even though the cycles span $H_1(\Sigma_2; \mathbf{Z}/2)$. Under the direction-aware walk-based formula, the intersection matrix is
-> $$\begin{pmatrix} 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}$$
-> — already in canonical symplectic form. **No Gauss–Jordan is required**; the canonical homology extraction yields a symplectic basis directly under the direction-aware intersection.
+> **Initial observation that led to a conjecture.** On 3×3 torus (g=1), 4×4 torus (g=1), and Petersen $\Sigma_2$ (g=2), the canonical homology generators returned by the spanning-tree-of-primal $+$ spanning-tree-of-dual extraction yield a direction-aware intersection matrix already in canonical symplectic form — *no Gauss–Jordan needed*. Petersen $\Sigma_2$ was the most striking: the four canonical cycles all share the edge $\{0,5\}$; the symmetric (direction-blind) formula gives all zeros, while the direction-aware formula recovers
+> $$\begin{pmatrix} 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}.$$
+> This tempted a "canonical extraction is symplectic-friendly" conjecture.
 >
-> **What's novel.** Two pieces:
+> **Empirical finding (conjecture refuted).** Stress-tested on 200 random rotation systems across K_5, K_{3,3}, K_7, K_8, and the Heawood graph. Result:
 >
-> 1. The specific formula (shared-edges-direction-sensitive + alternation-elsewhere) is a simplified combinatorial implementation of the dart-based intersection in Cimasoni 2012, expressed entirely in walk-language without an explicit dart algebra. This formulation appears to be novel as written; the result is consistent with Cimasoni 2012's dart-based theory.
-> 2. The empirical observation that the *canonical* homology generators from spanning-tree-based extraction *are* a symplectic basis under direction-aware intersection on the graphs tested (3×3 torus, 4×4 torus, Petersen $\Sigma_2$). This obviates the symplectic Gauss–Jordan step in practice on small examples; the algorithm just needs to verify the matrix is in canonical form and proceed. Whether this is a general phenomenon vs a small-graph coincidence is open; the natural conjecture is that the standard BFS-spanning-tree extraction is "symplectic-friendly" but a counterexample on larger graphs would be informative.
+> | classification | count |
+> |---|---|
+> | `symplectic_canonical` | 3 (1.5%) — all K_5 g=1, where the conjecture is **vacuous** since at g=1 any non-degenerate symmetric form on $(\mathbb{Z}/2)^2$ is forced to $[[0,1],[1,0]]$ |
+> | `full_rank_non_canonical` | 30 (15%) — basis spans H_1 but matrix needs Gauss–Jordan |
+> | `degenerate` | 167 (83.5%) — direction-aware intersection matrix is rank-deficient |
 >
-> **Honest scope.** The walk representation requires propagating directions through any cycle-XOR operations. If a Gauss–Jordan step is needed (because the canonical basis happens not to be symplectic for some graph), the cycle XOR over edge sets loses direction information. The resolution is then either (a) re-walking the XOR result with a deterministic direction-choice rule, or (b) switching to the full dart-chain representation as in §2.6. Neither is implemented here because the empirical fact above means it has not been needed on tested cases.
+> The 3×3 torus / 4×4 torus / Petersen Σ_2 successes were small-sample coincidences, not a general phenomenon. **The canonical extraction is generically *not* symplectic-friendly** under the walk-language intersection.
+>
+> **What's novel (the actual contribution).** Two diagnostic facts, both negative:
+>
+> 1. The walk-language intersection formula is a *plausible-looking but incomplete* combinatorial implementation of the dart-based intersection in Cimasoni 2012. The "Rule 2: 4-dart alternation in rotation order" requires 4 distinct rotation positions and cannot trigger at degree-3 vertices (which only have 3 positions). On graphs with many degree-3 vertices (K_{3,3} entirely; Heawood entirely; K_5 partially), the formula loses contributions and the intersection matrix systematically under-counts. The 167/200 degenerate cases are largely this artifact.
+> 2. By corollary: a working genus-≥2 Kasteleyn pipeline *cannot* rely on "canonical extraction is symplectic under direction-aware walks." The current `symplectic_basis` in v0.4.0a3 has Gauss–Jordan and search fallbacks for this case; the stress-test shows those fallbacks are not optional — they will be the typical execution path on graphs not specifically chosen to make the lightweight intersection succeed.
+>
+> Both facts are honest empirical results about where a lightweight implementation breaks; the Cimasoni 2012 dart-chain (signed-dart) representation is the route that avoids them.
+>
+> **Honest scope.** The walk representation also requires propagating directions through cycle-XOR operations. If a Gauss–Jordan step is needed, the cycle XOR over edge sets loses direction information. The resolution is either (a) re-walking the XOR result with a deterministic direction-choice rule, or (b) switching to the full dart-chain representation as in §2.6. The empirical stress-test makes (b) the more likely correct path; (a) is a patch that doesn't address the degree-3 vertex blindspot.
+>
+> **Stress-test reproducibility.** The exact stress-test (200 random rotation systems × 5 graphs × the classification logic) lives at `tools/stress_test_symplectic_conjecture.py` in the admissibility-geometry research repository.
 >
 > **Where.** `holant_tools/genus.py::direction_aware_intersection_walks`. Shipped in v0.4.0a3.
 >
