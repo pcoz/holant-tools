@@ -16,6 +16,7 @@ from holant_tools.planar_pfaffian import (
     fast_planar_pfaffian_top_level,
     fast_planar_pfaffian_recursive,
     fast_planar_pfaffian_sparse,
+    exact_planar_pfaffian,
 )
 
 
@@ -216,6 +217,75 @@ def test_sparse_klein_accepts_numpy_input():
     K_np = np.array([[float(K[i, j]) for j in range(K.shape[1])] for i in range(K.shape[0])])
     pf_klein = abs(fast_planar_pfaffian_sparse(K_np, verts, edges))
     assert pf_klein == 6728
+
+
+def test_exact_planar_pfaffian_4x4():
+    """Exact CRT path: matches sympy Parlett-Reid on 4x4 grid."""
+    verts, edges, rot = _build_planar_grid(4)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = abs(int(pfaffian(K)))
+    pf_exact = abs(exact_planar_pfaffian(K))
+    assert pf_pr == pf_exact == 36
+
+
+def test_exact_planar_pfaffian_8x8():
+    """Exact CRT path: 8x8 grid, PM = 12,988,816."""
+    verts, edges, rot = _build_planar_grid(8)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_pr = abs(int(pfaffian(K)))
+    pf_exact = abs(exact_planar_pfaffian(K))
+    assert pf_pr == pf_exact == 12988816
+
+
+def test_exact_planar_pfaffian_10x10():
+    """Exact CRT path: 10x10 grid, PM = 258,584,046,368."""
+    verts, edges, rot = _build_planar_grid(10)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_exact = abs(exact_planar_pfaffian(K))
+    assert pf_exact == 258584046368
+
+
+def test_exact_planar_pfaffian_beyond_float_wall_12x12():
+    """Exact CRT path: 12x12 grid where float64 Klein gives the wrong answer.
+    Exact PM count = 53,060,477,521,960,000."""
+    verts, edges, rot = _build_planar_grid(12)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_exact = abs(exact_planar_pfaffian(K))
+    assert pf_exact == 53060477521960000
+
+
+def test_exact_planar_pfaffian_beyond_float_wall_14x14():
+    """Exact CRT path: 14x14 grid, PM ~ 10^23 (way beyond float64)."""
+    verts, edges, rot = _build_planar_grid(14)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_exact = abs(exact_planar_pfaffian(K))
+    assert pf_exact == 112202208776036178000000
+
+
+def test_exact_planar_pfaffian_16x16():
+    """Exact CRT path: 16x16 grid, PM ~ 2.4 * 10^30 (well beyond float64)."""
+    verts, edges, rot = _build_planar_grid(16)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_exact = abs(exact_planar_pfaffian(K))
+    assert pf_exact == 2444888770250892795802079170816
+
+
+def test_exact_planar_pfaffian_odd_returns_zero():
+    """Exact CRT path on odd-order grids: 0 perfect matchings."""
+    verts, edges, rot = _build_planar_grid(5)
+    K = kasteleyn_orient(verts, edges, rot)
+    pf_exact = exact_planar_pfaffian(K)
+    assert pf_exact == 0
+
+
+def test_exact_planar_pfaffian_custom_primes():
+    """User can supply custom primes."""
+    verts, edges, rot = _build_planar_grid(6)
+    K = kasteleyn_orient(verts, edges, rot)
+    # Use small primes (will need more of them to span the answer)
+    custom = [1000003, 1000033, 1000037, 1000039, 1000081]
+    pf_exact = abs(exact_planar_pfaffian(K, primes=custom))
+    assert pf_exact == 6728
 
 
 def test_top_level_falls_back_when_separator_engulfs_graph():

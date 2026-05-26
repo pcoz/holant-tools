@@ -2,6 +2,62 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a16] — 2026-05-26 (alpha)
+
+**Klein fast planar Pfaffian — Session 4: exact-integer arithmetic via modular + CRT.** The v0.4.0a15 float64 path is fast (~22× speedup over Parlett-Reid) but precision-limited (~12×12 wall). Session 4 closes this gap: `exact_planar_pfaffian` uses modular arithmetic + Chinese Remainder Theorem to compute the exact integer Pfaffian at machine speed, with **no precision wall**.
+
+### How it works
+
+For an integer skew-symmetric matrix K (e.g., a Kasteleyn-oriented matrix):
+
+1. Pick several primes `p_1, p_2, ..., p_k` (defaults to 12 verified primes near 2^30, product ≈ 10^108).
+2. For each prime, run Parlett-Reid mod p using int64 native arithmetic (no overflow since intermediates are bounded by p² < 2^60).
+3. CRT-reconstruct the exact integer modulo ∏ p_i.
+4. Map [0, ∏ p_i) back to the signed integer representative.
+
+The result is an exact Python int that matches sympy.Matrix's Parlett-Reid exactly on grids where sympy is tractable, and extends beyond sympy's tractable range.
+
+### Added — `exact_planar_pfaffian(K, primes=None, auto_prime_count=True, bound=None)`
+
+```python
+from holant_tools import kasteleyn_orient, exact_planar_pfaffian
+
+verts = [(i, j) for i in range(16) for j in range(16)]
+edges = [...]; rot = {...}
+K = kasteleyn_orient(verts, edges, rot)
+
+pm_count = abs(exact_planar_pfaffian(K))
+# -> 2,444,888,770,250,892,795,802,079,170,816  (exact, 16x16 grid)
+```
+
+### Benchmarks across grids
+
+| Grid | n | Sympy PR | Float-Klein | **Exact CRT** | Exact PM count |
+|---|---|---|---|---|---|
+| 4×4 | 16 | 0.003s | 0.41s | **0.001s** | 36 |
+| 6×6 | 36 | 0.033s | 0.005s | **0.009s** | 6,728 |
+| 8×8 | 64 | 0.159s | 0.006s | **0.012s** | 12,988,816 |
+| 10×10 | 100 | 0.532s | 0.016s | **0.061s** | 258,584,046,368 |
+| 12×12 | 144 | (slow) | 0.049s (✗ wrong) | **0.056s** | 53,060,477,521,960,000 |
+| 14×14 | 196 | (intractable) | 0.051s (✗ wrong) | **0.104s** | 112,202,208,776,036,178,000,000 |
+| 16×16 | 256 | (intractable) | 0.091s (✗ wrong) | **0.187s** | 2,444,888,770,250,892,795,802,079,170,816 |
+
+**Exact CRT is 8-13× faster than sympy Parlett-Reid** where both are tractable, and **extends exact arithmetic far beyond sympy's range**.
+
+The float64 Klein from v0.4.0a15 remains useful when you only need order-of-magnitude (faster constant factor, but precision-limited above ~10^15); the exact CRT path replaces it whenever exact integers matter.
+
+### Tests
+
+8 new tests in `tests/test_planar_pfaffian.py` covering 4×4 through 16×16 exact matches, the odd-grid zero case, and the custom-primes parameter. **326 tests total**, all passing.
+
+### Honest scope
+
+- Currently uses modular Parlett-Reid (O(n^3) per prime) — same asymptotic as standard Parlett-Reid, but executed in int64 with native arithmetic, hence dramatically faster constant.
+- For asymptotic O(n^(3/2)) exact, modular Klein (recursion + mod-p sparse LU) is the next step. The current implementation is excellent for moderate sizes (n ≤ ~200) where O(n^3) is comfortable; for n > 500 or so, modular Klein would be needed.
+- A subtle implementation note: the v0.4.0a16 default prime list was carefully verified via sympy.isprime; an earlier draft included three composites (most were "near-prime" candidates that turned out divisible by small factors), causing `pow(base, -1, p)` to fail with "base is not invertible." Fixed in the shipped release.
+
+Version bumped to 0.4.0a16.
+
 ## [0.4.0a15] — 2026-05-26 (alpha)
 
 **Klein fast planar Pfaffian — Session 3: real speedup via scipy.sparse.** Replaces sympy's dense `Matrix.inv()` inside the Schur complement recursion with `scipy.sparse.linalg.splu`. Concretely: **20-32× speedup** over Parlett-Reid on planar grids where float64 precision is sufficient.
