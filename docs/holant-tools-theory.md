@@ -242,7 +242,7 @@ The (δ) kernel arc is structurally complete: every planar matchgate Holant netw
 - Encoding-selection diagnostic layer + optional CP-SAT integration (`holant_tools.diagnostic` and `holant_tools.diagnostic_cpsat`). Per-constraint matchgate-rank + monolithic/time-slot/hybrid encoding recommendation. CP-SAT extraction for seven common call patterns.
 - Pattern-rewriting transformer (`rewrite_to_time_slot`, `rewrite_constraints`). Structural blueprint for time-slot rewrites of AT_MOST_K / EXACT_K / AT_LEAST_K / SUM_EQ / ALL_DIFFERENT; all rewritten constraints rank-1 by construction.
 
-**v0.4 line ships (v0.4.0a0–a10):**
+**v0.4 line ships (v0.4.0a0–a11):**
 
 - `rewrite_cpsat_model` (v0.4.0a0): materialises the v0.3.0a6 rewrite blueprint into a runnable CP-SAT model with an explicit `helped: bool` signal.
 - `verify_cpsat_rewrite_equivalence` (v0.4.0a1): sample-based solution-equivalence verifier on the original variables, with auxiliaries marginalised. Flagged a real `AT_LEAST_K` rewriter bug on its first run.
@@ -255,6 +255,7 @@ The (δ) kernel arc is structurally complete: every planar matchgate Holant netw
 - Vacuousness correction for v0.3.0a2 weight-1 augmented identity at odd arity (v0.4.0a8): the same-parity-pair constraint (both weight-1 and weight-(n−1) need to be odd, requiring n even) means the v0.3.0a2 identity is *vacuous* on the strict odd-parity branch at n = 5, 7, 9, ... Subvariety builder now only adds it at even arities (where it is meaningful). Docs at §1.5 updated.
 - ALL_DIFFERENT with single-variable affine expressions (v0.4.0a9): extends v0.4.0a6's plain-variable rewriter to `AddAllDifferent([c_i * x_i + b_i for i in range(n)])`. Channelling generalises to `sum_v v * m_{i,v} == c_i * x_i + b_i`. Multi-variable expressions (e.g., `x + y`) still pass through.
 - Augmented Plücker redundancy sharpening (v0.4.0a10): a Jacobian-rank check confirms that the v0.3.0a2 weight-1 augmented identity is *linearly dependent on the standard 4-term Plücker enumeration* at arity 6 (and by the same reasoning at all arities n ≥ 6 even). The augmented identity is essential only at arity 4 (where the standard Plücker enumeration is empty). Documentation-only release; no code changes. See `docs/insights-and-techniques.md` §1.5.
+- Explicit Cai–Lu Form 1/2/3 decomposition for symmetric matchgate signatures (v0.4.0a11): closes the v0.1.5 deferred gap. `matchgate_form_decomposition(sigma)` returns the closed-form expansion σ_k = Σ_j P_j(k) ξ_j^k as a `FormDecomposition` with per-root forms classified Form_1 / Form_2 / Form_3. Handles single-root, multi-root distinct, repeated-root (polynomial-in-k), and zero-root cases; reports `Form_3_degenerate` for Kronecker-delta-like signatures (root at infinity, out of the sum-of-finite-exponentials scope). 12 new tests, 292 total.
 
 **v0.5+ roadmap (selected):**
 

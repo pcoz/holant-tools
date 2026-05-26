@@ -248,6 +248,314 @@ def matchgate_rank(sigma: Signature, max_rank: Optional[int] = None) -> Matchgat
 
 
 # ---------------------------------------------------------------------------
+# v0.4.0a11: explicit Cai-Lu Form 1 / 2 / 3 decomposition
+# ---------------------------------------------------------------------------
+#
+# matchgate_rank returns the rank and the minimal recurrence; the explicit
+# decomposition into (root, polynomial-in-k) pairs was deferred since v0.1.5.
+# This section closes that gap.
+#
+# For a symmetric signature sigma satisfying a minimal linear recurrence of
+# order h with characteristic polynomial p(x), let p(x) factor as
+#     p(x) = c_h * prod_j (x - xi_j)^{m_j}
+# where xi_1, ..., xi_d are the distinct roots and m_1 + ... + m_d = h.
+# Then sigma admits the closed-form expansion
+#     sigma_k = sum_j P_j(k) * xi_j^k
+# where each P_j(k) = sum_{l=0}^{m_j - 1} c_{j,l} * k^l is a polynomial of
+# degree at most m_j - 1, determined uniquely by the first h initial values.
+#
+# Cai-Lu classification (per component):
+#   Form 1: distinct non-zero roots (P_j constant, xi_j != 0).
+#   Form 2: repeated non-zero root (m_j >= 2, xi_j != 0; P_j non-constant).
+#   Form 3: root at zero (xi_j = 0; the contribution is only at k = 0,
+#     since 0^k = 0 for k >= 1 and 0^0 = 1 in sympy's convention).
+# An aggregate signature may have multiple components of mixed forms.
+
+
+@dataclass
+class FormDecomposition:
+    """Explicit decomposition of a symmetric signature into root-power atoms.
+
+    For a signature sigma of matchgate rank r with minimal recurrence of
+    order h = hankel_rank, the decomposition is
+
+        sigma_k = sum_j P_j(k) * xi_j^k
+
+    where xi_j are the distinct roots of the characteristic polynomial and
+    P_j is a polynomial of degree (multiplicity_j - 1).
+
+    Attributes:
+        rank: matchgate rank (= ceil(hankel_rank / 2)).
+        hankel_rank: rank of the Hankel matrix (= recurrence order).
+        roots: tuple of distinct roots (sympy expressions).
+        multiplicities: tuple of multiplicities parallel to roots.
+        polynomial_coefficients: tuple of tuples. For root xi_j with
+            multiplicity m_j, the polynomial P_j(k) = c_{j,0} + c_{j,1}*k
+            + ... + c_{j,m_j-1}*k^{m_j-1} is encoded as a length-m_j tuple.
+        forms: tuple of per-component Cai-Lu Form labels, one per root.
+            Each is "Form_1" (m=1, xi != 0), "Form_2" (m>=2, xi != 0),
+            or "Form_3" (xi == 0).
+        overall_form: aggregate label. "Form_1" if all components are
+            Form_1; "Form_2" if all non-Form_3 components are Form_2;
+            "Form_3" if any component is Form_3 (including degenerate
+            cases like rank 0); "mixed" otherwise.
+        reconstruction_check: True iff sum_j P_j(k) * xi_j^k = sigma_k
+            holds at all available k in the signature.
+        notes: free-form explanation.
+    """
+
+    rank: int
+    hankel_rank: int
+    roots: Tuple = ()
+    multiplicities: Tuple[int, ...] = ()
+    polynomial_coefficients: Tuple[Tuple, ...] = ()
+    forms: Tuple[str, ...] = ()
+    overall_form: str = "zero"
+    reconstruction_check: bool = True
+    notes: str = ""
+
+    def __repr__(self) -> str:
+        if self.overall_form == "zero":
+            return f"FormDecomposition(rank=0, zero signature)"
+        n_components = len(self.roots)
+        return (
+            f"FormDecomposition(rank={self.rank}, hankel_rank={self.hankel_rank}, "
+            f"overall_form={self.overall_form}, {n_components} component(s), "
+            f"roots={self.roots}, multiplicities={self.multiplicities}, "
+            f"check={'OK' if self.reconstruction_check else 'FAIL'})"
+        )
+
+
+def matchgate_form_decomposition(
+    sigma: Signature,
+    rank_result: Optional[MatchgateRankResult] = None,
+) -> FormDecomposition:
+    """Compute the explicit Cai-Lu Form decomposition of a symmetric signature.
+
+    Closes the v0.1.5 deferred gap: matchgate_rank returns the rank and
+    minimal recurrence, but the explicit (root, polynomial-in-k) atoms
+    were not extracted. This function does that extraction.
+
+    Algorithm:
+      1. Compute matchgate_rank if not provided.
+      2. Build the characteristic polynomial from the minimal recurrence.
+      3. Factor it via sympy.roots to get {root: multiplicity}.
+      4. For each root xi_j with multiplicity m_j, set up unknowns
+         c_{j,0}, ..., c_{j,m_j-1} for the polynomial P_j(k).
+      5. Solve the linear system sigma_k = sum_j P_j(k) * xi_j^k for
+         k = 0, 1, ..., h-1 (h equations in h unknowns).
+      6. Classify each root by its (multiplicity, value-vs-zero) pair.
+      7. Verify reconstruction on all available signature values.
+
+    Args:
+        sigma: a symmetric Signature.
+        rank_result: optional precomputed MatchgateRankResult. If None,
+            matchgate_rank(sigma) is called.
+
+    Returns:
+        FormDecomposition with the per-root polynomial-in-k atoms.
+
+    Raises:
+        TypeError if sigma is not a Signature.
+        ValueError if matchgate_rank returns a non-computed status (e.g.,
+            exceeds_max or underdetermined).
+    """
+    from sympy import Symbol, roots, expand, simplify, linsolve, sympify
+
+    if not isinstance(sigma, Signature):
+        raise TypeError(
+            f"matchgate_form_decomposition expects a Signature, "
+            f"got {type(sigma).__name__}"
+        )
+
+    if rank_result is None:
+        rank_result = matchgate_rank(sigma)
+
+    # Zero signature
+    if rank_result.status == "zero":
+        return FormDecomposition(
+            rank=0, hankel_rank=0,
+            overall_form="zero",
+            notes="zero signature",
+        )
+
+    if rank_result.status != "computed":
+        raise ValueError(
+            f"cannot decompose: rank status is {rank_result.status!r}; "
+            f"recurrence is not recoverable."
+        )
+
+    h = rank_result.hankel_rank
+    if h == 0 or h is None:
+        return FormDecomposition(
+            rank=rank_result.rank, hankel_rank=0,
+            overall_form="zero",
+            notes="trivial recurrence",
+        )
+
+    # Choose a null-space vector of the Hankel matrix with non-zero leading
+    # coefficient. For short signatures (L < 2h+1) the null space has
+    # dimension > 1, and matchgate_rank may have picked a degenerate
+    # recurrence (one with leading c_h = 0, corresponding to a polynomial
+    # of degree < h). Such a recurrence is "valid" on the short sequence
+    # but does not represent the minimal recurrence on the full sequence
+    # extension. We re-select the null-space basis vector with the
+    # largest non-zero index = h to get the proper minimal recurrence's
+    # characteristic polynomial.
+    H_min = hankel_matrix(sigma.values, k=h)
+    ns = H_min.nullspace()
+    chosen_rec = None
+    for v in ns:
+        coeffs = [v[i] for i in range(v.shape[0])]
+        if coeffs[h] != 0:
+            chosen_rec = tuple(coeffs)
+            break
+    if chosen_rec is None:
+        # No null-space vector with non-zero leading coefficient at position h.
+        # This is the "degenerate Form 3" case: the recurrence's characteristic
+        # polynomial has degree < h, corresponding to one or more "roots at
+        # infinity" (Cai-Lu Form 3 with Kronecker-delta structure). The
+        # signature is supported on isolated indices and does not admit a
+        # sum-of-finite-exponentials decomposition. Report it explicitly.
+        return FormDecomposition(
+            rank=rank_result.rank, hankel_rank=h,
+            overall_form="Form_3_degenerate",
+            reconstruction_check=False,
+            notes=(
+                f"degenerate Form 3 (Cai-Lu root-at-infinity case): the "
+                f"signature has Hankel rank {h} but no minimal recurrence "
+                f"with non-zero leading coefficient at index {h}. The "
+                f"characteristic polynomial degenerates (one or more roots "
+                f"at infinity), so the sum-of-finite-exponentials "
+                f"decomposition does not apply. Signatures with this "
+                f"structure are typically supported on isolated indices "
+                f"(e.g., delta_k = Kronecker-delta-like) and require an "
+                f"extension to the (xi, polynomial(k)) framework with "
+                f"Kronecker atoms (deferred to a future iteration)."
+            ),
+        )
+
+    # Build characteristic polynomial: p(x) = sum_i c_i * x^i
+    x = Symbol("_x_form_decomp", commutative=True)
+    char_poly = sum(sympify(chosen_rec[i]) * x**i for i in range(len(chosen_rec)))
+    char_poly = expand(char_poly)
+
+    # Factor over algebraic closure of Q (sympy.roots over rationals returns
+    # rational/algebraic roots when possible; CRootOf for others).
+    roots_dict = roots(char_poly, x)
+    sum_mults = sum(roots_dict.values()) if roots_dict else 0
+    if sum_mults != h:
+        # sympy could not factor fully into closed-form roots. This can
+        # happen for high-degree polynomials with no rational/quadratic
+        # factorisations. We fall back to a numerical or CRootOf-based
+        # path in future work; for now, report the limitation.
+        return FormDecomposition(
+            rank=rank_result.rank, hankel_rank=h,
+            overall_form="mixed",
+            reconstruction_check=False,
+            notes=(
+                f"characteristic polynomial of degree {h} did not factor "
+                f"fully into closed-form roots over Q-bar via sympy.roots "
+                f"(found {sum_mults} of {h} expected). Higher-degree "
+                f"signatures with irrational roots may need CRootOf-based "
+                f"handling; deferred."
+            ),
+        )
+
+    distinct_roots = tuple(roots_dict.keys())
+    multiplicities = tuple(roots_dict[r] for r in distinct_roots)
+
+    # Set up linear system for polynomial coefficients
+    coef_syms: List[List] = []
+    for j, _ in enumerate(distinct_roots):
+        m_j = multiplicities[j]
+        coef_syms.append([Symbol(f"_c_form_{j}_{l}") for l in range(m_j)])
+
+    def evaluate_at(k_val):
+        """sum_j P_j(k_val) * xi_j^k_val for given k_val."""
+        total = sympify(0)
+        for j, xi in enumerate(distinct_roots):
+            m_j = multiplicities[j]
+            for l in range(m_j):
+                if xi == 0:
+                    # xi^k_val = 1 if k_val == 0 else 0 (sympy convention).
+                    # Combined with k_val^l: at k_val = 0, contributes 1*0^l
+                    # which is 1 if l = 0 else 0. At k_val > 0, xi^k_val = 0.
+                    if k_val == 0 and l == 0:
+                        total += coef_syms[j][l]
+                else:
+                    if k_val == 0 and l > 0:
+                        # k_val^l = 0 for l > 0, k_val = 0; contributes 0
+                        continue
+                    total += (
+                        coef_syms[j][l]
+                        * sympify(k_val) ** l
+                        * sympify(xi) ** k_val
+                    )
+        return total
+
+    all_syms = [s for sublist in coef_syms for s in sublist]
+    eqs = [evaluate_at(k) - sympify(sigma.values[k]) for k in range(h)]
+    sol_set = linsolve(eqs, all_syms)
+    if not sol_set:
+        raise RuntimeError(
+            f"linsolve failed to find coefficients for the form decomposition; "
+            f"this is likely a sympy regression or a degenerate case not yet "
+            f"handled."
+        )
+    sol = next(iter(sol_set))
+    sub_dict = dict(zip(all_syms, sol))
+
+    polynomial_coefficients = tuple(
+        tuple(sub_dict[coef_syms[j][l]] for l in range(multiplicities[j]))
+        for j in range(len(distinct_roots))
+    )
+
+    # Classify per-component
+    forms = tuple(
+        "Form_3" if r == 0 else ("Form_2" if m >= 2 else "Form_1")
+        for r, m in zip(distinct_roots, multiplicities)
+    )
+
+    # Aggregate classification
+    form_set = set(forms)
+    if form_set == {"Form_1"}:
+        overall = "Form_1"
+    elif form_set == {"Form_2"}:
+        overall = "Form_2"
+    elif form_set == {"Form_3"}:
+        overall = "Form_3"
+    elif form_set == {"Form_1", "Form_2"}:
+        overall = "Form_2"  # generalised: any non-trivial repeated root
+    else:
+        overall = "mixed"
+
+    # Verify reconstruction at all available k
+    ok = True
+    for k in range(len(sigma.values)):
+        recon = evaluate_at(k).subs(sub_dict)
+        if simplify(recon - sympify(sigma.values[k])) != 0:
+            ok = False
+            break
+
+    return FormDecomposition(
+        rank=rank_result.rank,
+        hankel_rank=h,
+        roots=distinct_roots,
+        multiplicities=multiplicities,
+        polynomial_coefficients=polynomial_coefficients,
+        forms=forms,
+        overall_form=overall,
+        reconstruction_check=ok,
+        notes=(
+            f"decomposition: sigma_k = sum_j P_j(k) * xi_j^k with "
+            f"{len(distinct_roots)} distinct root(s), multiplicities "
+            f"{multiplicities}, forms {forms}"
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
 # v0.2.0a7: tropical matchgate rank
 # ---------------------------------------------------------------------------
 #

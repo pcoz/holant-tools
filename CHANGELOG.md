@@ -2,6 +2,49 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a11] — 2026-05-26 (alpha)
+
+**Explicit Cai–Lu Form 1 / 2 / 3 decomposition for symmetric matchgate signatures.** Closes the v0.1.5 deferred gap: `matchgate_rank` returned the rank and the minimal recurrence, but the explicit `(root, polynomial-in-k)` decomposition into Form-1/2/3 atoms was a documented follow-up. v0.4.0a11 ships it.
+
+### The mathematics
+
+For a symmetric signature σ of matchgate rank r with minimal recurrence of order h = `hankel_rank`, the new function `matchgate_form_decomposition(sigma)` produces the closed-form expansion
+
+    sigma_k = sum_j P_j(k) * xi_j^k
+
+where ξ_j are the distinct roots of the characteristic polynomial of the minimal recurrence and P_j is a polynomial of degree (multiplicity_j − 1). The Cai–Lu classification per component:
+- **Form 1**: multiplicity 1, non-zero root (P_j constant).
+- **Form 2**: multiplicity ≥ 2, non-zero root (P_j is a non-trivial polynomial in k).
+- **Form 3**: root at zero (contribution only at k = 0).
+
+Plus a special status `Form_3_degenerate` for signatures with Kronecker-delta-like structure (root at infinity) — e.g., `AND_3 = (0, 0, 0, 1)` — where the sum-of-finite-exponentials framework doesn't apply. These are reported gracefully with `reconstruction_check=False` and a clear note.
+
+### Added
+
+- `FormDecomposition` dataclass: `rank`, `hankel_rank`, `roots`, `multiplicities`, `polynomial_coefficients` (per-root tuples), `forms` (per-root labels), `overall_form` (aggregate label), `reconstruction_check` (verification flag).
+- `matchgate_form_decomposition(sigma, rank_result=None)`: top-level entry point. Optionally accepts a precomputed `MatchgateRankResult` to avoid recomputation.
+
+### Worked examples
+
+| Signature | Result |
+|---|---|
+| EQ_2 = (1, 0, 1) | Form_1, roots {1, -1}, coefs ({1/2}, {1/2}). σ_k = (1+(-1)^k)/2 |
+| OR_3 = (0, 1, 1, 1) | mixed (Form_1 + Form_3), roots {1, 0}, coefs ({1}, {-1}). σ_k = 1^k - δ_{k,0} |
+| Fibonacci = (1, 1, 2, 3, 5, 8) | Form_1, golden-ratio roots (1±√5)/2, exact closed form via Binet |
+| sum_3_exp = (1+2^k+3^k) | Form_1 rank 2, roots {1, 2, 3}, coefs ({1}, {1}, {1}) |
+| linear_in_k = (1, 3, 5, 7, 9, 11) | Form_2, repeated root 1 with P(k) = 1 + 2k |
+| AND_3 = (0, 0, 0, 1) | Form_3_degenerate (root-at-infinity, Kronecker-delta) |
+
+### Implementation note
+
+The function recomputes the minimal recurrence from the Hankel matrix's null space, preferring the basis vector with non-zero leading coefficient. The existing `matchgate_rank.recurrence` may return a degenerate null-space basis vector for short signatures where `L < 2h + 1`; the form decomposition routes around this by selecting a better null-space representative.
+
+### Tests
+
+12 new tests in `tests/test_form_decomposition.py` covering zero, Form 1 (single root, two roots, three roots via rank 2), Form 2 (repeated root with polynomial-in-k), Form 3 (zero root mixed with non-zero), Form_3_degenerate (root at infinity), chaining with `matchgate_rank`, and input validation. **292 tests total**, all passing.
+
+Version bumped to 0.4.0a11.
+
 ## [0.4.0a10] — 2026-05-26 (alpha)
 
 **Sharpening of the v0.4.0a8 correction: the v0.3.0a2 weight-1 augmented Plücker identity is *redundant* at arity ≥ 6, not just "meaningful at even arities".**

@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a10"
+__version__ = "0.4.0a11"
 
 from .semiring import (
     Semiring,
@@ -204,6 +204,9 @@ from .matchgate_rank import (
     MatchgateRankResult,
     hankel_matrix,
     matchgate_rank,
+    # v0.4.0a11: explicit Cai-Lu Form 1/2/3 decomposition
+    FormDecomposition,
+    matchgate_form_decomposition,
     # v0.2.0a7: tropical matchgate rank for finite-valued weighted signatures
     TropicalMatchgateRankResult,
     tropical_matchgate_rank,
@@ -448,6 +451,8 @@ __all__ = [
     "MatchgateRankResult",
     "hankel_matrix",
     "matchgate_rank",
+    "FormDecomposition",
+    "matchgate_form_decomposition",
     # v0.2.0a7 (tropical matchgate rank, concave-piecewise-linear case)
     "TropicalMatchgateRankResult",
     "tropical_matchgate_rank",
