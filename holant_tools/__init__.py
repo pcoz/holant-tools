@@ -79,7 +79,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a2"
+__version__ = "0.4.0a3"
 
 from .semiring import (
     Semiring,
@@ -266,6 +266,28 @@ from .hardness import (
 )
 from .kasteleyn import (
     kasteleyn_orient,
+    # v0.4.0a3: full genus-g Kasteleyn pipeline
+    kasteleyn_orient_genus_g,
+    BaseKasteleynOrientation,
+    base_kasteleyn_orientation_genus_g,
+    perfect_matching_count_brute_force,
+)
+# v0.4.0a3: genus extraction + homology + symplectic basis + PD cocycles
+from .genus import (
+    GenusExtractionResult,
+    genus_from_rotation_system,
+    HomologyGeneratorsResult,
+    homology_generators,
+    intersection_number_mod_2,
+    intersection_matrix,
+    SymplecticBasisResult,
+    symplectic_basis,
+    direction_aware_intersection_walks,
+    poincare_dual_cocycle,
+    poincare_dual_cocycle_linear_system,
+    poincare_dual_cocycle_general,
+    cycle_to_edge_set,
+    edge_set_xor,
 )
 from .free_fermion import (
     FreeFermionCircuit,
@@ -355,6 +377,26 @@ __all__ = [
     "holant_genus_g",
     "holant_planar",
     "kasteleyn_orient",
+    # v0.4.0a3: full genus-g Kasteleyn pipeline + helpers
+    "kasteleyn_orient_genus_g",
+    "BaseKasteleynOrientation",
+    "base_kasteleyn_orientation_genus_g",
+    "perfect_matching_count_brute_force",
+    # v0.4.0a3: genus extraction + homology + symplectic basis + PD cocycles
+    "GenusExtractionResult",
+    "genus_from_rotation_system",
+    "HomologyGeneratorsResult",
+    "homology_generators",
+    "intersection_number_mod_2",
+    "intersection_matrix",
+    "SymplecticBasisResult",
+    "symplectic_basis",
+    "direction_aware_intersection_walks",
+    "poincare_dual_cocycle",
+    "poincare_dual_cocycle_linear_system",
+    "poincare_dual_cocycle_general",
+    "cycle_to_edge_set",
+    "edge_set_xor",
     # v0.1.2-alpha (free-fermion / matchgate quantum simulation)
     "FreeFermionCircuit",
     "is_matchgate_unitary",

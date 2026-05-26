@@ -2,6 +2,41 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a3] — 2026-05-26 (alpha)
+
+**Full genus-g Kasteleyn / Galluccio–Loebl pipeline.** The genus-1 and genus-2 branches of `kasteleyn_orient_genus_g` are now implemented and verified end-to-end against brute-force perfect-matching counts on the 4×4 torus (PM = 272) and the Petersen graph embedded on Σ₂ (PM = 6).
+
+### Added — `holant_tools.genus`
+
+A new module for the genus coordinate of the viewing frame and for the homology-level inputs the Kasteleyn construction needs.
+
+- `genus_from_rotation_system` — extract the genus of a cellular embedding from a rotation system via Euler's formula (validates the rotation system; rejects self-loops, multi-edges, asymmetric edge lists, and disconnected graphs).
+- `homology_generators` — extract 2g cycles in H₁(Σ_g; ℤ/2) via the spanning-tree + restricted-dual-spanning-tree construction.
+- `intersection_number_mod_2`, `intersection_matrix` — symmetric mod-2 intersection form on cycles.
+- `direction_aware_intersection_walks` — direction-sensitive intersection on directed cycle walks; handles the edge-overlap case that the symmetric `intersection_number_mod_2` conservatively zeros (see `docs/insights-and-techniques.md` §2.6 and §2.7).
+- `symplectic_basis` — upgrade canonical homology generators to a symplectic basis. For g=1 includes a search fallback over fundamental cycles when the canonical extraction is non-symplectic (e.g., 4×4 torus). For g≥2 uses direction-aware intersection on walks and falls back to edge-set Gauss–Jordan with Cimasoni-2012-style dart splitting at shared vertices.
+- `poincare_dual_cocycle_linear_system`, `poincare_dual_cocycle_general` — Poincaré-dual cocycle on edges via linear system over GF(2). The linear-system formulation (cocycle conditions on faces + pairing constraints on basis cycles + tree-gauge) bypasses the edge-overlap conservative-zero limitation of intersection-based PD cocycle constructions. See `docs/insights-and-techniques.md` §2.5.
+- `cycle_to_edge_set`, `edge_set_xor` — utilities for cycle-space algebra over GF(2).
+
+### Extended — `holant_tools.kasteleyn`
+
+- `kasteleyn_orient_genus_g(vertices, edges, rotation, genus)` — full pipeline. Returns the 2^{2g} Kasteleyn-oriented antisymmetric matrices indexed by spin structures in (ℤ/2)^{2g}, ready to pass to `holant_genus_g`.
+  - g=0: wraps planar `kasteleyn_orient`.
+  - g=1: base orientation + 2 PD cocycles via linear-system construction + 4 spin-structure twists.
+  - g≥2: base orientation + 2g PD cocycles + 2^{2g} twists + automatic spin-structure base alignment via shift discovery (see `docs/insights-and-techniques.md` §2.8). The "shift" is the spin structure the base orientation implicitly chooses; we discover it empirically as the cocycle-label shift that produces the largest-magnitude GL sum (= the cohomology-consistent labeling).
+- `base_kasteleyn_orientation_genus_g` — the genus-g analogue of `kasteleyn_orient`'s dual-tree-fixup step. Returns a `BaseKasteleynOrientation` with the orientation matrix, the root face, and the final per-face parity vector.
+- `perfect_matching_count_brute_force(vertices, edges)` — backtracking PM counter for use as a ground-truth oracle in pipeline tests.
+
+### Tests
+
+`tests/test_genus_kasteleyn.py` — 17 new tests covering genus extraction, homology generators, symplectic basis (g=1 canonical + g=2 Petersen via direction-aware), base Kasteleyn orientation, the full pipeline end-to-end (4×4 torus → 272, Petersen Σ₂ → 6), and the brute-force PM counter as ground-truth oracle. **248 tests total**, all passing.
+
+### Public docs
+
+`docs/insights-and-techniques.md` §§2.5–2.8 document the four novel implementation techniques uncovered while building this pipeline (linear-system PD cocycle, direction-aware walks intersection, spin-structure base alignment, the bilinearity-vs-direction tradeoff).
+
+Version bumped to 0.4.0a3. `pip install holant-tools` (without `--pre`) still resolves to v0.3.0 stable.
+
 ## [0.4.0a2] — 2026-05-26 (alpha)
 
 **AT_LEAST_K rewriter fix discovered by the v0.4.0a1 verifier.** `_apply_at_least_k_rewrite` in v0.4.0a0 was implemented as identical to `_apply_exact_k_rewrite`, which enforces `sum == K` rather than `sum >= K`. The v0.4.0a1 verifier flagged this on its first AT_LEAST_K test (11 feasible original solutions, only 6 in the buggy rewrite). v0.4.0a2 ships the fix.
