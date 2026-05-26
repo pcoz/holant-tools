@@ -2,6 +2,29 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a9] — 2026-05-26 (alpha)
+
+**ALL_DIFFERENT now supports single-variable affine expressions.** v0.4.0a6 shipped `rewrite_cpsat_model` for `AddAllDifferent` on plain integer variables. v0.4.0a9 extends to single-variable affine expressions `c*x + b` (e.g., `AddAllDifferent([x+1, y+2, z])` or `AddAllDifferent([-x, 2*y+5])`).
+
+### The rewrite
+
+For each expression `e_i = c_i * x_i + b_i`:
+- Compute the value domain `D_i = {c_i * v + b_i : v ∈ domain(x_i)}` (sorted, deduplicated).
+- Per-expression EXACT_1 over the m_{i,v} indicators (one per value v ∈ D_i).
+- Per-value AT_MOST_1 over expressions that admit each v.
+- Channelling: `sum_v v * m_{i,v} == c_i * x_i + b_i`, generalising the v0.4.0a6 plain-variable channelling.
+
+### Behavior
+
+- Single-variable affine (any coefficient, any offset): rewritten with channelling. **Verified end-to-end** via the v0.4.0a1 solution-equivalence verifier on mixed offsets (`x+1, y+2, z` → 36 valid assignments preserved) and mixed coefficients (`-x, y+5, 2*z` → 56 valid assignments preserved).
+- Multi-variable expressions (e.g., `x + y`): still pass through unchanged. Caller's `NotImplementedError` catch falls back to copying the constraint as-is.
+
+### Tests
+
+3 new tests (`test_v040a9_*`): single-variable affine offsets, mixed negative/scaled coefficients, and multi-variable pass-through. **280 tests total**, all passing.
+
+Version bumped to 0.4.0a9.
+
 ## [0.4.0a8] — 2026-05-26 (alpha)
 
 **Correction to the v0.3.0a2 weight-1 augmented identity claim.** The v0.3.0a2 release shipped `matchgate_identity_augmented_weight_1_arity_n_odd` as "tightening the realisability check for arity ≥ 5 odd." The parity-pair argument shows this only kicks in at **even** arities.

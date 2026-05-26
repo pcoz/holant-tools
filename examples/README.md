@@ -51,7 +51,10 @@ If you have specific applied interests: jump to the relevant section of [holant-
 ## v0.3 and v0.4 lines — example coverage
 
 - **Example 14** (`examples/14-cpsat-rewrite/`) demonstrates the v0.4.0a0 headline workflow: `rewrite_cpsat_model` on a CP-SAT model with rank-explosive `AT_MOST_K` constraints, including the explicit `helped: bool` signal for the "we can / cannot help" dispatch.
-- The remaining v0.3 capabilities (multi-chart M coverage, Holant^c variant, non-symmetric arity ≥ 5, planar Pfaffian API, encoding-selection diagnostic, abstract pattern-rewriting transformer) do not yet have dedicated example directories. They are usable directly via the Python API:
+- **Example 15** (`examples/15-toroidal-dimer-counting/`) showcases the v0.4.0a3 + v0.4.0a5 full genus-g Kasteleyn / Galluccio–Loebl pipeline on dimer counting (statistical-mechanics perfect-matching counting): the 4×4 toroidal grid (g=1, 272 tilings) and the Petersen graph on Σ_2 (g=2, 6 matchings). Common-domain anchor for the genus-g machinery.
+- **Example 16** (`examples/16-all-different-timetable/`) showcases the v0.4.0a6 + v0.4.0a9 `ALL_DIFFERENT` CP-SAT rewriter on a timetable assignment with per-lecturer offsets (`AddAllDifferent([slot[i] + offset[i]])` — single-variable affine expressions). Common-domain anchor for the model-level rewrite.
+- **Example 17** (`examples/17-pinning-and-identity-chart/`) showcases the v0.4.0a7 identity-basis chart on Holant^c (free-pinning Holant). Demonstrates the behavioral consequence: Holant^c with F = {EQ_2} flips from "infeasible in primary + secondary" to "feasible at identity" — the positive sub-family for identity-realisable F.
+- The remaining v0.3 capabilities (multi-chart M coverage, Holant^c variant on the 2-chart cover, non-symmetric arity ≥ 5, planar Pfaffian API, encoding-selection diagnostic, abstract pattern-rewriting transformer) do not yet have dedicated example directories. They are usable directly via the Python API:
 
 ```python
 # Encoding-selection diagnostic (the headline v0.3 practical capability)
@@ -86,7 +89,7 @@ r = srp_solve_multi_chart(sigs, modulus=7)
 print(r.feasible, r.notes)
 ```
 
-Worked example directories for v0.3 features are tracked as a future deliverable (`examples/14-encoding-diagnostic/`, `examples/15-cpsat-integration/`).
+Worked example directories for the remaining v0.3 features are tracked as a future deliverable.
 
 ## JSON input format
 

@@ -562,66 +562,97 @@ def _iter_domain_values(domain: Sequence[int]) -> Iterable[int]:
 
 def _apply_all_different_rewrite(
     new_model: Any,
-    var_objs: Sequence[Any],
-    var_domains: Sequence[Sequence[int]],
+    expr_info: Sequence[Tuple[Any, int, int]],
+    expr_domains: Sequence[Sequence[int]],
     name_prefix: str,
 ) -> int:
-    """Materialise the ALL_DIFFERENT time-slot rewrite into `new_model` (v0.4.0a6).
+    """Materialise the ALL_DIFFERENT time-slot rewrite into `new_model`.
 
-    For ALL_DIFFERENT(x_1, ..., x_n) where x_i takes values from domain D_i:
+    For ALL_DIFFERENT(e_1, ..., e_n) where each e_i = c_i*x_i + b_i is a
+    single-variable affine expression with value domain D_i:
+
       - Introduce m_{i,v} for each (i, v) with v in D_i. Each m_{i,v} is
-        the indicator "x_i takes value v".
-      - Per-variable EXACT_1: AddExactlyOne(m_{i,*}) for each i (each
-        variable takes exactly one value from its domain).
-      - Per-value AT_MOST_1: AddAtMostOne(m_{*,v}) over all variables that
-        admit v in their domain (each value is taken by at most one
-        variable). Skipped when only one variable admits the value
+        the indicator "e_i takes value v".
+      - Per-expression EXACT_1: AddExactlyOne(m_{i,*}) for each i (each
+        expression takes exactly one value from its domain).
+      - Per-value AT_MOST_1: AddAtMostOne(m_{*,v}) over all expressions
+        that admit v in their domain (each value is taken by at most one
+        expression). Skipped when only one expression admits the value
         (vacuous).
       - Channelling: a single linear equation
-            sum_{v in D_i} v * m_{i,v} == x_i
-        per variable, which (combined with EXACT_1) forces x_i to equal
-        the witnessed value. The channelling is itself rank-1 in matchgate
-        terms (it is a SUM_EQ atom with k = arity of D_i, but its
-        right-hand side is x_i, not a constant; for the rewrite's
-        diagnostic purposes the structural-rank-explosive ALL_DIFFERENT
-        is now replaced by EXACT_1 + AT_MOST_1 + linear linking).
+            sum_{v in D_i} v * m_{i,v} == c_i * x_i + b_i
+        per expression, which (combined with EXACT_1) forces e_i to
+        equal the witnessed value.
 
     Returns the count of auxiliary booleans added.
 
-    Honest scope. Restricted to ALL_DIFFERENT on plain integer variables
-    (each `exprs[i]` is a single variable with coefficient 1 and offset 0).
-    Affine expressions inside AllDifferent (e.g., `AddAllDifferent([x+1,
-    y+2])`) are not handled in this iteration; those constraints are
-    passed through unchanged. Large value domains create n * |D| aux
-    booleans, so the rewrite is suited to small / discrete value domains
-    (typical of scheduling, assignment, and rostering use cases).
+    Args:
+        expr_info: list of (var_obj, coeff, offset) tuples. For the
+            plain-variable case (v0.4.0a6), `coeff=1` and `offset=0`. For
+            general affine (v0.4.0a9), arbitrary integer coeff/offset.
+        expr_domains: list of value domains per expression. Each domain
+            is the set {c_i*v + b_i : v in domain(x_i)} (precomputed by
+            the caller for clarity).
+
+    Honest scope. Restricted to single-variable affine expressions
+    inside AllDifferent (v0.4.0a9). Multi-variable expressions
+    (`AddAllDifferent([x + y, z])`) are not handled; the caller's
+    NotImplementedError catch falls back to pass-through. Large value
+    domains create n * |D| aux booleans, so the rewrite is suited to
+    small / discrete value domains (typical of scheduling, assignment,
+    rostering use cases).
     """
-    n = len(var_objs)
+    n = len(expr_info)
     aux: Dict[Tuple[int, int], Any] = {}
     for i in range(n):
-        for v in var_domains[i]:
+        for v in expr_domains[i]:
             aux[(i, v)] = new_model.NewBoolVar(f"{name_prefix}__m_{i}_{v}")
 
-    # Per-variable EXACT_1.
+    # Per-expression EXACT_1.
     for i in range(n):
-        new_model.AddExactlyOne([aux[(i, v)] for v in var_domains[i]])
+        new_model.AddExactlyOne([aux[(i, v)] for v in expr_domains[i]])
 
-    # Per-value AT_MOST_1 over the union of all variable domains.
+    # Per-value AT_MOST_1 over the union of all expression domains.
     union_values = set()
-    for dom in var_domains:
+    for dom in expr_domains:
         union_values.update(dom)
     for v in sorted(union_values):
-        lits = [aux[(i, v)] for i in range(n) if v in set(var_domains[i])]
+        lits = [aux[(i, v)] for i in range(n) if v in set(expr_domains[i])]
         if len(lits) > 1:
             new_model.AddAtMostOne(lits)
 
-    # Channelling: each x_i = sum_v(v * m_{i,v}).
+    # Channelling: each c_i*x_i + b_i = sum_v(v * m_{i,v}).
     for i in range(n):
+        var_obj, coeff, offset = expr_info[i]
         new_model.Add(
-            sum(v * aux[(i, v)] for v in var_domains[i]) == var_objs[i]
+            sum(v * aux[(i, v)] for v in expr_domains[i])
+            == coeff * var_obj + offset
         )
 
-    return sum(len(var_domains[i]) for i in range(n))
+    return sum(len(expr_domains[i]) for i in range(n))
+
+
+def _get_all_different_affine_info(ct: Any) -> List[Tuple[int, int, int]]:
+    """Extract (var_idx, coeff, offset) for each expression in an
+    AddAllDifferent constraint where each expression is single-variable
+    affine c*x + b. Multi-variable expressions raise NotImplementedError;
+    callers catch and pass through unchanged.
+    """
+    result: List[Tuple[int, int, int]] = []
+    for expr in ct.all_diff.exprs:
+        vars_list = list(expr.vars)
+        coeffs_list = list(expr.coeffs)
+        offset = int(expr.offset)
+        if len(vars_list) == 1 and len(coeffs_list) == 1:
+            result.append((vars_list[0], int(coeffs_list[0]), offset))
+        else:
+            raise NotImplementedError(
+                "ALL_DIFFERENT with multi-variable expressions inside "
+                "(more than one variable per expression) is not supported "
+                "in v0.4.0a9; use single-variable affine expressions "
+                "c_i*x_i + b_i."
+            )
+    return result
 
 
 def _apply_at_least_k_rewrite(
@@ -814,24 +845,36 @@ def rewrite_cpsat_model(
                 new_model, var_objs, spec.k, name_prefix,
             )
         elif spec.kind == ALL_DIFFERENT:
-            # v0.4.0a6: materialise the per-(variable, value) channelling
-            # rewrite. Each x_i in (x_1, ..., x_n) admits a domain D_i;
-            # the rewrite introduces n * sum_i |D_i| auxiliary booleans
-            # m_{i,v}, per-variable EXACT_1, per-value AT_MOST_1, and a
-            # linear channelling equation sum_v v*m_{i,v} = x_i.
+            # v0.4.0a6: per-(variable, value) channelling for plain
+            # integer variables. v0.4.0a9: extended to single-variable
+            # affine expressions c*x + b. Multi-variable affine
+            # expressions still pass through unchanged.
             try:
-                var_domains = [
-                    list(_iter_domain_values(list(old_proto.variables[idx2].domain)))
-                    for idx2 in var_indices_in_constraint
-                ]
+                affine_info = _get_all_different_affine_info(ct)
             except (NotImplementedError, AttributeError):
-                # Fall back to pass-through on extraction problems.
+                new_ct = new_model.Proto().constraints.add()
+                new_ct.copy_from(ct)
+                rewrites_passed_through.append(idx)
+                continue
+            try:
+                expr_info = [
+                    (new_vars[var_idx], coeff, offset)
+                    for var_idx, coeff, offset in affine_info
+                ]
+                expr_domains = []
+                for var_idx, coeff, offset in affine_info:
+                    base_domain = list(
+                        _iter_domain_values(list(old_proto.variables[var_idx].domain))
+                    )
+                    expr_domain = sorted({coeff * v + offset for v in base_domain})
+                    expr_domains.append(expr_domain)
+            except (NotImplementedError, AttributeError):
                 new_ct = new_model.Proto().constraints.add()
                 new_ct.copy_from(ct)
                 rewrites_passed_through.append(idx)
                 continue
             aux_variable_count += _apply_all_different_rewrite(
-                new_model, var_objs, var_domains, name_prefix,
+                new_model, expr_info, expr_domains, name_prefix,
             )
         else:
             new_ct = new_model.Proto().constraints.add()
@@ -956,22 +999,25 @@ def _get_constraint_var_indices(ct: Any) -> List[int]:
     if ct_type == "linear":
         return list(ct.linear.vars)
     if ct_type == "all_diff":
-        # all_diff uses LinearExpressionProto. v0.4.0a6 supports the simple
-        # case where each expression is a single variable with coefficient
-        # 1 and offset 0 (i.e., AddAllDifferent([x, y, z]) with plain
-        # integer variables). Affine expressions are not yet supported.
+        # all_diff uses LinearExpressionProto. v0.4.0a9 supports
+        # single-variable affine expressions c*x + b (extending v0.4.0a6's
+        # plain-variable case). Multi-variable expressions (e.g.,
+        # AddAllDifferent([x + y, z])) remain unsupported and raise here;
+        # callers catch NotImplementedError and pass the constraint
+        # through unchanged.
         indices: List[int] = []
         for expr in ct.all_diff.exprs:
             vars_list = list(expr.vars)
             coeffs_list = list(expr.coeffs)
-            offset = expr.offset
-            if len(vars_list) == 1 and coeffs_list == [1] and offset == 0:
+            if len(vars_list) == 1 and len(coeffs_list) == 1:
                 indices.append(vars_list[0])
             else:
                 raise NotImplementedError(
-                    "ALL_DIFFERENT with affine expressions (coefficient != 1 "
-                    "or non-zero offset, or multiple variables per expression) "
-                    "is not supported in v0.4.0a6; use plain integer variables."
+                    "ALL_DIFFERENT with multi-variable expressions inside "
+                    "(more than one variable per expression, e.g., "
+                    "AddAllDifferent([x + y, z])) is not supported in "
+                    "v0.4.0a9; use single-variable affine expressions "
+                    "c_i*x_i + b_i."
                 )
         return indices
     raise ValueError(f"unsupported constraint type {ct_type!r}")

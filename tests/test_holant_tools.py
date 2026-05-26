@@ -3133,23 +3133,71 @@ def test_v040a7_intersection_rejects_mixed_charts_including_identity():
         assert "multiple charts" in str(e)
 
 
-def test_v040a6_all_different_affine_expressions_pass_through():
-    """ALL_DIFFERENT with affine expressions inside (e.g., AddAllDifferent
-    ([x + 1, y + 2])) is outside v0.4.0a6's supported scope and should be
-    passed through unchanged rather than erroring."""
-    if not _ortools_or_skip("test_v040a6_all_different_affine_expressions_pass_through"):
+def test_v040a9_all_different_single_var_affine_offsets():
+    """v0.4.0a9: AddAllDifferent on x+1, y+2, z (single-variable affine
+    with various offsets) now rewrites successfully. Verifier confirms
+    feasible-set equivalence (3 vars * 4 values each = 36 valid
+    permutations under all-different on the shifted expressions)."""
+    if not _ortools_or_skip("test_v040a9_all_different_single_var_affine_offsets"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model, verify_cpsat_rewrite_equivalence
+    m = cp_model.CpModel()
+    x = m.NewIntVar(0, 3, "x")
+    y = m.NewIntVar(0, 3, "y")
+    z = m.NewIntVar(0, 3, "z")
+    m.AddAllDifferent([x + 1, y + 2, z])
+    result = rewrite_cpsat_model(m)
+    assert result.helped is True
+    assert result.aux_variable_count == 12  # 4+4+4 domain values per expr
+    v = verify_cpsat_rewrite_equivalence(m, result)
+    assert v.equivalent is True
+    assert v.n_original_solutions == 36
+    print(
+        f"  test_v040a9_all_different_single_var_affine_offsets: OK "
+        f"(aux={result.aux_variable_count}, {v.n_original_solutions} assignments)"
+    )
+
+
+def test_v040a9_all_different_with_negative_and_scaled_coefficients():
+    """v0.4.0a9: AddAllDifferent on -x, y+5, 2z (mixed negative coefficient,
+    positive offset, scaling coefficient) rewrites correctly. The
+    channelling equation `sum_v v*m_{i,v} == c_i*x_i + b_i` handles the
+    general affine case."""
+    if not _ortools_or_skip("test_v040a9_all_different_with_negative_and_scaled_coefficients"):
+        return
+    from ortools.sat.python import cp_model  # type: ignore
+    from holant_tools import rewrite_cpsat_model, verify_cpsat_rewrite_equivalence
+    m = cp_model.CpModel()
+    xs = [m.NewIntVar(0, 3, f"x{i}") for i in range(3)]
+    m.AddAllDifferent([-1 * xs[0], xs[1] + 5, 2 * xs[2]])
+    result = rewrite_cpsat_model(m)
+    assert result.helped is True
+    v = verify_cpsat_rewrite_equivalence(m, result)
+    assert v.equivalent is True
+    print(
+        f"  test_v040a9_all_different_with_negative_and_scaled_coefficients: OK "
+        f"({v.n_original_solutions} assignments preserved)"
+    )
+
+
+def test_v040a9_all_different_multivariable_still_passes_through():
+    """ALL_DIFFERENT with MULTI-variable expressions inside (e.g.,
+    AddAllDifferent([x + y, 2*x])) remains outside v0.4.0a9's scope and
+    should still pass through unchanged. v0.4.0a9 extended ONLY to
+    single-variable affine expressions."""
+    if not _ortools_or_skip("test_v040a9_all_different_multivariable_still_passes_through"):
         return
     from ortools.sat.python import cp_model  # type: ignore
     from holant_tools import rewrite_cpsat_model
     m = cp_model.CpModel()
     x = m.NewIntVar(0, 5, "x")
     y = m.NewIntVar(0, 5, "y")
-    m.AddAllDifferent([x + 1, y + 2])
-    # Should NOT raise; should pass-through.
+    m.AddAllDifferent([x + y, 2 * x])  # x+y has 2 variables
     result = rewrite_cpsat_model(m)
     assert result.helped is False
     assert 0 in result.rewrites_passed_through_indices
-    print(f"  test_v040a6_all_different_affine_expressions_pass_through: OK")
+    print(f"  test_v040a9_all_different_multivariable_still_passes_through: OK")
 
 
 def test_v030a1_secondary_chart_distinct_from_primary():
@@ -4489,8 +4537,11 @@ def run_all():
     test_v040a6_all_different_uniform_domain_round_trip()
     test_v040a6_all_different_non_uniform_domains()
     test_v040a6_all_different_with_objective()
-    test_v040a6_all_different_affine_expressions_pass_through()
-    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0 + v0.4.0a1 + v0.4.0a2 + v0.4.0a6).")
+    print(" v0.4.0a9 -- ALL_DIFFERENT with single-variable affine expressions:")
+    test_v040a9_all_different_single_var_affine_offsets()
+    test_v040a9_all_different_with_negative_and_scaled_coefficients()
+    test_v040a9_all_different_multivariable_still_passes_through()
+    print("All tests pass (v0.1 + v0.2 + v0.3 + v0.4.0a0..a9).")
 
 
 if __name__ == "__main__":
