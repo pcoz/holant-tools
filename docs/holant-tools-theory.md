@@ -242,14 +242,19 @@ The (δ) kernel arc is structurally complete: every planar matchgate Holant netw
 - Encoding-selection diagnostic layer + optional CP-SAT integration (`holant_tools.diagnostic` and `holant_tools.diagnostic_cpsat`). Per-constraint matchgate-rank + monolithic/time-slot/hybrid encoding recommendation. CP-SAT extraction for seven common call patterns.
 - Pattern-rewriting transformer (`rewrite_to_time_slot`, `rewrite_constraints`). Structural blueprint for time-slot rewrites of AT_MOST_K / EXACT_K / AT_LEAST_K / SUM_EQ / ALL_DIFFERENT; all rewritten constraints rank-1 by construction.
 
-**v0.4 roadmap (selected):**
+**v0.4 line ships (v0.4.0a0–a3):**
 
-- CP-SAT model construction from the rewrite blueprint (`rewrite_cpsat_model`); requires faithfully copying non-rewritten constraint kinds.
+- `rewrite_cpsat_model` (v0.4.0a0): materialises the v0.3.0a6 rewrite blueprint into a runnable CP-SAT model with an explicit `helped: bool` signal.
+- `verify_cpsat_rewrite_equivalence` (v0.4.0a1): sample-based solution-equivalence verifier on the original variables, with auxiliaries marginalised. Flagged a real `AT_LEAST_K` rewriter bug on its first run.
+- `AT_LEAST_K` rewriter fix (v0.4.0a2): one-way `m_{i,j} -> x_i` implication replacing the bi-directional v0.4.0a0 linking that was inadvertently enforcing `sum == K`.
+- Full genus-g Kasteleyn / Galluccio–Loebl pipeline (v0.4.0a3): new `holant_tools.genus` module + `kasteleyn_orient_genus_g` extension. Verified end-to-end against brute-force PM counts on the 4×4 torus and Petersen on Σ_2.
+
+**v0.5+ roadmap (selected):**
+
 - Gurobi / MiniZinc / Z3 / DIMACS translation layers — each opens the diagnostic layer to a different audience.
-- Solution-equivalence verifier for rewritten models (sample-based check on original variables, marginalising auxiliaries).
 - Higher-order augmented-Pfaffian Plücker relations for arity ≥ 5 odd (research-grade).
 - Klein 2007 / Borradaile-Klein $O(n^{3/2})$ planar matching algorithm — fills the v0.3.0a4 signpost (multi-month engineering).
-- Automatic Kasteleyn-orientation construction from rotation-system + surface-embedding input.
+- `ALL_DIFFERENT` model-level rewrite in the CP-SAT rewriter (the blueprint exists from v0.3.0a6; the CP-SAT materialisation is pending).
 
 **Explicitly out of scope, permanently:**
 

@@ -280,7 +280,7 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **Honest scope.** The technique requires *as input* a symplectic homology basis $(a_1, b_1, \ldots, a_g, b_g)$ with the symplectic structure known. For $g = 1$ this is just two cycles with intersection $\pm 1$; the canonical extraction from a spanning tree + dual spanning tree typically yields such a pair, with a fallback that searches fundamental cycles for an intersection-1 pair (sufficient for the $4 \times 4$ torus and many other cases). For $g \geq 2$ the symplectic basis must be obtained via symplectic Gauss–Jordan on the $2g \times 2g$ intersection matrix, and that step still requires direction-sensitive intersection numbers — which loses bilinearity over edge sets and breaks for graphs where the canonical homology generators share edges along non-deformable subpaths (e.g., Petersen $\Sigma_2$). The linear-system PD cocycle technique itself works once a symplectic basis is in hand; the bottleneck is upstream.
 >
-> **Where.** `tools/admissibility/genus.py::poincare_dual_cocycle_linear_system` (genus 1) and `poincare_dual_cocycle_general` (general $g$) in the admissibility-geometry research repository. Public migration pending stabilisation of the upstream symplectic-basis extraction for $g \geq 2$.
+> **Where.** `holant_tools/genus.py::poincare_dual_cocycle_linear_system` (genus 1) and `poincare_dual_cocycle_general` (general $g$). Shipped in v0.4.0a3.
 >
 > **References.** Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). Galluccio–Loebl 1999 (the $2^{2g}$ Pfaffian sum formula). Cimasoni 2012 (cycle deformation for the standard intersection-based approach — which this technique sidesteps).
 
@@ -340,7 +340,7 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **Honest scope.** The walk representation requires propagating directions through any cycle-XOR operations. If a Gauss–Jordan step is needed (because the canonical basis happens not to be symplectic for some graph), the cycle XOR over edge sets loses direction information. The resolution is then either (a) re-walking the XOR result with a deterministic direction-choice rule, or (b) switching to the full dart-chain representation as in §2.6. Neither is implemented here because the empirical fact above means it has not been needed on tested cases.
 >
-> **Where.** `tools/admissibility/genus.py::direction_aware_intersection_walks` in the admissibility-geometry repository.
+> **Where.** `holant_tools/genus.py::direction_aware_intersection_walks`. Shipped in v0.4.0a3.
 >
 > **References.** Cimasoni 2012 (the underlying dart-based theory). Galluccio–Loebl 1999 (the genus-$g$ Pfaffian-sum context in which the intersection is used).
 
@@ -366,7 +366,7 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **Honest scope.** Brute-force shift discovery is $O(2^{2g})$ — fine for $g \leq 5$ or so, intractable beyond. For larger genus, the closed-form combinatorial formula (Cimasoni–Reshetikhin §3) should replace this step. The empirical approach also relies on the assumption that the *true* PM count is the GL sum with some shift — equivalent to assuming the construction is otherwise correct.
 >
-> **Where.** Inline in `tools/admissibility/kasteleyn.py::kasteleyn_orient_genus_g` (genus ≥ 2 branch).
+> **Where.** Inline in `holant_tools/kasteleyn.py::kasteleyn_orient_genus_g` (genus ≥ 2 branch). Shipped in v0.4.0a3.
 >
 > **Verified.** Petersen genus 2: $|\mathrm{GL}| = 6 = \mathrm{PM}$ after shift $(0, 0, 1, 0)$. Matches brute-force perfect-matching count.
 >

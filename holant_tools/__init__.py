@@ -41,29 +41,47 @@ Lower-level building blocks:
 Holant evaluation (genus-g matchgate networks):
     holant_planar(M)                             # FKT planar Pfaffian
     holant_genus_g(matrices, genus)              # Galluccio-Loebl signed sum
+    kasteleyn_orient_genus_g(verts, edges,       # Build the 2^{2g} Kasteleyn-
+                             rotation, genus)    # oriented matrices from a
+                                                 # rotation system (v0.4.0a3).
 
 CLI: `holant solve`, `holant check`, `holant hardness`, `holant signature`.
 
 Scope
 -----
 
-Shipped in v0.1:
+Shipped through v0.4.0a3:
 - Symmetric matchgate signatures of any arity (Cai-Lu Theorem 2.5 + 4.1).
-- Non-symmetric matchgate signatures of arity <= 4, both parity branches,
-  with the full Grassmann-Plucker matchgate identities at arity 4.
-- Galluccio-Loebl Holant evaluator for genus-g matchgate networks.
+- Non-symmetric matchgate signatures of any arity (v0.3.0a0 general Plucker
+  enumeration + v0.3.0a2 augmented-Pfaffian weight-1 identity for arity >= 5
+  odd parity; reproduces the v0.1 hand-coded arity-4 identities exactly).
+- Multi-chart M coverage via srp_solve_multi_chart (v0.3.0a1).
+- Holant^c variant via srp_solve_holant_c (v0.3.0a3) -- correctly returns
+  infeasible in the current 2-chart system (a real Cai-Lu-Xia finding).
+- Galluccio-Loebl Holant evaluator for genus-g matchgate networks
+  (holant_genus_g) plus the full genus-g Kasteleyn-orientation pipeline
+  from a rotation system (v0.4.0a3): genus extraction, homology
+  generators, symplectic basis (with direction-aware walk-intersection
+  fallback for g >= 2), Poincare-dual cocycles via linear system over
+  GF(2), spin-structure twists, and automatic base alignment via shift
+  discovery. Verified end-to-end on planar C_4 (PM=2), 4x4 torus (g=1,
+  PM=272), and Petersen on Sigma_2 (g=2, PM=6).
 - Hardness-candidate screening across Q-bar + small finite fields.
-- Single chart of the basis manifold M = GL_2/~.
+- Tropical Holant kernel + polynomial-time Hungarian / Edmonds dispatch
+  (v0.2.0a1..a7). End-to-end min-cost scheduling, network flow,
+  rostering, and MDM domain modules (v0.2.0a10..a12).
+- Encoding-selection diagnostic + CP-SAT model rewriter + solution-
+  equivalence verifier (v0.3.0a5..a6 + v0.4.0a0..a2).
 
-Not yet shipped (v0.2+ roadmap):
-- Non-symmetric arity >= 5 (general Grassmann-Plucker; multiple independent
-  matchgate identities per arity).
-- Multi-chart coverage of M (second chart for bases with the first row of
-  the basis matrix having a zero entry).
-- Holant* and Holant^c variants (auxiliary signature seeding).
-- Translation layers from SAT / CSP / MILP common formats to Holant
-  signatures.
-- Automatic Kasteleyn-orientation construction from rotation-system input.
+Not yet shipped:
+- Higher-order augmented-Pfaffian Plucker relations for arity >= 5 odd
+  (research-grade).
+- Klein 2007 / Borradaile-Klein O(n^{3/2}) planar matching algorithm
+  -- fills the v0.3.0a4 planar_tropical_pfaffian signpost.
+- Gurobi / MiniZinc / Z3 / DIMACS translation layers (each ~1 session of
+  mechanical extraction work).
+- Holant* variant (requires identity-basis matchgate realisability, a
+  different framework).
 
 See `docs/holant-tools-theory.md` for the theory and `docs/holant-tools-applications.md` for where Holant
 problems show up in practice.
