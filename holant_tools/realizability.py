@@ -412,8 +412,19 @@ def _pullback_tau(sig: Signature, chart: str = "primary") -> List:
     elif chart == "secondary":
         # β = [[u, 1], [v, 1]]: column 1 = (u, v)^T, column 2 = (1, 1)^T.
         substitution = [(s, U * s2 + V * t2), (t, s2 + t2)]
+    elif chart == "identity":
+        # v0.4.0a7: chart at the identity basis β = Id (= [[1, 0], [0, 1]]).
+        # The 2-chart cover (primary + secondary) misses *exactly* the
+        # identity point: bases of the form [[1, x], [0, 1]] for x ≠ 0 are
+        # equivalent to secondary-chart bases, and similarly for [[1, 0],
+        # [y, 1]]; the only genuinely uncovered point in M is β = Id itself.
+        # At identity, the pullback is the identity map: τ = σ.
+        substitution = [(s, s2), (t, t2)]
     else:
-        raise ValueError(f"unknown chart {chart!r}; expected 'primary' or 'secondary'")
+        raise ValueError(
+            f"unknown chart {chart!r}; expected 'primary', 'secondary', "
+            f"or 'identity'"
+        )
 
     P_tau_temp = P_sigma.subs(substitution, simultaneous=True)
     P_tau = expand(P_tau_temp.subs({s2: s, t2: t}))
@@ -504,9 +515,22 @@ def realizability_subvariety(sig: Signature, chart: str = "primary") -> Subvarie
 
     Args:
         sig: a symmetric Signature.
-        chart: "primary" (β = [[1, u], [1, v]]; v0.1+ default) or
-            "secondary" (β = [[u, 1], [v, 1]]; v0.3.0a1). The two charts
-            together cover all of M except a measure-zero edge case.
+        chart: "primary" (β = [[1, u], [1, v]]; v0.1+ default),
+            "secondary" (β = [[u, 1], [v, 1]]; v0.3.0a1), or "identity"
+            (β = Id; v0.4.0a7). Primary + secondary together cover all of
+            M except the identity point; "identity" is the zero-dimensional
+            "chart" at that single point, used to decide identity-basis
+            realisability (τ = σ).
+
+    Identity-chart semantics. At identity, the pullback is the identity
+    map: τ = σ. Realisability requires σ itself to have parity-zero
+    structure (σ_k = 0 for all odd k, or for all even k). The "subvariety"
+    in identity chart is therefore either *all* of the chart (= the
+    singleton {Id}) if σ is identity-realisable, or *empty* if it is not.
+    We encode this by setting the parity equations to the (concrete) τ
+    values; the standard intersection machinery then evaluates them and
+    decides feasibility (a concrete equation of the form "1 = 0" cuts
+    everything; "0 = 0" cuts nothing).
     """
     n = sig.arity
     if n < 2 or sig.is_zero():

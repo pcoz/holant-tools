@@ -242,7 +242,7 @@ The (δ) kernel arc is structurally complete: every planar matchgate Holant netw
 - Encoding-selection diagnostic layer + optional CP-SAT integration (`holant_tools.diagnostic` and `holant_tools.diagnostic_cpsat`). Per-constraint matchgate-rank + monolithic/time-slot/hybrid encoding recommendation. CP-SAT extraction for seven common call patterns.
 - Pattern-rewriting transformer (`rewrite_to_time_slot`, `rewrite_constraints`). Structural blueprint for time-slot rewrites of AT_MOST_K / EXACT_K / AT_LEAST_K / SUM_EQ / ALL_DIFFERENT; all rewritten constraints rank-1 by construction.
 
-**v0.4 line ships (v0.4.0a0–a6):**
+**v0.4 line ships (v0.4.0a0–a7):**
 
 - `rewrite_cpsat_model` (v0.4.0a0): materialises the v0.3.0a6 rewrite blueprint into a runnable CP-SAT model with an explicit `helped: bool` signal.
 - `verify_cpsat_rewrite_equivalence` (v0.4.0a1): sample-based solution-equivalence verifier on the original variables, with auxiliaries marginalised. Flagged a real `AT_LEAST_K` rewriter bug on its first run.
@@ -251,6 +251,7 @@ The (δ) kernel arc is structurally complete: every planar matchgate Holant netw
 - Basis-aware matchgate rank (v0.4.0a4): parity-split rank-≤-2 theorem migrated from private research repo. `basis_aware_matchgate_rank` (single signature) and `configuration_basis_aware_matchgate_rank` (configuration level), both with corruption-detection verifiers. Closes the §3.5 doc loop.
 - Dart-chain intersection (v0.4.0a5): `dart_chain_intersection` — passage-arc cyclic-interleaving formula that fixes the degree-3-vertex blindspot in the v0.4.0a3 walks formula. Stress-tested on 200 random rotation systems: 200/200 non-degenerate intersection matrices (vs 33/200 for the walks formula). `symplectic_basis` (g≥2) now uses it internally; the genus-g Kasteleyn pipeline is correct by construction on arbitrary rotation systems.
 - `ALL_DIFFERENT` CP-SAT model-level rewrite (v0.4.0a6): closes the last open item in the v0.4.0a0 rewriter. `rewrite_cpsat_model` now materialises the per-(variable, value) channelling rewrite for `AddAllDifferent` constraints; verifier confirms feasible-set + objective preservation. Affine expressions deferred.
+- Third chart of 𝓜 — the identity-basis chart (v0.4.0a7): closes the §5.1 doc loop. The 2-chart cover misses *exactly* the single identity-basis equivalence class (not a 1-dim stratum). Adding `chart="identity"` to the SRP machinery flips Holant^c{EQ_2} (and any identity-realisable F) from "infeasible in primary + secondary" to "feasible at identity."
 
 **v0.5+ roadmap (selected):**
 

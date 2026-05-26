@@ -2,6 +2,39 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a7] — 2026-05-26 (alpha)
+
+**Third chart of 𝓜 = the identity-basis chart.** Closes the §5.1 doc loop: the 2-chart cover (primary + secondary) was known to miss the identity basis. v0.4.0a7 ships the identity chart and flips Holant^c from "provably infeasible for any 𝓕" (the §5.1 corollary on the 2-chart cover) to "positively feasible for any identity-realisable 𝓕."
+
+### Mathematical content (the load-bearing observation)
+
+The "missing locus" of the 2-chart cover is **exactly the single equivalence class of the identity basis**, *not* a 1-dim stratum as one might first expect. Bases like β = [[1, x], [0, 1]] for x ≠ 0 are equivalent under row-swap + row-rescaling to secondary-chart bases at (u, v) = (0, 1/x). Symmetrically, β = [[1, 0], [y, 1]] for y ≠ 0 is equivalent to primary at (u, v) = (1/y, 0). The only point of 𝓜 genuinely uncovered is identity itself.
+
+So the "third chart" is a single point. At identity, the pullback is the identity map (τ = σ), and the realisability condition becomes "σ already has parity-zero structure on some branch": σ_k = 0 for all odd k (even branch) or σ_k = 0 for all even k (odd branch).
+
+### Behavioral consequence
+
+Holant^c with F = {EQ_2}, **previously infeasible in primary + secondary** (δ_0 fails primary with τ = (1, 1); δ_1 fails secondary with τ = (1, 1)), is now **feasible at the identity chart**: EQ_2 = (1, 0, 1) has σ_1 = 0 (even branch ✓), δ_0 has σ_1 = 0 (even branch ✓), δ_1 has σ_0 = 0 (odd branch ✓). All three are independently identity-realisable. By contrast, OR_3 = (0, 1, 1, 1) is not identity-realisable on any branch, so Holant^c{OR_3} remains infeasible across all three charts (correct Cai–Lu–Xia behaviour for the non-identity-realisable sub-family).
+
+### Added
+
+- `chart="identity"` option for `realizability_subvariety`, `_pullback_tau`, `_holant_c_unary_subvariety`. At identity the pullback is τ = σ (the identity map).
+- `intersect_subvarieties` has a dedicated identity-chart code path: equations are concrete (no U/V symbols), each signature picks its parity branch independently, feasibility = "every signature has at least one branch with all equations zero."
+- `srp_solve_multi_chart` and `srp_solve_holant_c_multi_chart` now try identity as the third chart when primary and secondary both fail. The chart annotation in the result's `notes` field identifies which chart succeeded.
+
+### Tests
+
+- 2 existing tests updated (`test_v030a3_holant_c_eq2_infeasible_*`, `test_v030a3_holant_c_empty_f_*`) to assert the new identity-chart positive cases.
+- 5 new tests: identity-chart pullback is identity, EQ_2 is identity-realisable while EQ_3 = (1, 0, 0, 1) is not, OR_3 remains infeasible across all three charts, multi-chart SRP tries identity, and the cross-chart guard rejects mixing identity with primary.
+
+**278 tests total**, all passing.
+
+### Docs
+
+`docs/insights-and-techniques.md` §5.2 written from scratch: the load-bearing argument that the missing locus is a single point (not a stratum), the identity-chart semantics (τ = σ), the EQ_2 worked example, and explicit reference to Cai–Lu–Xia's Holant^c dichotomy as context for the positive sub-family.
+
+Version bumped to 0.4.0a7.
+
 ## [0.4.0a6] — 2026-05-26 (alpha)
 
 **`ALL_DIFFERENT` model-level rewrite for CP-SAT.** Closes the last open item from the v0.4.0a0 rewriter: `rewrite_cpsat_model` now materialises the per-(variable, value) channelling rewrite for `AddAllDifferent` constraints, completing the rewriter's coverage of the six recognised constraint kinds.

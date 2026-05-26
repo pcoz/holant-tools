@@ -198,6 +198,42 @@ def intersect_subvarieties(
             f"srp_solve_multi_chart for automatic multi-chart dispatch."
         )
 
+    # Identity-chart special case (v0.4.0a7). At β = Id, τ = σ, so each
+    # equation is concrete (no U/V symbols). The "intersection" is then
+    # just: each signature independently picks a parity branch on which
+    # all its (concrete) equations evaluate to zero. Feasible iff every
+    # signature has such a branch. The witness is the empty dict (identity
+    # has no parameters).
+    chart = next(iter(charts)) if charts else "primary"
+    if chart == "identity":
+        labels: List[str] = []
+        for sv in subvarieties:
+            if sv.is_trivial:
+                labels.append("trivial")
+                continue
+            chosen_branch = None
+            for label, eqs in sv.branches():
+                if all(sympify(eq) == 0 for eq in eqs):
+                    chosen_branch = label
+                    break
+            if chosen_branch is None:
+                name = sv.signature.name if sv.signature is not None else "<unnamed>"
+                return IntersectionResult(
+                    feasible=False,
+                    notes=(
+                        f"identity-chart infeasible: signature {name!r} has no "
+                        f"parity branch with all equations vanishing "
+                        f"(σ is not identity-realisable)"
+                    ),
+                )
+            labels.append(chosen_branch)
+        return IntersectionResult(
+            feasible=True,
+            witness={},
+            branch_combination=tuple(labels),
+            notes="solved at identity basis (chart='identity')",
+        )
+
     # Each subvariety B(sigma_i) is a *union* of parity branches (one for
     # even Hamming-weight, one for odd; see realizability.py for the
     # construction). The simultaneous realizability locus is therefore the

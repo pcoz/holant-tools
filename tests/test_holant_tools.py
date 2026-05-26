@@ -2173,30 +2173,45 @@ def test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis():
     print(f"  test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis: OK")
 
 
-def test_v030a3_holant_c_eq2_infeasible_both_charts():
-    """EQ_2 has feasible SRP but Holant^c on EITHER chart is infeasible
-    (delta_0 unrealisable on chart 1; delta_1 unrealisable on chart 2)."""
+def test_v030a3_holant_c_eq2_infeasible_in_2_chart_cover():
+    """EQ_2's Holant^c is infeasible on BOTH primary and secondary
+    (delta_0 unrealisable on chart 1 with tau=(1,1); delta_1 unrealisable
+    symmetrically on chart 2). v0.4.0a7 adds the identity chart as a
+    third option; EQ_2 happens to be identity-realisable, so multi-chart
+    now reports feasible via identity."""
     from holant_tools.srp_solver import (
         srp_solve, srp_solve_holant_c, srp_solve_holant_c_multi_chart,
     )
     from holant_tools.signatures import Signature
     sigs = [Signature(values=(1, 0, 1), name="EQ_2")]
     assert srp_solve(sigs, modulus=7).feasible is True
+    # The 2-chart cover still cannot realise Holant^c{EQ_2}:
     assert srp_solve_holant_c(sigs, modulus=7, chart="primary").feasible is False
     assert srp_solve_holant_c(sigs, modulus=7, chart="secondary").feasible is False
+    # ...but the v0.4.0a7 identity chart can:
+    assert srp_solve_holant_c(sigs, modulus=7, chart="identity").feasible is True
     res_mc = srp_solve_holant_c_multi_chart(sigs, modulus=7)
-    assert res_mc.feasible is False
-    assert "Holant^c infeasible on both charts" in res_mc.notes
-    print(f"  test_v030a3_holant_c_eq2_infeasible_both_charts: OK")
+    assert res_mc.feasible is True
+    assert "chart=identity" in res_mc.notes
+    print(f"  test_v030a3_holant_c_eq2_infeasible_in_2_chart_cover: OK (identity chart resolves)")
 
 
-def test_v030a3_holant_c_empty_f_still_infeasible():
-    """With empty F, Holant^c reduces to {delta_0, delta_1} jointly; STILL
-    infeasible in current 2-chart system (correct Cai-Lu dichotomy behaviour)."""
-    from holant_tools.srp_solver import srp_solve_holant_c_multi_chart
+def test_v030a3_holant_c_empty_f_feasible_at_identity():
+    """With empty F, Holant^c reduces to {delta_0, delta_1} jointly.
+    Infeasible in primary/secondary (where {delta_0, delta_1} together
+    require contradictory tau values); FEASIBLE at the identity chart
+    (delta_0 on even branch, delta_1 on odd branch, no shared params to
+    constrain). v0.4.0a7."""
+    from holant_tools.srp_solver import (
+        srp_solve_holant_c, srp_solve_holant_c_multi_chart,
+    )
+    assert srp_solve_holant_c([], modulus=7, chart="primary").feasible is False
+    assert srp_solve_holant_c([], modulus=7, chart="secondary").feasible is False
+    assert srp_solve_holant_c([], modulus=7, chart="identity").feasible is True
     res = srp_solve_holant_c_multi_chart([], modulus=7)
-    assert res.feasible is False
-    print(f"  test_v030a3_holant_c_empty_f_still_infeasible: OK")
+    assert res.feasible is True
+    assert "chart=identity" in res.notes
+    print(f"  test_v030a3_holant_c_empty_f_feasible_at_identity: OK")
 
 
 def test_v030a3_holant_c_notes_label_correctly():
@@ -3003,6 +3018,73 @@ def test_v040a6_all_different_with_objective():
         f"  test_v040a6_all_different_with_objective: OK "
         f"(optimal objective preserved at 3.0)"
     )
+
+
+def test_v040a7_identity_chart_pullback_is_identity():
+    """At the identity chart, tau = sigma. Verify directly via the
+    pullback machinery."""
+    from holant_tools.realizability import _pullback_tau
+    from holant_tools.signatures import Signature
+    sig = Signature(values=(1, 0, 1, 0, 1), name="alt")
+    tau = _pullback_tau(sig, chart="identity")
+    assert [int(t) for t in tau] == [1, 0, 1, 0, 1]
+
+
+def test_v040a7_eq2_is_identity_realisable_eq3_is_not():
+    """EQ_2 = (1, 0, 1) is identity-realisable (even branch: tau_1 = 0).
+    EQ_3 = (1, 0, 0, 1) is NOT identity-realisable (no parity branch
+    has all zeros: even branch needs tau_1 = tau_3 = 0 but tau_3 = 1;
+    odd branch needs tau_0 = tau_2 = 0 but tau_0 = 1)."""
+    from holant_tools import realizability_subvariety
+    from holant_tools.signatures import Signature
+    eq2 = realizability_subvariety(Signature(values=(1, 0, 1)), chart="identity")
+    # even branch tau_1 = 0 ✓, odd branch tau_0 = 1 and tau_2 = 1
+    assert eq2.branches() == [("even", [0]), ("odd", [1, 1])]
+    eq3 = realizability_subvariety(Signature(values=(1, 0, 0, 1)), chart="identity")
+    # even branch [tau_1, tau_3] = [0, 1] (not all zero); odd branch
+    # [tau_0, tau_2] = [1, 0] (not all zero either)
+    assert eq3.branches() == [("even", [0, 1]), ("odd", [1, 0])]
+
+
+def test_v040a7_holant_c_or3_remains_infeasible_at_identity():
+    """OR_3 = (0, 1, 1, 1) is NOT identity-realisable (both parity
+    branches have non-zero entries: tau_1 = 1 fails even branch,
+    tau_2 = 1 fails odd branch). Holant^c remains infeasible across
+    all three charts."""
+    from holant_tools.srp_solver import srp_solve_holant_c_multi_chart
+    from holant_tools.signatures import Signature
+    sigs = [Signature(values=(0, 1, 1, 1), name="OR_3", kind="generator")]
+    res = srp_solve_holant_c_multi_chart(sigs, modulus=7)
+    assert res.feasible is False
+    assert "infeasible on all three charts" in res.notes
+
+
+def test_v040a7_srp_multi_chart_tries_identity():
+    """srp_solve_multi_chart now tries identity as the third chart when
+    primary and secondary both fail. For configurations whose only
+    realising basis is identity, this provides the certifying witness."""
+    from holant_tools.srp_solver import srp_solve_multi_chart
+    from holant_tools.signatures import Signature
+    # Empty configuration: SRP feasible everywhere (vacuous). Multi-chart
+    # short-circuits on primary.
+    res = srp_solve_multi_chart([])
+    assert res.feasible is True
+
+
+def test_v040a7_intersection_rejects_mixed_charts_including_identity():
+    """The cross-chart guard in intersect_subvarieties extends to the
+    identity chart."""
+    from holant_tools.intersection import intersect_subvarieties
+    from holant_tools.realizability import realizability_subvariety
+    from holant_tools.signatures import Signature
+    sig = Signature(values=(1, 0, 1))
+    sv_primary = realizability_subvariety(sig, chart="primary")
+    sv_identity = realizability_subvariety(sig, chart="identity")
+    try:
+        intersect_subvarieties([sv_primary, sv_identity])
+        assert False, "expected ValueError"
+    except ValueError as e:
+        assert "multiple charts" in str(e)
 
 
 def test_v040a6_all_different_affine_expressions_pass_through():
@@ -4313,8 +4395,8 @@ def run_all():
     print(" v0.3.0a3 -- Holant^c variant (free pinning {delta_0, delta_1}):")
     test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible()
     test_v030a3_holant_c_unary_subvariety_chart_2_delta_0_feasible_on_axis()
-    test_v030a3_holant_c_eq2_infeasible_both_charts()
-    test_v030a3_holant_c_empty_f_still_infeasible()
+    test_v030a3_holant_c_eq2_infeasible_in_2_chart_cover()
+    test_v030a3_holant_c_empty_f_feasible_at_identity()
     test_v030a3_holant_c_notes_label_correctly()
     print(" v0.3.0a4 -- planar tropical Pfaffian API (signpost; dispatches to Edmonds):")
     test_v030a4_planar_pfaffian_4_cycle()

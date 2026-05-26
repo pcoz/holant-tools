@@ -589,9 +589,49 @@ The matchgate-rank coordinate (§3.1) gives a structural complexity measure on e
 >
 > **Geometric explanation.** The identity basis $\mathrm{Id} = [[1, 0], [0, 1]]$, which *would* make $\{\delta_0, \delta_1\}$ simultaneously realisable, lies in neither chart: chart 1 forces the first column to be $(1, 1)^T$; chart 2 forces the second column to be $(1, 1)^T$. The identity basis is the limit point where one chart degenerates into the other.
 >
-> **What's novel.** The chart-pair-explicit constructive finding, exposed by the runnable SRP solver. The Cai–Lu–Xia dichotomy result is prior; the basis-geometry view of *why* it holds in the current chart system is, to our knowledge, sharper here than in the published literature. Adding a third chart containing the identity basis would give positive Holant^c feasibility for the $\mathcal{F}$ that admit it; this is documented as future work.
+> **What's novel.** The chart-pair-explicit constructive finding, exposed by the runnable SRP solver. The Cai–Lu–Xia dichotomy result is prior; the basis-geometry view of *why* it holds in the current chart system is, to our knowledge, sharper here than in the published literature. v0.4.0a7 adds the identity-basis chart as §5.2 below, flipping the proposition into a positive feasibility result for identity-realisable $\mathcal{F}$.
 >
-> **Where.** `holant_tools/srp_solver.py::_holant_c_unary_subvariety`, `srp_solve_holant_c`, `srp_solve_holant_c_multi_chart`.
+> **Where.** `holant_tools/srp_solver.py::_holant_c_unary_subvariety`, `srp_solve_holant_c`, `srp_solve_holant_c_multi_chart`. Shipped in v0.3.0a3; extended to the identity chart in v0.4.0a7.
+
+### 5.2 🟢 The missing locus of $\mathcal{M}$ is a single point — the identity chart resolves Holant^c (v0.4.0a7)
+
+> **Setting.** §5.1 documents that Holant^c is provably infeasible across the 2-chart cover (primary + secondary): no basis in those charts supports both $\delta_0$ and $\delta_1$. The natural follow-up is "extend the chart cover" — but how much of $\mathcal{M}$ is the 2-chart cover actually missing?
+>
+> **Proposition (missing locus = single point).** The 2-chart cover of $\mathcal{M} = \mathrm{GL}_2 / {\sim}$ misses *exactly* the single equivalence class of the identity basis $\mathrm{Id} = [[1, 0], [0, 1]]$. There is **no missing 1-dim stratum**.
+>
+> *Proof sketch.* A general basis in $\mathcal{M}$ has both rows non-zero; after row-rescaling each row to make its leading non-zero entry $1$, each row has one of two normalised forms: $(1, x)$ (if its first entry was non-zero) or $(0, 1)$ (if its first entry was zero, in which case the second must be non-zero for invertibility).
+>
+> - **Both rows of form $(1, *)$**: primary chart $[[1, u], [1, v]]$, with $u \neq v$ for invertibility.
+> - **Both rows of form $(*, 1)$** after a symmetric normalisation: secondary chart $[[u, 1], [v, 1]]$.
+> - **One row of form $(1, x)$, one of form $(0, 1)$**: $\beta = [[1, x], [0, 1]]$ for some $x \in F$ (or, after row swap, $[[0, 1], [1, x]]$).
+>
+> The third case looks like a 1-dim stratum, but for $x \neq 0$ it is equivalent under row-rescaling and row-swap to a *secondary*-chart basis: row-swapping $[[1, x], [0, 1]]$ gives $[[0, 1], [1, x]]$, and then rescaling the second row by $1/x$ gives $[[0, 1], [1/x, 1]]$ — which is secondary at $(u, v) = (0, 1/x)$. Symmetrically, $[[1, 0], [y, 1]]$ for $y \neq 0$ is equivalent under row-rescaling to a *primary*-chart basis. The two "off-stratum" forms therefore add no genuinely new points to $\mathcal{M}$ except at $x = 0$ (respectively $y = 0$), where both collapse to identity.
+>
+> So the only point of $\mathcal{M}$ not in the 2-chart cover is $[\mathrm{Id}]$ itself. The missing locus is a *single point*, not a 1-dim stratum as one might naively guess. $\square$
+>
+> **The identity chart.** Treat the singleton $\{[\mathrm{Id}]\}$ as a degenerate "chart" of $\mathcal{M}$. At the identity basis the pullback is the identity map: $\tau = \sigma$. A signature is therefore *identity-realisable* iff $\sigma$ itself already has parity-zero structure on some branch — either $\sigma_k = 0$ for all odd $k$ (even branch) or $\sigma_k = 0$ for all even $k$ (odd branch). The SRP intersection on the identity chart is degenerate: there are no chart parameters to constrain, so each signature picks its own parity branch independently, and feasibility reduces to "every $\sigma \in \mathcal{F}$ is identity-realisable on at least one branch."
+>
+> **Holant^c becomes positive at identity.** Both pinning unaries are identity-realisable on different branches: $\delta_0 = (1, 0)$ has odd-index entry $\sigma_1 = 0$ (even branch ✓); $\delta_1 = (0, 1)$ has even-index entry $\sigma_0 = 0$ (odd branch ✓). So Holant^c$(\mathcal{F})$ at the identity chart is feasible iff every $\sigma \in \mathcal{F}$ is identity-realisable. The §5.1 corollary's "provably infeasible for any $\mathcal{F}$" was specific to the 2-chart cover; v0.4.0a7's identity chart gives positive feasibility for the identity-realisable sub-family.
+>
+> **Worked example.** $\mathcal{F} = \{\mathrm{EQ}_2\}$ where $\mathrm{EQ}_2 = (1, 0, 1)$. Holant^c$(\mathcal{F})$:
+>
+> - Primary: $\delta_0$ pulls back to $\tau = (1, 1)$ — infeasible. ✗
+> - Secondary: $\delta_1$ pulls back to $\tau = (1, 1)$ — infeasible. ✗
+> - Identity: $\mathrm{EQ}_2$ has $\sigma_1 = 0$ (even branch ✓); $\delta_0$ has $\sigma_1 = 0$ (even branch ✓); $\delta_1$ has $\sigma_0 = 0$ (odd branch ✓). All three independently identity-realisable. **Feasible.** ✓
+>
+> By contrast, $\mathcal{F} = \{\mathrm{OR}_3\}$ with $\mathrm{OR}_3 = (0, 1, 1, 1)$ remains Holant^c-infeasible across all three charts: neither parity branch of $\mathrm{OR}_3$ is all-zero ($\sigma_1 = \sigma_3 = 1$ on even branch; $\sigma_2 = 1$ on odd branch), so $\mathrm{OR}_3$ is not identity-realisable.
+>
+> **What's novel.** Two pieces:
+>
+> 1. The "missing locus is a single point, not a 1-dim stratum" observation. The §5.1 doc previously left this open ("a measure-zero edge case"); v0.4.0a7 sharpens it to "exactly the identity equivalence class." The row-rescaling argument is elementary but, to our knowledge, not stated cleanly in the published Cai–Lu literature.
+>
+> 2. The identity chart as a *positive* feasibility primitive for Holant^c. The existing literature treats Holant^c as the hard variant where most $\mathcal{F}$ are #P-hard; the "identity-realisable $\mathcal{F}$" sub-family is precisely the locus where the matchgate route is available even for Holant^c.
+>
+> **Honest scope.** The identity chart is zero-dimensional — a single point, not a parameterised family. Realisability there is a strictly stronger condition than in primary/secondary (every $\sigma$ must already have parity-zero structure as-given). For $\mathcal{F}$ that are matchgate on a non-trivial basis but not on identity (e.g., $\mathrm{OR}_3$, which is matchgate on $(u, v) = (\phi, -1/\phi)$ for $\phi$ the golden ratio but not on Id), the multi-chart Holant^c still reports infeasible — correctly, since $\delta_0$ and $\delta_1$ cannot be simultaneously matchgate on any non-identity basis.
+>
+> **Where.** `holant_tools/realizability.py::_pullback_tau` (chart="identity" branch), `realizability_subvariety` (chart="identity"), `holant_tools/intersection.py::intersect_subvarieties` (identity-chart special case), `holant_tools/srp_solver.py::srp_solve_holant_c_multi_chart` and `srp_solve_multi_chart` (now try identity as third chart). Shipped in v0.4.0a7.
+>
+> **References.** Cai–Lu 2011 (the 2-chart basis-manifold setup, against which v0.4.0a7's identity chart is the natural completion). Cai–Lu–Xia (Holant^c dichotomy, against which v0.4.0a7 gives the positive sub-family).
 
 ---
 

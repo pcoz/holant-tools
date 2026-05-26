@@ -149,8 +149,20 @@ def _holant_c_unary_subvariety(values: Tuple, chart: str = "primary") -> Subvari
     elif chart == "secondary":
         tau_0 = U * sig_0 + sig_1
         tau_1 = V * sig_0 + sig_1
+    elif chart == "identity":
+        # v0.4.0a7: at β = Id, the pullback is the identity map, so
+        # τ_k = σ_k. For δ_0 = (1, 0): τ = (1, 0), even branch (τ_1 = 0)
+        # is vacuously satisfied. For δ_1 = (0, 1): τ = (0, 1), odd
+        # branch (τ_0 = 0) is vacuously satisfied. Holant^c at identity
+        # is therefore feasible whenever every σ ∈ F is also identity-
+        # realisable (i.e., σ has parity-zero structure on some branch).
+        tau_0 = sig_0
+        tau_1 = sig_1
     else:
-        raise ValueError(f"unknown chart {chart!r}; expected 'primary' or 'secondary'")
+        raise ValueError(
+            f"unknown chart {chart!r}; expected 'primary', 'secondary', "
+            f"or 'identity'"
+        )
 
     # Even branch: odd-weight tau (= tau_1) must vanish.
     # Odd branch: even-weight tau (= tau_0) must vanish.
@@ -233,10 +245,16 @@ def srp_solve_holant_c_multi_chart(
     signatures: Sequence[Signature],
     modulus: Optional[int] = None,
 ) -> SRPResult:
-    """Multi-chart Holant^c SRP: try both charts, return first feasible.
+    """Multi-chart Holant^c SRP: try all charts, return first feasible.
 
     See `srp_solve_holant_c` for the Holant^c semantics, and
     `srp_solve_multi_chart` for the multi-chart pattern.
+
+    Chart order: primary → secondary → identity (v0.4.0a7). The identity
+    chart is a single point (β = Id) and is the only place where both δ_0
+    and δ_1 are simultaneously realisable (on different parity branches);
+    a Holant^c with all-identity-realisable F therefore becomes feasible
+    there even though it is provably infeasible in primary and secondary.
     """
     res_p = srp_solve_holant_c(signatures, modulus=modulus, chart="primary")
     if res_p.feasible:
@@ -246,11 +264,15 @@ def srp_solve_holant_c_multi_chart(
     if res_s.feasible:
         res_s.notes = f"chart=secondary (primary failed); {res_s.notes}"
         return res_s
-    res_s.notes = (
-        f"Holant^c infeasible on both charts; primary: {res_p.notes}; "
-        f"secondary: {res_s.notes}"
+    res_i = srp_solve_holant_c(signatures, modulus=modulus, chart="identity")
+    if res_i.feasible:
+        res_i.notes = f"chart=identity (primary + secondary failed); {res_i.notes}"
+        return res_i
+    res_i.notes = (
+        f"Holant^c infeasible on all three charts; primary: {res_p.notes}; "
+        f"secondary: {res_s.notes}; identity: {res_i.notes}"
     )
-    return res_s
+    return res_i
 
 
 def srp_solve_multi_chart(
@@ -291,11 +313,22 @@ def srp_solve_multi_chart(
         result_secondary.notes = f"chart=secondary (primary failed); {result_secondary.notes}"
         return result_secondary
 
-    result_secondary.notes = (
-        f"infeasible on both charts; primary: {result_primary.notes}; "
-        f"secondary: {result_secondary.notes}"
+    # v0.4.0a7: third "chart" at the single identity point. The 2-chart
+    # cover above misses *only* β = Id; in particular it cannot certify
+    # SRP feasibility for configurations whose only realising basis is
+    # identity itself.
+    result_identity = srp_solve(signatures, modulus=modulus, chart="identity")
+    if result_identity.feasible:
+        result_identity.notes = (
+            f"chart=identity (primary + secondary failed); {result_identity.notes}"
+        )
+        return result_identity
+
+    result_identity.notes = (
+        f"infeasible on all three charts; primary: {result_primary.notes}; "
+        f"secondary: {result_secondary.notes}; identity: {result_identity.notes}"
     )
-    return result_secondary
+    return result_identity
 
 
 # ---------------------------------------------------------------------------
