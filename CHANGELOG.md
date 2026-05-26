@@ -2,6 +2,34 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a5] — 2026-05-26 (alpha)
+
+**Dart-chain intersection fixes the §2.7 known limitation.** The v0.4.0a3 walks formula (`direction_aware_intersection_walks`) had a degree-3-vertex blindspot — its "Rule 2: 4-dart alternation in rotation order" requires 4 distinct rotation positions, impossible at degree 3. Stress-testing on 200 random rotation systems found 167/200 (83.5%) `degenerate` cases.
+
+### Added — `holant_tools.genus.dart_chain_intersection`
+
+Passage-arc cyclic-interleaving formula. At each shared vertex v, the contribution is 1 mod 2 iff exactly one of β's endpoints lies strictly inside α's open CCW arc (the arc between α_in and α_out in v's rotation, exclusive of both endpoints). This works at degree-3 vertices because it doesn't require 4 distinct rotation positions; shared-dart cases (parallel/antiparallel) correctly contribute 0 because shared endpoints lie on the boundary of the arc, not strictly inside.
+
+### Stress-test results
+
+| classification | v0.4.0a3 walks | v0.4.0a5 dart-chain |
+|---|---|---|
+| `symplectic_canonical` | 3 (1.5%) | 31 (15.5%) |
+| `full_rank_non_canonical` | 30 (15%) | 169 (84.5%) |
+| `degenerate` | 167 (83.5%) | **0** |
+
+The dart-chain primitive gives a non-degenerate intersection matrix on the canonical homology basis in 200/200 random rotation systems across K_5, K_{3,3}, K_7, K_8, Heawood — vs 33/200 for the walks formula.
+
+### Changes
+
+- `symplectic_basis` (genus ≥ 2 branch) now uses `dart_chain_intersection` instead of `direction_aware_intersection_walks`. The Gauss–Jordan permutation step then reduces the (non-degenerate) matrix to canonical symplectic form. The walks formula is retained for backward compatibility but should not be used in new code.
+- 2 new regression tests in `tests/test_genus_kasteleyn.py` exercising the dart-chain primitive on the 4×4 torus and Petersen Σ_2 (the latter checks for full rank rather than canonical form, since dart-chain correctly reports Petersen Σ_2 as non-canonical — the walks formula coincidentally gave canonical via cancelling blindspots).
+- `docs/insights-and-techniques.md` §2.7 rewritten to lead with the dart-chain corrected primitive; the previous failure-mode-and-diagnostic version is preserved as §2.7-historical for context.
+
+**269 tests total**, all passing.
+
+Version bumped to 0.4.0a5.
+
 ## [0.4.0a4] — 2026-05-26 (alpha)
 
 **Basis-aware matchgate rank (parity-split rank-≤-2 theorem) migrated from the private research repo.** Closes the §3.5 loop in `docs/insights-and-techniques.md` — the section now points at code in the public package instead of the private `tools/admissibility/...` path.

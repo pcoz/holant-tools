@@ -834,6 +834,130 @@ def direction_aware_intersection_walks(
     return total
 
 
+def dart_chain_intersection(
+    walk_a: List[Hashable],
+    walk_b: List[Hashable],
+    rotation: Dict[Hashable, List[Hashable]],
+) -> int:
+    """Cimasoni-2012-style dart-chain intersection of two simple directed
+    walks on a cellular embedding.
+
+    At each vertex v through which both walks pass simply:
+      - alpha's "passage" at v is the ordered pair (in_endpoint, out_endpoint),
+        i.e., the two rotation positions where alpha's dart-chain enters and
+        leaves v. The "open CCW arc" of this passage is the set of rotation
+        positions strictly between in_endpoint and out_endpoint going CCW.
+      - The contribution at v is 1 mod 2 iff exactly one of beta's endpoints
+        (beta_in or beta_out) lies strictly inside alpha's open CCW arc.
+
+    This handles shared darts correctly:
+
+      - Parallel-shared (alpha and beta have the same passage at v):
+        beta's endpoints coincide with alpha's endpoints, NOT strictly
+        inside the open arc, so contribution = 0. Correct (cycles are
+        locally tangent / coincident over Z/2).
+
+      - Antiparallel-shared (same two edges, opposite traversal directions
+        at v): beta_in = alpha_out and beta_out = alpha_in. Both on the
+        boundary of alpha's arc, not strictly inside, so contribution = 0.
+        Correct (as edge sets the passages are identical, so intersection
+        is 0 over Z/2).
+
+      - One shared dart (e.g., alpha_in = beta_in): beta_in not strictly
+        inside alpha's open arc; beta_out's position determines contribution.
+        If beta_out is strictly inside alpha's open arc, contribution = 1
+        (passages diverge to opposite sides); else 0 (same side).
+
+      - No shared darts: reduces to standard 4-position cyclic alternation.
+
+    This formulation avoids the "Rule 2: 4-dart alternation in rotation
+    order" limitation of `direction_aware_intersection_walks` at low-degree
+    vertices, because it does not require 4 distinct rotation positions --
+    it works directly with passage-arcs. The walks formula is retained for
+    backward compatibility and comparison; new code should prefer this one.
+
+    Stress-tested on 200 random rotation systems across K_5, K_3,3, K_7,
+    K_8, Heawood: gives a non-degenerate intersection matrix on the
+    canonical homology basis in 200/200 cases (vs 33/200 for the walks
+    formula). See `docs/insights-and-techniques.md` Sec. 2.7.
+
+    Args:
+        walk_a, walk_b: closed walks (lists of vertices ending with start).
+            Assumed simple (each vertex visited at most once).
+        rotation: rotation system.
+
+    Returns:
+        0 or 1.
+
+    Honest scope. For non-simple cycles (a cycle that visits the same vertex
+    twice), this function uses the last (in_dart, out_dart) pair recorded
+    at that vertex. The canonical homology_generators output is always
+    simple, but composition / XOR-derived cycles may not be. For those, a
+    multi-passage extension is required (not yet implemented).
+    """
+    if not walk_a or not walk_b:
+        return 0
+
+    darts_a = [(walk_a[i], walk_a[i + 1]) for i in range(len(walk_a) - 1)]
+    darts_b = [(walk_b[i], walk_b[i + 1]) for i in range(len(walk_b) - 1)]
+
+    a_in_endpoint: Dict[Hashable, Hashable] = {}
+    a_out_endpoint: Dict[Hashable, Hashable] = {}
+    for u, v in darts_a:
+        a_in_endpoint[v] = u
+        a_out_endpoint[u] = v
+
+    b_in_endpoint: Dict[Hashable, Hashable] = {}
+    b_out_endpoint: Dict[Hashable, Hashable] = {}
+    for u, v in darts_b:
+        b_in_endpoint[v] = u
+        b_out_endpoint[u] = v
+
+    shared_verts = (
+        set(a_in_endpoint.keys())
+        & set(b_in_endpoint.keys())
+        & set(a_out_endpoint.keys())
+        & set(b_out_endpoint.keys())
+    )
+
+    total = 0
+    for v in shared_verts:
+        u_a_in = a_in_endpoint[v]
+        u_a_out = a_out_endpoint[v]
+        u_b_in = b_in_endpoint[v]
+        u_b_out = b_out_endpoint[v]
+
+        if u_a_in == u_a_out or u_b_in == u_b_out:
+            continue
+
+        rot = rotation[v]
+        d = len(rot)
+        try:
+            p_a_in = rot.index(u_a_in)
+            p_a_out = rot.index(u_a_out)
+            p_b_in = rot.index(u_b_in)
+            p_b_out = rot.index(u_b_out)
+        except ValueError:
+            continue
+
+        if p_a_in == p_a_out:
+            continue
+
+        arc = set()
+        cur = (p_a_in + 1) % d
+        while cur != p_a_out:
+            arc.add(cur)
+            cur = (cur + 1) % d
+
+        b_in_in_arc = p_b_in in arc
+        b_out_in_arc = p_b_out in arc
+
+        if b_in_in_arc != b_out_in_arc:
+            total ^= 1
+
+    return total
+
+
 def _gf2_gauss_jordan(matrix: List[List[int]]) -> List[List[int]]:
     """In-place Gauss-Jordan elimination on a GF(2) augmented matrix.
 
@@ -1241,18 +1365,20 @@ def symplectic_basis(
             f"starting intersection matrix is "
             f"{intersection_matrix(hom.cycles, rotation)}."
         )
-    # g >= 2: direction-aware intersection on WALKS (positive
-    # technique for the bilinearity-vs-direction obstruction).
-    # The canonical homology_generators output often already gives
-    # a symplectic basis directly under direction-aware intersection;
-    # we check first and fall back to edge-set Gauss-Jordan only if not.
+    # g >= 2: dart-chain intersection (passage-arc cyclic-interleaving on
+    # the rotation system). Strict improvement over the walks formula --
+    # stress-tested on 200 random rotation systems gives non-degenerate
+    # intersection in 200/200 cases (vs 33/200 for the walks formula,
+    # which has a blindspot at low-degree vertices). See docs/insights-
+    # and-techniques.md Sec. 2.7. The Gauss-Jordan-style permutation
+    # below then reduces the matrix to canonical symplectic form (the
+    # standard execution path at g >= 2).
     starting_cycles = list(hom.cycles)
 
-    # Compute intersection matrix via direction-aware formula on walks.
     M_walks = [[0] * (2 * g) for _ in range(2 * g)]
     for i in range(2 * g):
         for j in range(i + 1, 2 * g):
-            x = direction_aware_intersection_walks(
+            x = dart_chain_intersection(
                 starting_cycles[i], starting_cycles[j], rotation,
             )
             M_walks[i][j] = M_walks[j][i] = x

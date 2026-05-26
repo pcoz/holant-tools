@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a4"
+__version__ = "0.4.0a5"
 
 from .semiring import (
     Semiring,
@@ -324,6 +324,7 @@ from .genus import (
     SymplecticBasisResult,
     symplectic_basis,
     direction_aware_intersection_walks,
+    dart_chain_intersection,
     poincare_dual_cocycle,
     poincare_dual_cocycle_linear_system,
     poincare_dual_cocycle_general,
@@ -433,6 +434,7 @@ __all__ = [
     "SymplecticBasisResult",
     "symplectic_basis",
     "direction_aware_intersection_walks",
+    "dart_chain_intersection",
     "poincare_dual_cocycle",
     "poincare_dual_cocycle_linear_system",
     "poincare_dual_cocycle_general",

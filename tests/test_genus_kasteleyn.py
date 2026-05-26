@@ -20,6 +20,8 @@ from holant_tools import (
     homology_generators,
     intersection_number_mod_2,
     intersection_matrix,
+    direction_aware_intersection_walks,
+    dart_chain_intersection,
     symplectic_basis,
     kasteleyn_orient_genus_g,
     base_kasteleyn_orientation_genus_g,
@@ -231,6 +233,66 @@ def test_full_pipeline_3x3_torus_yields_zero():
 # ---------------------------------------------------------------------------
 # Brute-force perfect matching counter (ground-truth oracle)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Dart-chain intersection (v0.4.0a5): strict improvement over walks formula
+# ---------------------------------------------------------------------------
+
+def test_dart_chain_intersection_4x4_torus_gives_canonical():
+    """The walks formula returns [[0,0],[0,0]] on 4x4 torus canonical basis
+    (relying on a search fallback to recover); the dart-chain primitive
+    gives [[0,1],[1,0]] directly."""
+    _, _, rotation = _torus_grid_n(4)
+    hom = homology_generators(rotation)
+    M_dart = [[0]*2 for _ in range(2)]
+    for i in range(2):
+        for j in range(i + 1, 2):
+            M_dart[i][j] = M_dart[j][i] = dart_chain_intersection(
+                hom.cycles[i], hom.cycles[j], rotation,
+            )
+    assert M_dart == [[0, 1], [1, 0]]
+
+
+def test_dart_chain_intersection_petersen_genus_2_non_degenerate():
+    """Petersen Sigma_2 canonical basis: walks formula happens to give
+    canonical symplectic; dart-chain gives a non-canonical but full-rank
+    matrix. Both routes feed into a working symplectic_basis."""
+    rotation = {
+        0: [1, 5, 4], 1: [6, 2, 0], 2: [1, 3, 7], 3: [2, 8, 4],
+        4: [3, 9, 0], 5: [8, 7, 0], 6: [8, 9, 1], 7: [2, 5, 9],
+        8: [3, 5, 6], 9: [6, 7, 4],
+    }
+    hom = homology_generators(rotation)
+    M_dart = [[0]*4 for _ in range(4)]
+    for i in range(4):
+        for j in range(i + 1, 4):
+            M_dart[i][j] = M_dart[j][i] = dart_chain_intersection(
+                hom.cycles[i], hom.cycles[j], rotation,
+            )
+
+    def _gf2_rank(M):
+        m = [r[:] for r in M]
+        n = len(m)
+        rank = 0
+        for col in range(n):
+            pv = None
+            for r in range(rank, n):
+                if m[r][col] == 1:
+                    pv = r
+                    break
+            if pv is None:
+                continue
+            if pv != rank:
+                m[rank], m[pv] = m[pv], m[rank]
+            for r in range(n):
+                if r != rank and m[r][col] == 1:
+                    for c in range(n):
+                        m[r][c] ^= m[rank][c]
+            rank += 1
+        return rank
+
+    assert _gf2_rank(M_dart) == 4
+
 
 def test_perfect_matching_count_brute_force_basics():
     # K_4 -> 3 perfect matchings

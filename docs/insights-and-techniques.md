@@ -315,7 +315,45 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **References.** Cimasoni 2012 (the dart-based formula, which side-steps the obstruction by construction). Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). For the algebraic-topology background: Hatcher, *Algebraic Topology*, §3.3 (intersection pairing on orientable surfaces).
 
-### 2.7 🟡 Direction-aware intersection on walks — failure modes and diagnostic
+### 2.7 🟢 Dart-chain intersection — corrected primitive (v0.4.0a5)
+
+> **TL;DR.** The walks formula has a degree-3-vertex blindspot (refuted by the stress-test in the previous version of this section). v0.4.0a5 ships `dart_chain_intersection(walk_a, walk_b, rotation)`, a passage-arc cyclic-interleaving formula that handles shared darts correctly. Stress-tested on 200 random rotation systems across K_5, K_{3,3}, K_7, K_8, Heawood: gives a non-degenerate intersection matrix in **200/200 cases** (vs 33/200 for the walks formula). The current `symplectic_basis` uses it for g≥2 and the Gauss–Jordan permutation reduces it to canonical symplectic form (the standard execution path).
+>
+> **Formula.** At each vertex v through which both walks pass simply:
+>
+>   1. α's "passage" at v is the ordered pair (in_endpoint, out_endpoint), i.e., the two rotation positions where α's dart-chain enters and leaves v. The "open CCW arc" of this passage is the set of rotation positions *strictly* between in_endpoint and out_endpoint going CCW (exclusive both endpoints).
+>   2. The contribution at v is 1 mod 2 iff exactly one of β's endpoints (β_in or β_out) lies *strictly* inside α's open CCW arc.
+>
+> Sum mod 2 over all shared vertices.
+>
+> **Why it handles shared darts correctly.**
+>
+> - *Parallel-shared* (α and β have the same passage at v): β's endpoints coincide with α's endpoints, *not* strictly inside the open arc → contribution 0. Correct (cycles are locally tangent/coincident over Z/2).
+> - *Antiparallel-shared* (same two edges, opposite traversal directions): β_in = α_out and β_out = α_in, both on the boundary of α's arc, not strictly inside → contribution 0. Correct.
+> - *One shared dart* (e.g., α_in = β_in): β_in not strictly inside α's open arc; the contribution depends entirely on whether β_out is in α's open arc (passages diverge to opposite sides) or outside (same side).
+> - *No shared darts*: reduces to the standard 4-position cyclic alternation.
+>
+> Crucially, this formula does *not* require 4 distinct rotation positions, so it works at degree-3 vertices — exactly where the walks formula's "Rule 2: 4-dart alternation" blindspot lived.
+>
+> **Stress-test results (200 random rotation systems × 5 graphs):**
+>
+> | classification | walks formula | dart_chain |
+> |---|---|---|
+> | `symplectic_canonical` | 3 (1.5%) | 31 (15.5%) |
+> | `full_rank_non_canonical` | 30 (15%) | 169 (84.5%) |
+> | `degenerate` | 167 (83.5%) | **0** |
+>
+> The dart-chain primitive eliminates the degenerate cases entirely. The remaining 169 `full_rank_non_canonical` cases just mean canonical extraction is *not* always symplectic-friendly (refuting the earlier conjecture even more clearly), but Gauss–Jordan can always finish the job from a non-degenerate starting point.
+>
+> **What's novel.** The "exactly one of β's endpoints strictly inside α's open CCW arc" formula is, to our knowledge, a novel walk-language packaging of the dart-chain intersection. It's a one-paragraph implementable formula that gives correct mod-2 intersection numbers on cellular orientable embeddings with no degree restrictions — sidestepping both the edge-set/bilinearity obstruction (§2.6) and the walk-language low-degree blindspot (previous version of this section). The construction is consistent with Cimasoni 2012's dart-based theory but is more amenable to direct implementation.
+>
+> **Where.** `holant_tools/genus.py::dart_chain_intersection`. Used internally by `symplectic_basis` for genus ≥ 2. Shipped in v0.4.0a5.
+>
+> **Honest scope.** Assumes simple cycles (each vertex visited at most once). The canonical `homology_generators` output is always simple, but XOR-derived cycles (from a Gauss–Jordan step that XORs two basis cycles) may not be. For those, a multi-passage extension is required (not yet implemented; mitigated in `symplectic_basis` by the *column*-level Gauss–Jordan permutation that doesn't actually create non-simple cycles in the basis being reported).
+>
+> **References.** Cimasoni 2012 (the underlying dart-based theory). Galluccio–Loebl 1999 (the genus-g Pfaffian-sum context). Stress-test reproducibility: `tools/stress_test_symplectic_conjecture.py` in the admissibility-geometry research repository.
+
+### 2.7-historical 🟡 (legacy) Direction-aware intersection on walks — failure modes and diagnostic
 
 > **Setting.** §2.6 documents an algorithmic obstruction: edge-set cycle representations cannot support a Z/2-bilinear *and* direction-sensitive intersection form. The standard literature route is dart-based representations; this entry covers a *lightweight* walk-language attempt at the same job, together with the empirical finding that the lightweight version is incomplete.
 >
