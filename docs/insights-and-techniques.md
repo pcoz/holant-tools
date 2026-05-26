@@ -39,6 +39,7 @@ The library's mathematical contributions, by area:
 - 🟢 [Polymorphic Pfaffian: signed-to-unsigned collapse under semiring choice](#22--polymorphic-pfaffian-signed-to-unsigned-collapse-under-semiring-choice)
 - 🔵 [Free-fermion ↔ matchgate covariance correspondence](#23--free-fermion--matchgate-covariance-correspondence)
 - 🔵 [Kasteleyn orientation construction theorem](#24--kasteleyn-orientation-construction-theorem)
+- 🟢 [Linear-system Poincaré-dual cocycle for spin-structure Kasteleyn](#25--linear-system-poincaré-dual-cocycle-for-spin-structure-kasteleyn)
 
 **§3 Structural-fingerprint coordinates**
 - 🔵 [Matchgate rank via Hankel decomposition](#31--matchgate-rank-via-hankel-decomposition)
@@ -248,6 +249,37 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 > **What's novel.** Runnable form. The algorithm is classical; the implementation packages the spanning-tree-reverse-BFS construction as a callable function.
 >
 > **References.** Kasteleyn 1961, Kasteleyn 1963. Lovász–Plummer 1986 §8 for the planar-Pfaffian-orientation construction.
+
+### 2.5 🟢 Linear-system Poincaré-dual cocycle for spin-structure Kasteleyn
+
+> **Setting.** For a graph $G$ cellularly embedded on $\Sigma_g$, the Galluccio–Loebl formula §2.1 evaluates the perfect-matching count as a signed sum of $2^{2g}$ Pfaffians indexed by spin structures. To build the $2^{2g}$ Kasteleyn-oriented matrices $M_\theta$, one applies, to a base orientation $M_0$, sign twists along the **Poincaré-dual cocycles** $\omega_1, \ldots, \omega_{2g}$ of a symplectic homology basis $(a_1, b_1, \ldots, a_g, b_g)$ for $H_1(\Sigma_g; \mathbf{Z}/2)$ (Cimasoni–Reshetikhin 2007). The PD cocycle of cycle $c$ is characterised by the cohomology pairing
+> $$\sum_{e \in \gamma} \omega_c(e) = \langle c, \gamma \rangle \pmod 2 \quad \text{for all cycles } \gamma.$$
+>
+> The standard construction of $\omega_c$ from the symplectic basis requires computing intersection numbers $\langle c, \mathrm{FC}_{e_i} \rangle$ on fundamental cycles, which is delicate when cycles share edges (Cimasoni 2012 cycle-deformation handles this but is non-trivial to implement combinatorially, and the deformation can fail when the homology classes admit no edge-disjoint representatives — as on the Petersen genus-2 cellular embedding).
+>
+> **Approach.** Bypass intersection-number computation altogether. Solve directly for $\omega_c$ via Gauss–Jordan over GF(2) on a linear system that combines:
+>
+> 1. **Cocycle conditions** (one per face): $\sum_{e \in \partial f} \omega_c(e) \equiv 0 \pmod 2$ for every face $f$ — i.e., $\delta\omega_c = 0$ as a 1-cocycle.
+> 2. **Symplectic pairing constraints** (one per basis cycle): $\sum_{e \in c_k} \omega_c(e) \equiv \langle c, c_k \rangle \pmod 2$ for each $c_k$ in the symplectic basis. The right-hand sides are determined entirely by the symplectic structure — $\langle a_i, a_j \rangle = \langle b_i, b_j \rangle = 0$, $\langle a_i, b_j \rangle = \delta_{ij}$. **No intersection-number computation is performed.**
+> 3. **Tree-gauge constraints**: $\omega_c(e) = 0$ for every edge $e$ of a chosen spanning tree $T$. This kills the coboundary subspace and gives a unique representative.
+>
+> The system has $E$ unknowns and $F + 2g + (V-1)$ equations, of which $F-1 + 2g + (V-1) = E$ are independent (the $F$ face constraints have one dependency, namely $\sum_f \partial f = 0$). The solution is unique; reading $\omega_c(e)$ off each pivot row gives the PD cocycle.
+>
+> *Worked example: 4 × 4 torus grid.* $V = 16$, $E = 32$, $F = 16$. PM count (brute-force) is 272 (the known dimer constant for the $4 \times 4$ torus). Using the canonical homology generators from a BFS spanning tree (one row-wrap, one column-wrap), the linear-system PD cocycle produces $\omega_a, \omega_b$. The four spin-structure matrices have Pfaffians
+> $$\mathrm{Pf}(M_{(0,0)}) = 256, \quad \mathrm{Pf}(M_{(0,1)}) = 144, \quad \mathrm{Pf}(M_{(1,0)}) = 144, \quad \mathrm{Pf}(M_{(1,1)}) = 0,$$
+> and the Galluccio–Loebl sum is
+> $$\frac{1}{2}\bigl[\mathrm{Pf}(M_{(0,0)}) + \mathrm{Pf}(M_{(0,1)}) + \mathrm{Pf}(M_{(1,0)}) - \mathrm{Pf}(M_{(1,1)})\bigr] = \frac{256 + 144 + 144 - 0}{2} = 272,$$
+> exactly the perfect-matching count. The sum of absolute values is $544 = 2 \cdot \mathrm{PM} = 2^g \cdot \mathrm{PM}$, matching the theoretical prediction that all $2^{2g}$ Pfaffians together encode $2^g$ "copies" of the matching count.
+>
+> **What's novel.** This appears to be an original technique. The Cimasoni–Reshetikhin paper specifies $\omega_c$ via the pairing axiom; the standard combinatorial route (fundamental-cycle intersections + tree gauge) requires evaluating $\langle c, \mathrm{FC}_{e_i} \rangle$ for each co-tree edge $e_i$, which inherits all the difficulties of intersection-number-with-shared-edges. The linear-system approach inverts the difficulty: it uses the *symplectic structure* of the basis as input — a $2g \times 2g$ matrix of known values — and solves directly for $\omega_c$. The technique generalises immediately to any $g$ provided a symplectic basis is available.
+>
+> Confidence: high ($\approx 80\%$) that the *linear-system formulation specifically* is not in the published literature. The Cimasoni–Reshetikhin axiomatic definition and the deformation-based combinatorial implementations are well-known; the "skip intersection numbers entirely and let the symplectic-basis property + cocycle conditions + tree-gauge uniquely determine $\omega_c$" framing is what is new. Confidence is lower ($\approx 50\%$) that no working numerical-Kasteleyn implementation has discovered this internally without publishing — it is the kind of move a graduate student would arrive at while implementing Cimasoni 2012.
+>
+> **Honest scope.** The technique requires *as input* a symplectic homology basis $(a_1, b_1, \ldots, a_g, b_g)$ with the symplectic structure known. For $g = 1$ this is just two cycles with intersection $\pm 1$; the canonical extraction from a spanning tree + dual spanning tree typically yields such a pair, with a fallback that searches fundamental cycles for an intersection-1 pair (sufficient for the $4 \times 4$ torus and many other cases). For $g \geq 2$ the symplectic basis must be obtained via symplectic Gauss–Jordan on the $2g \times 2g$ intersection matrix, and that step still requires direction-sensitive intersection numbers — which loses bilinearity over edge sets and breaks for graphs where the canonical homology generators share edges along non-deformable subpaths (e.g., Petersen $\Sigma_2$). The linear-system PD cocycle technique itself works once a symplectic basis is in hand; the bottleneck is upstream.
+>
+> **Where.** `tools/admissibility/genus.py::poincare_dual_cocycle_linear_system` (genus 1) and `poincare_dual_cocycle_general` (general $g$) in the admissibility-geometry research repository. Public migration pending stabilisation of the upstream symplectic-basis extraction for $g \geq 2$.
+>
+> **References.** Cimasoni–Reshetikhin 2007 (the axiomatic spin-structure framework). Galluccio–Loebl 1999 (the $2^{2g}$ Pfaffian sum formula). Cimasoni 2012 (cycle deformation for the standard intersection-based approach — which this technique sidesteps).
 
 ---
 
