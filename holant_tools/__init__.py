@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0a3"
+__version__ = "0.4.0a4"
 
 from .semiring import (
     Semiring,
@@ -123,6 +123,7 @@ from .realizability import (
     Subvariety,
     classify_form,
     realizability_subvariety,
+    inverse_pullback_tau,
     U,
     V,
 )
@@ -206,6 +207,28 @@ from .matchgate_rank import (
     # v0.2.0a7: tropical matchgate rank for finite-valued weighted signatures
     TropicalMatchgateRankResult,
     tropical_matchgate_rank,
+    # v0.4.0a4: basis-aware matchgate rank (parity-split rank <= 2 theorem)
+    BasisAwareMatchgateRankResult,
+    basis_aware_matchgate_rank,
+    BasisAwareMatchgateRankVerificationResult,
+    verify_basis_aware_matchgate_rank_decomposition,
+    VERIFY_OK,
+    VERIFY_ZERO_NOT_ZERO,
+    VERIFY_RANK_1_PARITY_FAILS,
+    VERIFY_RANK_2_SUM_MISMATCH,
+    VERIFY_RANK_2_COMPONENT_NOT_MATCHGATE,
+    VERIFY_MISSING_DATA,
+    VERIFY_UNDECIDED,
+    # v0.4.0a4: configuration-level basis-aware matchgate rank
+    ConfigurationBasisAwareMatchgateRankResult,
+    configuration_basis_aware_matchgate_rank,
+    ConfigurationBasisAwareMatchgateRankVerificationResult,
+    verify_configuration_basis_aware_matchgate_rank_decomposition,
+    VERIFY_CONFIG_OK,
+    VERIFY_CONFIG_PER_SIGNATURE_FAILURE,
+    VERIFY_CONFIG_BASIS_MISMATCH,
+    VERIFY_CONFIG_LENGTH_MISMATCH,
+    VERIFY_CONFIG_UNDECIDED,
 )
 from .coverage import (
     SignatureCoverageResult,
@@ -426,6 +449,28 @@ __all__ = [
     # v0.2.0a7 (tropical matchgate rank, concave-piecewise-linear case)
     "TropicalMatchgateRankResult",
     "tropical_matchgate_rank",
+    # v0.4.0a4 (basis-aware matchgate rank; parity-split rank <= 2 theorem)
+    "BasisAwareMatchgateRankResult",
+    "basis_aware_matchgate_rank",
+    "BasisAwareMatchgateRankVerificationResult",
+    "verify_basis_aware_matchgate_rank_decomposition",
+    "VERIFY_OK",
+    "VERIFY_ZERO_NOT_ZERO",
+    "VERIFY_RANK_1_PARITY_FAILS",
+    "VERIFY_RANK_2_SUM_MISMATCH",
+    "VERIFY_RANK_2_COMPONENT_NOT_MATCHGATE",
+    "VERIFY_MISSING_DATA",
+    "VERIFY_UNDECIDED",
+    "ConfigurationBasisAwareMatchgateRankResult",
+    "configuration_basis_aware_matchgate_rank",
+    "ConfigurationBasisAwareMatchgateRankVerificationResult",
+    "verify_configuration_basis_aware_matchgate_rank_decomposition",
+    "VERIFY_CONFIG_OK",
+    "VERIFY_CONFIG_PER_SIGNATURE_FAILURE",
+    "VERIFY_CONFIG_BASIS_MISMATCH",
+    "VERIFY_CONFIG_LENGTH_MISMATCH",
+    "VERIFY_CONFIG_UNDECIDED",
+    "inverse_pullback_tau",
     "holant_sum_of_pfaffians",
     "holant_sum_of_genus_g",
     "FieldExtensionDistanceResult",

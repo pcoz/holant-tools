@@ -427,6 +427,69 @@ def _pullback_tau(sig: Signature, chart: str = "primary") -> List:
     return tau
 
 
+def inverse_pullback_tau(tau_values, u_val, v_val) -> tuple:
+    """Inverse of `_pullback_tau` (primary chart): given τ in β-coordinates
+    and a concrete basis (u, v), return σ in standard coordinates.
+
+    The forward pullback substitutes
+        s -> s2 + t2,   t -> u*s2 + v*t2
+    in the generating polynomial P_σ(s, t) and reads off τ from P_τ(s2, t2).
+    The inverse substitutes
+        s2 -> (v*s - t)/(v - u),   t2 -> (-u*s + t)/(v - u)
+    in P_τ and reads off σ from P_σ(s, t). Both directions are linear in the
+    values and rational (no polynomial-system solving).
+
+    Used by `basis_aware_matchgate_rank`'s r=2 parity-split decomposition:
+    split a concrete pullback τ into even-parity and odd-parity parts, then
+    inverse-pull each back to standard coordinates to obtain σ₁ and σ₂ with
+    σ = σ₁ + σ₂ and each σᵢ matchgate-realisable on (u, v) by Cai–Lu
+    Theorem 2.5.
+
+    Args:
+        tau_values: sequence of n+1 values (sympy expressions or numbers).
+        u_val, v_val: concrete values for the basis parameters. Must satisfy
+            u != v (the basis matrix must be invertible).
+
+    Returns:
+        Tuple of n+1 sympy expressions giving σ in standard coords.
+
+    Raises:
+        ValueError if u_val == v_val.
+    """
+    n = len(tau_values) - 1
+    if sympify(u_val - v_val) == 0:
+        raise ValueError(
+            f"basis must have u != v (the basis matrix must be invertible); "
+            f"got u={u_val}, v={v_val}"
+        )
+
+    s = Symbol("_s_inv")
+    t = Symbol("_t_inv")
+    s2 = Symbol("_s2_inv")
+    t2 = Symbol("_t2_inv")
+
+    P_tau = sum(
+        binomial(n, k) * sympify(tau_values[k]) * s2 ** (n - k) * t2 ** k
+        for k in range(n + 1)
+    )
+
+    denom = sympify(v_val) - sympify(u_val)
+    P_sigma = P_tau.subs(
+        {s2: (sympify(v_val) * s - t) / denom,
+         t2: (-sympify(u_val) * s + t) / denom},
+        simultaneous=True,
+    )
+    P_sigma_expanded = expand(P_sigma)
+
+    poly = Poly(P_sigma_expanded, s, t)
+    sigma_vals = []
+    for k in range(n + 1):
+        monom = s ** (n - k) * t ** k
+        coef = poly.coeff_monomial(monom)
+        sigma_vals.append(expand(sympify(coef) / binomial(n, k)))
+    return tuple(sigma_vals)
+
+
 def realizability_subvariety(sig: Signature, chart: str = "primary") -> Subvariety:
     """Build B(σ) as polynomial equations in (U, V) on a chart of M.
 

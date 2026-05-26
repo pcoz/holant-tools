@@ -2,6 +2,31 @@
 
 All notable changes to `holant-tools`.
 
+## [0.4.0a4] — 2026-05-26 (alpha)
+
+**Basis-aware matchgate rank (parity-split rank-≤-2 theorem) migrated from the private research repo.** Closes the §3.5 loop in `docs/insights-and-techniques.md` — the section now points at code in the public package instead of the private `tools/admissibility/...` path.
+
+### Added — `holant_tools.matchgate_rank` (basis-aware extensions)
+
+- `basis_aware_matchgate_rank(sigma, max_rank=1, modulus=None)` — for symmetric signatures, the basis-aware matchgate rank is provably in {0, 1, 2}. r=1 is decided via `srp_solve`; r=2 (when `max_rank≥2`) is constructed explicitly via the parity-split decomposition: pick any β = (u, v) with u ≠ v, split the pullback τ into even-parity and odd-parity halves, and inverse-pull each back to standard coordinates. Returns a `BasisAwareMatchgateRankResult` carrying the rank, witness basis, parity branch (rank 1) or decomposition components (rank 2), and the comparison standard-basis rank.
+- `verify_basis_aware_matchgate_rank_decomposition(sigma, result)` — hand-buildable corruption-detection verifier. For rank 1, checks that σ's pullback under the witness basis vanishes on the claimed parity branch. For rank 2, checks (i) σ₁ + σ₂ = σ componentwise and (ii) each σᵢ is matchgate-realisable on the common basis with its claimed branch. Reason codes: `verified_ok`, `zero_claimed_but_nonzero`, `rank_1_witness_parity_fails`, `rank_2_sum_mismatch`, `rank_2_component_not_matchgate`, `missing_required_data`, `undecided_skip`.
+- `configuration_basis_aware_matchgate_rank(signatures, max_rank=1, modulus=None)` — configuration-level variant. For a collection 𝓕 of symmetric signatures, the configuration-level basis-aware rank is also in {0, 1, 2}: 0 iff every σᵢ is zero, 1 iff 𝓕 is SRP-feasible (Cai–Lu 2011 shared basis witness), 2 iff SRP-infeasible (uniform parity-split on the common basis (1, −1) gives a rank-2 decomposition for every signature simultaneously). The configuration-level theorem is the natural extension of the single-signature parity-split argument.
+- `verify_configuration_basis_aware_matchgate_rank_decomposition(signatures, result)` — verifier enforcing the shared-basis constraint that distinguishes configuration-level rank from per-signature rank.
+
+### Added — `holant_tools.realizability.inverse_pullback_tau`
+
+Migrated from the private repo as a public utility. Given a τ vector in β-coordinates and a concrete basis (u, v), returns σ in standard coordinates. Used by the basis-aware rank-2 construction; useful independently for moving between coordinate systems on 𝓜.
+
+### Tests
+
+`tests/test_basis_aware_rank.py` — 19 new tests covering rank 0/1/2 happy paths, the parity-split reconstruction, the single-signature verifier with two hand-crafted corruption tests (sum mismatch, component-not-matchgate), and the configuration-level verifier with three corruption tests (basis mismatch, per-signature corruption, length mismatch). **267 tests total**, all passing.
+
+### Docs
+
+`docs/insights-and-techniques.md` §3.5 ("Parity-split rank-≤-2 theorem"): updated the **Where** pointer to `holant_tools/matchgate_rank.py` and sharpened the **What this insight implies** paragraph to state the configuration-level analogue (also rank-≤-2; rank-1 iff SRP-feasible, rank-2 otherwise).
+
+Version bumped to 0.4.0a4. `pip install holant-tools` (without `--pre`) still resolves to v0.3.0 stable.
+
 ## [0.4.0a3] — 2026-05-26 (alpha)
 
 **Full genus-g Kasteleyn / Galluccio–Loebl pipeline.** The genus-1 and genus-2 branches of `kasteleyn_orient_genus_g` are now implemented and verified end-to-end against brute-force perfect-matching counts on the 4×4 torus (PM = 272) and the Petersen graph embedded on Σ₂ (PM = 6).
