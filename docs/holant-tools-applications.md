@@ -391,6 +391,27 @@ Indirect connections (none make TSP polynomial):
 
 The bottom line: matchgate methods help with **counting** problems whose constraints are **vertex-local** on **planar / bounded-genus** structures. TSP fails the "vertex-local" condition (single-cycle is global), so even on planar graphs the matchgate route does not apply.
 
+### Network reliability — connectivity vs correlated-failure statistics
+
+A caveat worth stating sharply, because "reliability on a planar grid" sounds like it should be in the corner and is easy to overclaim:
+
+| quantity | tractable via matchgate/FKT on planar? |
+|---|---|
+| Connectivity reliability (two-terminal / all-terminal: "is the network still connected?") | **No** — #P-hard *even on planar graphs* (Provan 1986). Planarity alone is not enough. |
+| Correlated-failure *statistics* (joint failure probabilities, expected simultaneous failures, outage-size distribution, pairwise failure correlation) via the planar **Ising** model | **Yes** — the planar Ising partition function is FKT-tractable (Fisher's mapping → Pfaffian). |
+
+So the genuinely planar-tractable, utility-relevant quantity is **correlated-failure risk statistics** — exactly the storm/cascade case where the naive *independent*-failure assumption breaks (it can underestimate the big-outage tail by many orders of magnitude) and Monte-Carlo is weakest (it reports zero for rare large outages). For *connectivity* reliability the tractable route is **bounded-treewidth dynamic programming** — a different structural parameter than planarity (a planar grid has treewidth $\sim\sqrt{n}$, so the two routes are genuinely complementary).
+
+### Reach — single patterns vs joint co-presence and global constraints
+
+Where the matchgate corner is wide and where it is narrow:
+
+- **Single structured patterns translate broadly.** A single symmetric signature is almost always individually matchgate-realizable (Cai–Lu Thm 2.5: any short value sequence satisfies *some* 2nd-order recurrence). So detecting / counting *one* structured family is broadly available across domains.
+- **The binding constraint is *joint* co-presence.** When a problem needs several distinct signature types simultaneously on a common basis, realizability can fail outright or become **field-dependent** (the `#_7` family is realizable *only* over $\mathbf{F}_7$). This is where `srp_solve_multi_chart` / `hardness_candidate` earn their keep — deciding membership in the tractable corner *per field*, with an honest "no".
+- **Global / high-arity aggregate constraints are usually out.** A cardinality or parity constraint over many variables is frequently not even individually realizable (the rank-explosion documented for capacity constraints in §9). These sit outside the corner regardless of planarity.
+
+Net: broad for single-pattern problems, narrow for multi-constraint / global ones — and the SRP decision procedure tells you which, which is the matchgate-distinctive capability nothing classical offers.
+
 ### Summary
 
 The tool is a tractability *recognition* for a specific algebraic corner. Where it applies, it gives polynomial time. Where it doesn't, it correctly says so. The honest framing is *"first-pass screen + targeted exact-computation tool for the matchgate-tractable subset"* — not "universal magic for any combinatorial problem."
@@ -574,11 +595,58 @@ The v0.4 line extended the framework along four practical axes — each removes 
 
 ---
 
+## Structured-pattern matched detection — "information filtering" (v0.4)
+
+A re-pointing of the planar-Pfaffian kernel from *counting* to *detection*.
+`MatchgateFamilyDetector` (`holant_tools.detection`) is a **generalised matched
+filter**: a polynomial-time detector for *"does this noisy observation contain
+**some member** of a structured signal family?"* The family is the perfect
+matchings of a planar graph; a matched edge carries a known pulse amplitude, so
+each member is a template, and the Bayes-optimal "is some member present?"
+statistic is the log-evidence `log Z(x) = log Σ_m exp(β⟨x, t_m⟩)` — a weighted
+planar perfect-matching sum `= |Pf|`, one Pfaffian. A classical matched-filter
+**bank** would need one filter per (exponentially many) member.
+
+### Worked examples — [`../examples/20-structured-detection/`](../examples/20-structured-detection/)
+
+- `planar_array_detection.py` — a faint signal of known
+  structured shape but unknown member on a planar sensor array (utility / seismic
+  / antenna lattice). The family detector beats both a single-template matched
+  filter and a shape-blind energy detector (detection AUC ≈ 0.68 → 0.87 across
+  SNR, vs ≈ 0.58–0.67 for the alternatives).
+- `free_fermion_detection.py` — detecting / certifying free-fermion / dimer
+  (matchgate) structure in measurement data via the Pfaffian log-evidence.
+
+### Shipped now
+
+`MatchgateFamilyDetector(vertices, edges, rotation_system, amplitudes, beta)` and
+`.on_grid(R, C, ...)`; `.score` (numeric log-domain Pfaffian), `.score_exact`
+(symbolic), `.score_by_enumeration` (reference), `.template`, `.perfect_matchings`.
+
+### When it wins (and when it doesn't)
+
+Wins only when **all** hold: the target is *some member* of an exponentially-large
+family (not one fixed waveform); members are *distinguishable* (e.g. signed /
+coded amplitudes — for overlapping members a single filter already suffices); and
+the family is **planar-matching structured**, or holographically reducible to it
+— which you **decide** in polynomial time with `srp_solve_multi_chart` /
+`hardness_candidate`.
+
+### Honestly out of scope
+
+A single fixed template (use a classical matched filter); small families (use a
+filter bank); non-planar / dense families (use a junction tree for bounded
+treewidth, or an approximate method); and any family the SRP solver reports as
+*not* matchgate-reachable. The edge is purely the polynomial-time sum over an
+*exponentially large* structured family.
+
+---
+
 ## Citation
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.4.0 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.5.0 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 

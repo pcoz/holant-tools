@@ -2,6 +2,36 @@
 
 All notable changes to `holant-tools`.
 
+## [0.5.0] — 2026-05-27
+
+### Added
+
+- **Structured-pattern matched detection — "information filtering"
+  (`holant_tools.detection`).** `MatchgateFamilyDetector` re-points the planar
+  Pfaffian kernel from *counting* to *detection*: a generalised matched filter
+  that decides "does this noisy observation contain *some member* of an
+  exponentially-large, matchgate-structured signal family?" via the log-evidence
+  `log Z(x) = log Σ_m exp(β⟨x, t_m⟩)` — a weighted planar perfect-matching sum
+  computed by a single Pfaffian, where a classical matched-filter bank would need
+  one filter per (exponentially many) member. API: `MatchgateFamilyDetector(...)`,
+  `.on_grid(R, C, ...)`, `.score` (numeric log-domain), `.score_exact`
+  (symbolic), `.score_by_enumeration` (reference), `.template`,
+  `.perfect_matchings`. Built on `kasteleyn_orient` + `pfaffian`; the three
+  scoring paths agree to machine precision (`tests/test_detection.py`). Worked
+  examples (free-fermion structure detection + planar sensor-array detection)
+  in `examples/20-structured-detection/`. Docs: `insights-and-techniques.md`
+  §2.9, `holant-tools-applications.md` (new section).
+
+### Documentation
+
+- Honest scope caveats in `holant-tools-applications.md`: (1) connectivity
+  reliability is #P-hard *even on planar graphs* (Provan 1986) — the
+  planar-tractable utility quantity is the Ising correlated-failure partition
+  function, not connectivity; bounded-treewidth DP is the connectivity route;
+  (2) reach map — single structured patterns translate broadly, but joint
+  co-presence of multiple signature types and global/high-arity constraints are
+  the binding constraints, decided per-field by `srp_solve`/`hardness_candidate`.
+
 ## [0.4.0] — 2026-05-26 (stable)
 
 **First stable release of the 0.4 line.** Same code tree as v0.4.0a18 (no functional changes); promotes the alpha to stable after the v0.4.0a0–a18 arc that landed the CP-SAT rewriter + verifier, the full genus-g Kasteleyn / Galluccio-Loebl pipeline, the basis-aware matchgate rank theorem, the identity-basis chart for Holant^c with pinning, the Cai-Lu Form 1/2/3 decomposition, the non-symmetric matchgate rank lower bound, the Klein-arc fast planar Pfaffian (a13-a17), and the v0.4.0a18 audit pass (extended `__all__`, fixed missing `diagnose_cpsat_model` re-export, `FieldExtensionDistanceResult.feasible`, `requires-python>=3.10`, GitHub Actions CI matrix, README restructure, programmers-guide v0.4 workflows + worked-examples appendix, applications.md sweep).

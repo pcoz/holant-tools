@@ -98,6 +98,8 @@ Going one level deeper, the library is a set of building blocks each aimed at a 
 
 - **SRP decision procedure.** `srp_solve` / `srp_solve_multi_chart` / `srp_solve_holant_c_multi_chart` answer "does this set of matchgate signatures admit a holographic-algorithm route, and if so, on which basis?" Searches the primary and secondary charts of **M**, plus a third (identity) chart for Holant^c with pinning. Polynomial-time decision per Cai–Lu 2011 Theorem 4.1.
 
+- **Structured-pattern matched detection (information filtering).** `MatchgateFamilyDetector` re-points the planar-Pfaffian kernel from *counting* to *detection*: a generalised matched filter that decides "does this noisy observation contain *some member* of an exponentially-large, matchgate-structured signal family?" via `log Z(x)` in a single Pfaffian — where a classical matched-filter bank would need one filter per member. Useful for weak structured-signal detection on planar sensor arrays, and free-fermion / dimer structure certification. See [`examples/20-structured-detection/`](examples/20-structured-detection/).
+
 - **CLI.** `holant signature` (individual realisability), `holant check` (necessary-condition SRP), `holant solve` (full SRP with optional `--modulus p`), `holant hardness` (multi-prime hardness-candidate screen). Useful from shell scripts and CI pipelines.
 
 ## Application domains (where this structure actually shows up)
@@ -216,7 +218,7 @@ JSON input format (`sigs.json`):
 - `kind`: `"recognizer"` or `"generator"`.
 - `name`: optional display string.
 
-See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation, CP-SAT rewriter, toroidal dimer counting, ALL_DIFFERENT timetable, pinning + identity chart, fast planar Pfaffian, transparent Klein integration.
+See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation, CP-SAT rewriter, toroidal dimer counting, ALL_DIFFERENT timetable, pinning + identity chart, fast planar Pfaffian, transparent Klein integration, structured-pattern detection.
 
 ---
 
@@ -224,7 +226,7 @@ See [`examples/`](examples/) for worked walkthroughs organised by application ar
 
 Skim this section if you want to know exactly which release introduced which capability. Most readers can skip to **Tests** below.
 
-### Scope as of v0.4.0 (current stable)
+### Scope as of v0.5.0 (current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -349,7 +351,7 @@ pip install -e .
 pytest tests/
 ```
 
-331 tests across all subsystems: signatures, realizability, intersection, SRP solver (primary + secondary + identity charts), Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-n identities, hardness screening, Kasteleyn orientation (planar + genus-g), free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel (Hungarian + Edmonds + polymorphic multilinear evaluator + weighted scheduling compiler + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions), domain modules (network_flow + rostering + MDM), CP-SAT rewriter + solution-equivalence verifier + AT_LEAST_K fix, full genus-g Kasteleyn pipeline, basis-aware matchgate rank, dart-chain intersection, `ALL_DIFFERENT` CP-SAT rewrite (plain + affine), identity-basis chart, non-symmetric matchgate rank, Cai-Lu Form 1/2/3 decomposition, Klein fast planar Pfaffian (a13–a17 arc, including transparent integration into `holant_planar` and `holant_genus_g`).
+337 tests across all subsystems: signatures, realizability, intersection, SRP solver (primary + secondary + identity charts), Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-n identities, hardness screening, Kasteleyn orientation (planar + genus-g), free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel (Hungarian + Edmonds + polymorphic multilinear evaluator + weighted scheduling compiler + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions), domain modules (network_flow + rostering + MDM), CP-SAT rewriter + solution-equivalence verifier + AT_LEAST_K fix, full genus-g Kasteleyn pipeline, basis-aware matchgate rank, dart-chain intersection, `ALL_DIFFERENT` CP-SAT rewrite (plain + affine), identity-basis chart, non-symmetric matchgate rank, Cai-Lu Form 1/2/3 decomposition, Klein fast planar Pfaffian (a13–a17 arc, including transparent integration into `holant_planar` and `holant_genus_g`), structured-pattern matched detection (`MatchgateFamilyDetector`).
 
 ## License
 

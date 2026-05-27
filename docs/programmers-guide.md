@@ -166,6 +166,22 @@ coords = tropical_instance_coordinates(instance, cost_fn)
 
 ---
 
+### 2.8 (Non-obvious) You have a weak signal of known structured *shape*
+
+If your target is *some member* of a large structured family (a coded /
+periodic / spatially-structured pattern) rather than one fixed waveform, and the
+family is planar-matching structured, the family matched filter detects whichever
+member is present in a single Pfaffian — where a classical matched-filter *bank*
+would need one filter per (exponentially many) member.
+
+```python
+from holant_tools import MatchgateFamilyDetector
+det = MatchgateFamilyDetector.on_grid(rows, cols, amplitudes=pulse_shape)
+score = det.score(observation)   # log Z(x): high when a family member is present
+```
+
+See §3.11 for the full workflow.
+
 ## 3. What do I call, and in what order?
 
 This section is a recipe book. Pick the workflow that matches your problem.
@@ -424,6 +440,29 @@ print(f"max flattening rank: {r.max_flattening_rank}")
 
 ---
 
+### 3.11 Workflow: "Detect a member of a structured signal family"
+
+```python
+from holant_tools import MatchgateFamilyDetector
+
+# The signal family = perfect matchings of a planar graph; each matched edge
+# carries a known pulse amplitude (signed -> family members are distinguishable).
+det = MatchgateFamilyDetector.on_grid(rows, cols, amplitudes=pulse_shape, beta=1.0)
+
+# Score an observation: log Z(x), the matched-filter response summed over the
+# WHOLE family in one Pfaffian. High => some member is present.
+s = det.score(observation)
+
+# For a non-dimer family, first DECIDE membership in the matchgate corner:
+#   srp_solve_multi_chart(signatures)  /  hardness_candidate(signatures)
+```
+
+Use it only when the family is exponentially large, members are distinguishable,
+and the structure is planar-matching (or holographically reducible — decided by
+the SRP solver). For a single fixed template, a classical matched filter is
+equivalent and simpler. See the `holant_tools.detection` docstring and
+[`examples/20-structured-detection/`](../examples/20-structured-detection/).
+
 ## 4. When does the library *not* help, and how do I tell?
 
 This section is the honest counterpart to section 2. The library has clear, programmatic signals for every "we can't help" case.
@@ -680,6 +719,16 @@ Each subfolder under [`examples/`](../examples/) is a self-contained walkthrough
 - **Wider context.** Any downstream code from v0.4.0a12 or earlier picks up the speedup automatically on upgrade. The transparency is the value.
 
 ---
+
+### A.20 [`examples/20-structured-detection/`](../examples/20-structured-detection/) — Structured-pattern matched detection
+
+`MatchgateFamilyDetector` as a generalised matched filter ("information
+filtering"): detect whether a noisy observation contains *some member* of an
+exponentially-large, matchgate-structured signal family, via `log Z(x)` in one
+Pfaffian. Two worked examples — `planar_array_detection.py` (weak
+structured-signal detection on a planar sensor array, beating single-template
+and energy detectors) and `free_fermion_detection.py` (free-fermion / dimer
+structure certification via the Pfaffian log-evidence).
 
 ## Appendix B. Reading order by use case
 

@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from .semiring import (
     Semiring,
@@ -353,6 +353,9 @@ from .free_fermion import (
     FreeFermionCircuit,
     is_matchgate_unitary,
     unitary_to_majorana_rotation,
+)
+from .detection import (
+    MatchgateFamilyDetector,
 )
 from . import examples
 
@@ -610,6 +613,8 @@ __all__ = [
     "extract_bipartite_cost_matrix",
     # v0.2.0a4 (non-bipartite polynomial-time tropical Pfaffian: Edmonds via NetworkX)
     "min_weight_perfect_matching",
+    # structured-pattern matched detection ("information filtering" via the kernel)
+    "MatchgateFamilyDetector",
     # Examples module
     "examples",
 ]

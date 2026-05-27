@@ -43,6 +43,7 @@ The library's mathematical contributions, by area:
 - 🟢 [Bilinearity-vs-direction obstruction for edge-set cycle XOR](#26--bilinearity-vs-direction-obstruction-for-edge-set-cycle-xor)
 - 🟢 [Direction-aware intersection on walks (resolves §2.6 obstruction)](#27--direction-aware-intersection-on-walks)
 - 🟢 [Spin-structure base alignment via shift-discovery](#28--spin-structure-base-alignment-via-shift-discovery)
+- 🔵 [Generalised matched filter via the planar Pfaffian (structured-pattern detection)](#29--generalised-matched-filter-via-the-planar-pfaffian-structured-pattern-detection)
 
 **§3 Structural-fingerprint coordinates**
 - 🔵 [Matchgate rank via Hankel decomposition](#31--matchgate-rank-via-hankel-decomposition)
@@ -434,6 +435,43 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 > **Verified.** Petersen genus 2: $|\mathrm{GL}| = 6 = \mathrm{PM}$ after shift $(0, 0, 1, 0)$. Matches brute-force perfect-matching count.
 >
 > **References.** Cimasoni–Reshetikhin 2007 (closed-form spin-structure formula). Galluccio–Loebl 1999 (the GL formula whose Arf signs the shift corrects).
+
+---
+
+### 2.9 🔵 Generalised matched filter via the planar Pfaffian (structured-pattern detection)
+
+A re-pointing of the FKT kernel from *counting* to *detection*. Given a signal
+family = perfect matchings of a planar graph, where matched edge $e=(u,v)$
+carries a known pulse amplitude $a_e$ (so member $m$ is the template
+$t_m[i]=a_{e(i)}$), the Bayes-optimal detector for "is *some* equiprobable member
+present in observation $x$ (Gaussian noise)?" is the marginal log-likelihood
+ratio
+
+$$\mathrm{score}(x)=\log Z(x),\qquad Z(x)=\sum_m \exp\!\big(\beta\,\langle x, t_m\rangle\big).$$
+
+Because $\langle x,t_m\rangle=\sum_{e\in m}a_e(x_u+x_v)$ factorises over edges,
+$Z(x)=\sum_m\prod_{e\in m} w_e(x)$ with $w_e(x)=\exp(\beta a_e(x_u+x_v))$ — a
+weighted planar perfect-matching sum $=|\mathrm{Pf}|$, evaluated by one Pfaffian
+in $\log$-domain ($\tfrac12\log|\det|$, the weights being positive). This is the
+poly-time analogue of a matched-filter *bank* over an exponentially large family,
+which is otherwise infeasible. The win requires distinguishable members (signed
+amplitudes) and a planar-matching (or holographically-reducible, decided by
+`srp_solve`) family; for one fixed template a classical matched filter is
+equivalent and simpler.
+
+> **Where.** `holant_tools/detection.py::MatchgateFamilyDetector` (`.score`,
+> `.score_exact`, `.score_by_enumeration`, `.on_grid`). Built on
+> `kasteleyn_orient` + `pfaffian`.
+>
+> **Verified.** The three scoring paths agree to machine precision
+> (`tests/test_detection.py`); on a 4×4 grid the family detector beats a single
+> fixed-template filter and a shape-blind energy detector on distinguishable
+> members (detection AUC ≈ 0.68→0.87 vs ≈ 0.58–0.67).
+>
+> **References.** Valiant 2008 / Cai–Lu 2011 (matchgate-Holant tractability);
+> Kasteleyn 1961, FKT (planar perfect-matching Pfaffian). The matched-filter /
+> partition-function correspondence is classical; the matchgate-family detector
+> packaging is original to this library.
 
 ---
 
