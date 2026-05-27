@@ -18,6 +18,8 @@ In plain English, here are the concrete things you can do with it (no maths degr
 
 > **In a hurry?** Skip to [`docs/programmers-guide.md`](docs/programmers-guide.md) — it answers "when do I reach for this library, what do I call, and how do I tell when it can't help me," with a cheat sheet at the end. A worked-examples appendix cross-references every directory in [`examples/`](examples/).
 
+> **More worked examples & applications:** the companion repo [**free-fermion-quantum-simulation**](https://github.com/pcoz/free-fermion-quantum-simulation) contains additional worked examples and practical applications built on `holant-tools` (classical free-fermion quantum simulation to thousands of qubits, exact roster solution-space counting, and more).
+
 ---
 
 ## Install
