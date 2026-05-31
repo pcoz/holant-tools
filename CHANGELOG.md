@@ -2,6 +2,34 @@
 
 All notable changes to `holant-tools`.
 
+## [Unreleased] — v0.7 arc (PyPI publication unblock)
+
+**No version bump.** This arc lands `holant-tools 0.6.1` on PyPI
+for the first time (PyPI was previously at 0.5.0 from 2026-05-27).
+
+### Added
+
+- `.github/workflows/publish.yml` — Trusted Publisher workflow,
+  mirrors the structural-computing equivalent. Triggers on GitHub
+  Release publication OR via workflow_dispatch (target=pypi or
+  testpypi). Uses `pypa/gh-action-pypi-publish@release/v1` with
+  `permissions: id-token: write`.
+
+### Verified
+
+- Dist artefacts rebuilt at `dist/holant_tools-0.6.1*`; `twine
+  check` PASSED.
+- Clean-venv smoke install of the v0.6.1 wheel:
+  `matchgate_identities_arity_n_odd_augmented` imports correctly.
+
+### User-action required for upload
+
+- Configure the Trusted Publisher entry on PyPI for holant-tools
+  (Account Settings → Publishing) so that GitHub Actions in this
+  repo can publish without an API token.
+
+---
+
 ## [0.6.1] — 2026-05-31
 
 ### Added
