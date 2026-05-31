@@ -277,7 +277,7 @@ Four coordinates that quantify *how-far-from-matchgate* any Holant signature is:
 
 ### Tropical Holant kernel + end-to-end scheduling optimisation (v0.2.0a1 – v0.2.0a12)
 
-The (δ) direction from the admissibility-geometry roadmap: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
+Optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework. The same Holant network that counts admissible configurations under the standard (+, ×) semiring computes the **cheapest** admissible configuration under the tropical (min, +) semiring.
 
 - **`holant_tools.semiring`** (v0.2.0a1) — `Semiring` dataclass + `StandardSemiring` + `TropicalMinPlusSemiring`.
 - **`pfaffian(M, semiring=...)`** (v0.2.0a1) — polymorphic dispatch. The default `StandardSemiring` is the v0.1.x Parlett-Reid path (every existing call site unaffected). The `TropicalMinPlusSemiring` path computes **min-weight perfect matching**.

@@ -2,6 +2,22 @@
 
 All notable changes to `holant-tools`.
 
+## [0.7.1] — 2026-05-31 (documentation-only patch — PyPI public/private boundary)
+
+**Documentation-only release.** Same code as v0.7.0; only the
+README on PyPI changes.
+
+### Changed
+
+- README.md (`### Tropical Holant kernel...` section): removed a
+  reference to the private research repo ("the (δ) direction
+  from the admissibility-geometry roadmap"). The public packages
+  must not name the private research parent on their PyPI pages.
+
+No code changes. No API changes.
+
+---
+
 ## [0.7.0] — 2026-05-31 (v0.8 arc D1: full augmented Plücker enumeration)
 
 Closes the open math-completeness follow-on from v0.6.1: the
