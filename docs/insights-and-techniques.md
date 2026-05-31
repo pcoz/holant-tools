@@ -184,7 +184,7 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 > 1. *Weight-$w$ with bit-flip complement* for $w > 1$: empirically, naïve antisymmetric sign conventions ($(-1)^{\sum T}$ and similar) cancel pairwise under $T \leftrightarrow \bar{T}$ symmetry, giving identically zero polynomials.
 > 2. *Standard 4-term Sylvester–Plücker on the augmented $(n+1) \times (n+1)$ matrix*: empirically yields the *same* 30 polynomials as the standard 4-term Plücker enumeration at $n = 6$ (just expressed in a different bracket form). Not a new family.
 >
-> Genuine higher-order content (beyond standard 4-term Plücker) would need either **degree-3+ Pfaffian Plücker relations** (Stembridge 1990, Wenzl-type) or **non-standard augmented constructions** involving multi-product Pfaffian identities. Both are research-grade and not yet derived in clean implementable form. The exploration script is in the admissibility-geometry research repository at `tools/augmented_plucker_research.py`.
+> Genuine higher-order content (beyond standard 4-term Plücker) would need either **degree-3+ Pfaffian Plücker relations** (Stembridge 1990, Wenzl-type) or **non-standard augmented constructions** involving multi-product Pfaffian identities. Both are research-grade and not yet derived in clean implementable form.
 >
 > **Citation note.** To the author's knowledge this exact closed-form is not published; if it is, please open an issue with the citation. Our literature search examined Valiant 2008, Cai–Lu 2011 §4, and Cai–Choudhary 2007.
 >
@@ -365,7 +365,7 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **Honest scope.** Assumes simple cycles (each vertex visited at most once). The canonical `homology_generators` output is always simple, but XOR-derived cycles (from a Gauss–Jordan step that XORs two basis cycles) may not be. For those, a multi-passage extension is required (not yet implemented; mitigated in `symplectic_basis` by the *column*-level Gauss–Jordan permutation that doesn't actually create non-simple cycles in the basis being reported).
 >
-> **References.** Cimasoni 2012 (the underlying dart-based theory). Galluccio–Loebl 1999 (the genus-g Pfaffian-sum context). Stress-test reproducibility: `tools/stress_test_symplectic_conjecture.py` in the admissibility-geometry research repository.
+> **References.** Cimasoni 2012 (the underlying dart-based theory). Galluccio–Loebl 1999 (the genus-g Pfaffian-sum context).
 
 ### 2.7-historical 🟡 (legacy) Direction-aware intersection on walks — failure modes and diagnostic
 
@@ -402,7 +402,7 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **Honest scope.** The walk representation also requires propagating directions through cycle-XOR operations. If a Gauss–Jordan step is needed, the cycle XOR over edge sets loses direction information. The resolution is either (a) re-walking the XOR result with a deterministic direction-choice rule, or (b) switching to the full dart-chain representation as in §2.6. The empirical stress-test makes (b) the more likely correct path; (a) is a patch that doesn't address the degree-3 vertex blindspot.
 >
-> **Stress-test reproducibility.** The exact stress-test (200 random rotation systems × 5 graphs × the classification logic) lives at `tools/stress_test_symplectic_conjecture.py` in the admissibility-geometry research repository.
+> **Stress-test reproducibility.** A 200-random-rotation-system stress test over five graph families was used to validate the classification logic during development.
 >
 > **Where.** `holant_tools/genus.py::direction_aware_intersection_walks`. Shipped in v0.4.0a3.
 >

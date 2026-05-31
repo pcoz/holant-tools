@@ -1,6 +1,6 @@
 # 10 — Tropical optimisation: argmin via semiring choice
 
-**v0.2.0a1 + v0.2.0a3 (alpha).** The (δ) direction from the admissibility-geometry roadmap: optimisation as a semiring choice over the admissible set, not a category-extension of the framework.
+**v0.2.0a1 + v0.2.0a3 (alpha).** Optimisation as a semiring choice over the admissible set, not a category-extension of the framework.
 
 ## The inversion
 
@@ -104,4 +104,3 @@ The kernel is in place. A single Holant network now answers different questions 
 - Pachter & Sturmfels (2004), *Tropical geometry of statistical models*. PNAS 101(46).
 - Maclagan & Sturmfels (2015), *Introduction to Tropical Geometry*. AMS Graduate Studies in Mathematics.
 - Kuhn (1955) / Munkres (1957), the Hungarian algorithm — recognisable in hindsight as the polynomial-time tropical Pfaffian for bipartite assignment.
-- admissibility-geometry `NEXT.md` (δ) and the memory `admissibility_inverts_standard_scheduling` for the framing.

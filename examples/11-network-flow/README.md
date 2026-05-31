@@ -69,7 +69,7 @@ For the bipartite case (the case where the framework's Hungarian-backed structur
 - **Assignment problem** (workers → tasks, students → projects)
 - **Bipartite matching with capacities** (interview scheduling, room allocation)
 - **Simple supply-chain optimisation** when the network is bipartite
-- **MDM entity-resolution with cardinality constraints** (see admissibility-geometry's `notes/potential_use_cases_from_theorem_6_1.md` §3)
+- **MDM entity-resolution with cardinality constraints**
 - **Bipartite resource allocation** with per-edge restrictions
 
 ## Honest scope vs commercial OR tools

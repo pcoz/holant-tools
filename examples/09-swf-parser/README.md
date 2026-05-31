@@ -171,9 +171,9 @@ refine the encoding. Three refinement directions:
    high-rank signature.
 2. **Compositional decomposition**: identify job subsets with bounded
    coordinates; brute-force the remainder.
-3. **Tropical Holant** (admissibility-geometry roadmap (δ)):
-   reformulate as optimisation; some constraints that are rank-explosive
-   over $(+, \times)$ may collapse under $(\min, +)$.
+3. **Tropical Holant**: reformulate as optimisation; some
+   constraints that are rank-explosive over $(+, \times)$ may
+   collapse under $(\min, +)$.
 
 **Coverage stays bounded** (min 0.78, median 0.91, max 1.00) across the
 scan — coverage is NOT the coordinate that blows up. The structural

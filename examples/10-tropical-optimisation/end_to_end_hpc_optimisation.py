@@ -1,7 +1,7 @@
 """End-to-end: PWA SWF trace -> SchedulingInstance -> min-cost schedule.
 
-v0.2.0a6 demonstrator. Closes the loop on the (delta) admissibility-geometry
-arc: takes a real Parallel Workloads Archive trace, extracts a scheduling
+v0.2.0a6 demonstrator. Closes the loop on the tropical-semiring arc:
+takes a real Parallel Workloads Archive trace, extracts a scheduling
 instance, defines a cost function (walltime-weighted assignment cost),
 and computes the *exact* polynomial-time minimum-cost schedule via the
 weighted time-slot compilation + tropical Pfaffian (Hungarian dispatch).

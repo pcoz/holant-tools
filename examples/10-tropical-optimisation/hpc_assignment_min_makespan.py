@@ -1,8 +1,8 @@
 """Tropical Holant: HPC job-to-machine assignment minimising total cost.
 
-Demonstrates the (delta) admissibility-geometry direction shipped in
-v0.2.0a1: optimisation via semiring choice. The SAME Holant network that
-counts admissible assignments under (+, x) computes the *cheapest* admissible
+Demonstrates the tropical-semiring direction shipped in v0.2.0a1:
+optimisation via semiring choice. The SAME Holant network that counts
+admissible assignments under (+, x) computes the *cheapest* admissible
 assignment under (min, +).
 
 The story
@@ -10,10 +10,9 @@ The story
 
 Standard scheduling treats objective as primary and constraints as
 subordinate: "find argmin over constraint-satisfying assignments." The
-admissibility / Holant framing inverts this: the admissible set is primary,
-and optimisation is a derived secondary operation -- a semiring choice over
-that set. (See `admissibility_inverts_standard_scheduling` memory and
-admissibility-geometry's NEXT.md (delta).)
+Holant framing inverts this: the admissible set is primary, and
+optimisation is a derived secondary operation -- a semiring choice over
+that set.
 
 The example
 -----------

@@ -263,9 +263,9 @@ def interpret(results, swf_path):
         print(f"  2. Compositional decomposition: identify which job *subsets*")
         print(f"     have bounded coordinates; brute-force the remainder. The")
         print(f"     sub-signature coverage (coord. iv) quantifies which.")
-        print(f"  3. Tropical Holant (admissibility-geometry roadmap (delta)):")
-        print(f"     reformulate as optimisation; some constraints that are")
-        print(f"     rank-explosive over (+, *) may collapse under (min, +).")
+        print(f"  3. Tropical Holant: reformulate as optimisation; some")
+        print(f"     constraints that are rank-explosive over (+, *) may")
+        print(f"     collapse under (min, +).")
     print()
 
     print("This is the operational answer to step 4 of the empirical-validation")
