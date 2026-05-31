@@ -2396,19 +2396,21 @@ def test_v061_augmented_plucker_arity_8_returns_560_identities():
     print(f"  test_v061_augmented_plucker_arity_8_returns_560_identities: OK")
 
 
-def test_v061_augmented_plucker_arity_10_returns_5460_identities():
-    """At arity 10, m=1 gives 10 * C(9, 4) = 1260 and m=3 gives
-    C(10, 3) * C(7, 4) = 120 * 35 = 4200, totalling 5460."""
+def test_v061_augmented_plucker_arity_10_with_max_m_3_returns_5460():
+    """At arity 10 with max_m=3 (the v0.6.1 default behaviour), m=1
+    gives 10 * C(9, 4) = 1260 and m=3 gives C(10, 3) * C(7, 4) =
+    120 * 35 = 4200, totalling 5460. (v0.7.0 default now also
+    includes m=5 — see the v0.7 test below.)"""
     from holant_tools.non_symmetric import (
         matchgate_identities_arity_n_odd_augmented,
     )
     from sympy import sympify
     tau = {tuple((m >> i) & 1 for i in range(10)): sympify(f"t_{m}")
            for m in range(1024)}
-    ids = matchgate_identities_arity_n_odd_augmented(tau, 10)
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 10, max_m=3)
     assert len(ids) == 5460, \
-        f"expected 5460 identities at arity 10, got {len(ids)}"
-    print(f"  test_v061_augmented_plucker_arity_10_returns_5460_identities: OK")
+        f"expected 5460 identities at arity 10 with max_m=3, got {len(ids)}"
+    print(f"  test_v061_augmented_plucker_arity_10_with_max_m_3_returns_5460: OK")
 
 
 def _augmented_pfaffian_realisable_arity_n_odd_seeded(n, seed):
@@ -2504,6 +2506,131 @@ def test_v061_augmented_plucker_m3_only_at_arity_at_least_8():
     assert len(ids6) == 30, \
         f"expected 30 identities at arity 6 (m=1 only), got {len(ids6)}"
     print(f"  test_v061_augmented_plucker_m3_only_at_arity_at_least_8: OK")
+
+
+# --- v0.7.0 — higher-m augmented Plücker (m ∈ {5, 7, ...}) ---
+
+
+def test_v070_augmented_plucker_arity_10_returns_6720_default():
+    """At arity 10, the default (max_m=None) enumeration now covers
+    m ∈ {1, 3, 5}: m=1 gives 1260, m=3 gives 4200, m=5 gives
+    C(10, 5) * C(5, 4) = 252 * 5 = 1260, totalling 6720. (The
+    v0.6.1 default was 5460, m ∈ {1, 3} only.)"""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau = {tuple((m >> i) & 1 for i in range(10)): sympify(f"t_{m}")
+           for m in range(1024)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 10)
+    assert len(ids) == 6720, \
+        f"expected 6720 identities at arity 10 (m ∈ {{1, 3, 5}}), got {len(ids)}"
+    print(f"  test_v070_augmented_plucker_arity_10_returns_6720_default: OK")
+
+
+def test_v070_augmented_plucker_arity_10_max_m_5_returns_6720():
+    """Explicit max_m=5 produces the same count as the default at
+    arity 10 (where m+5 ≤ n caps at m=5 naturally)."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau = {tuple((m >> i) & 1 for i in range(10)): sympify(f"t_{m}")
+           for m in range(1024)}
+    ids_explicit = matchgate_identities_arity_n_odd_augmented(tau, 10, max_m=5)
+    ids_default = matchgate_identities_arity_n_odd_augmented(tau, 10)
+    assert len(ids_explicit) == len(ids_default) == 6720
+    print(f"  test_v070_augmented_plucker_arity_10_max_m_5_returns_6720: OK")
+
+
+def test_v070_augmented_plucker_m5_vanishes_on_realisable_arity_10():
+    """A signature built from a random skew (n+1)x(n+1) matrix via
+    the augmented Pfaffian convention satisfies ALL identities at
+    arity 10 (including the new m=5 contribution) to numerical
+    precision."""
+    import numpy as np
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from itertools import product
+
+    n = 10
+    rng = np.random.default_rng(20260531)
+    A = rng.normal(size=(n + 1, n + 1))
+    M = (A - A.T) / 2
+
+    def pfaffian(indices):
+        indices = sorted(indices)
+        k = len(indices)
+        if k == 0:
+            return 1.0
+        if k % 2 != 0:
+            return 0.0
+        if k == 2:
+            return float(M[indices[0], indices[1]])
+        total = 0.0
+        i0 = indices[0]
+        for jj in range(1, k):
+            sign = (-1) ** (jj - 1)
+            sub = [indices[kk] for kk in range(k) if kk != 0 and kk != jj]
+            total += sign * float(M[i0, indices[jj]]) * pfaffian(sub)
+        return total
+
+    omega_idx = n
+    tau = {}
+    for bits in product([0, 1], repeat=n):
+        idx_set = [i for i in range(n) if bits[i] == 0] + [omega_idx]
+        tau[bits] = pfaffian(idx_set)
+
+    ids = matchgate_identities_arity_n_odd_augmented(tau, n)
+    max_abs = max(abs(float(x)) for x in ids)
+    assert max_abs < 1e-9, \
+        f"realisable signature: max |id| = {max_abs:.2e} (expected near 0)"
+    print(f"  test_v070_augmented_plucker_m5_vanishes_on_realisable_arity_10: "
+          f"OK ({len(ids)} identities, max |id|={max_abs:.2e})")
+
+
+def test_v070_augmented_plucker_arity_12_includes_m5_and_m7():
+    """At arity 12, the default enumeration covers m ∈ {1, 3, 5, 7}.
+    Counts:
+      m=1: 12 * C(11, 4) = 12 * 330 = 3960
+      m=3: C(12, 3) * C(9, 4) = 220 * 126 = 27720
+      m=5: C(12, 5) * C(7, 4) = 792 * 35 = 27720
+      m=7: C(12, 7) * C(5, 4) = 792 * 5 = 3960
+    Total: 63360."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    # Use a tiny tau dict with all zeros (we're counting, not evaluating).
+    from itertools import product
+    tau = {bits: 0 for bits in product([0, 1], repeat=12)}
+    # Cap max_m to avoid the full sympy expand on 63k identities (slow);
+    # just verify each m bucket's contribution by inspecting cumulative counts.
+    n1 = len(matchgate_identities_arity_n_odd_augmented(tau, 12, max_m=1))
+    n3 = len(matchgate_identities_arity_n_odd_augmented(tau, 12, max_m=3))
+    n5 = len(matchgate_identities_arity_n_odd_augmented(tau, 12, max_m=5))
+    n7 = len(matchgate_identities_arity_n_odd_augmented(tau, 12, max_m=7))
+    assert n1 == 3960, f"m=1 contributes {n1} (expected 3960)"
+    assert n3 - n1 == 27720, f"m=3 contributes {n3 - n1} (expected 27720)"
+    assert n5 - n3 == 27720, f"m=5 contributes {n5 - n3} (expected 27720)"
+    assert n7 - n5 == 3960, f"m=7 contributes {n7 - n5} (expected 3960)"
+    assert n7 == 63360, f"total at arity 12 is {n7} (expected 63360)"
+    print(f"  test_v070_augmented_plucker_arity_12_includes_m5_and_m7: OK")
+
+
+def test_v070_max_m_1_reproduces_v060_behaviour():
+    """max_m=1 at arity 8 reproduces the v0.6.0 release behaviour
+    (m=1 only, 280 identities; the v0.6.1 default was 560)."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau = {tuple((m >> i) & 1 for i in range(8)): sympify(f"t_{m}")
+           for m in range(256)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 8, max_m=1)
+    assert len(ids) == 280, \
+        f"max_m=1 at arity 8 gives {len(ids)} (expected 280, the v0.6.0 count)"
+    print(f"  test_v070_max_m_1_reproduces_v060_behaviour: OK")
 
 
 def test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible():

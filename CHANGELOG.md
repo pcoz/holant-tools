@@ -2,6 +2,65 @@
 
 All notable changes to `holant-tools`.
 
+## [0.7.0] — 2026-05-31 (v0.8 arc D1: full augmented Plücker enumeration)
+
+Closes the open math-completeness follow-on from v0.6.1: the
+augmented-Pfaffian Plücker enumeration on the (n+1)-vertex
+augmented Kasteleyn matrix M_ω now covers EVERY viable
+configuration parameter m (odd m with m + 5 ≤ n), not just m ∈
+{1, 3} as in v0.6.x. Per Cai-Lu 2011 §4, this together with the
+standard Plücker enumeration on the underlying n-vertex matrix
+characterises the d-admissibility variety completely at even
+arity ≥ 6 odd-parity.
+
+### Added
+
+- **Higher-m configurations** in
+  `matchgate_identities_arity_n_odd_augmented`:
+  - m = 5 (|S| = 6): fires at arity ≥ 10. C(n, 5) × C(n-5, 4)
+    identities. At arity 10: 1260 new identities (total at
+    arity 10 grows 5460 → 6720).
+  - m = 7 (|S| = 8): fires at arity ≥ 12. C(n, 7) × C(n-7, 4)
+    identities.
+  - General m: every odd m with m + 5 ≤ n. At arity 12, the
+    cumulative count is 63,360 (m ∈ {1, 3, 5, 7}).
+- **`max_m` keyword-only parameter** on
+  `matchgate_identities_arity_n_odd_augmented`. Default `None`
+  enumerates every viable m (the new v0.7.0 behaviour); setting
+  `max_m=3` reproduces v0.6.1 behaviour (m ∈ {1, 3} only);
+  `max_m=1` reproduces v0.6.0. Useful at high arity where the
+  full enumeration grows large.
+
+### Behaviour change (note for upgraders)
+
+- The DEFAULT behaviour of
+  `matchgate_identities_arity_n_odd_augmented(tau, arity)` at
+  arity ≥ 10 has changed. v0.6.1 returned the m ∈ {1, 3}
+  identities only; v0.7.0 returns the full m ∈ {1, 3, 5, ...}
+  enumeration. This is a strictly-strengthening change (every
+  identity returned in v0.6.1 is still returned; v0.7.0 adds
+  more). Realisable signatures still pass all identities;
+  non-realisable signatures may be detected by more identities.
+  To preserve v0.6.1 behaviour exactly, pass `max_m=3`.
+
+### Symbolic + numerical verification
+
+- m=5 case verified symbolically on a generic 11x11 skew matrix
+  at arity 10: the Plücker quadratic expression vanishes
+  identically.
+- Numerical verification on signatures built from random
+  (n+1)x(n+1) skew matrices: all 6720 identities at arity 10
+  vanish to ~1e-14.
+
+### Test count
+
+- 353 passing (348 + 5 new v0.7.0 tests). The previous
+  `test_v061_augmented_plucker_arity_10_returns_5460_identities`
+  was updated to pass `max_m=3` (preserving the 5460-count
+  contract under explicit cap).
+
+---
+
 ## [0.6.2] — 2026-05-31 (documentation-only patch)
 
 **Documentation-only release** to refresh the PyPI project page
