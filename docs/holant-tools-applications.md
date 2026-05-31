@@ -646,7 +646,7 @@ treewidth, or an approximate method); and any family the SRP solver reports as
 
 If you use `holant-tools` in a paper, presentation, or product, please cite:
 
-> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.5.0 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
+> *Edward Chalk (sapientronic.ai), holant-tools: decision procedures for matchgate-Holant tractability and the structural-fingerprint coordinates. v0.6.1 (2026). https://github.com/pcoz/holant-tools, https://pypi.org/project/holant-tools/*
 
 and the primary sources whose algorithms the tool implements:
 

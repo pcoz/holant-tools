@@ -233,7 +233,7 @@ See [`examples/`](examples/) for worked walkthroughs organised by application ar
 
 Skim this section if you want to know exactly which release introduced which capability. Most readers can skip to **Tests** below.
 
-### Scope as of v0.6.1 (current stable)
+### Scope as of v0.6.2 (current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 

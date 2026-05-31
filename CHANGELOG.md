@@ -2,10 +2,35 @@
 
 All notable changes to `holant-tools`.
 
-## [Unreleased] — v0.7 arc (PyPI publication unblock)
+## [0.6.2] — 2026-05-31 (documentation-only patch)
 
-**No version bump.** This arc lands `holant-tools 0.6.1` on PyPI
-for the first time (PyPI was previously at 0.5.0 from 2026-05-27).
+**Documentation-only release** to refresh the PyPI project page
+with current functionality.
+
+### Changed
+
+- `pyproject.toml description` field expanded. Previously named
+  only the polynomial-time SRP solver, Galluccio-Loebl Holant
+  evaluator, hardness-candidate screening, and tropical-Holant
+  kernel. Now also names:
+  - Cai-Lu §4 d-admissibility with augmented-Pfaffian Plücker
+    enumeration for m ∈ {1, 3} (the v0.6.0 + v0.6.1 additions).
+  - MatchgateFamilyDetector (v0.5.0).
+  - The corrected dart-chain intersection-number primitive (v0.5.0,
+    fixes Cimasoni 2012 at degree-3 vertices).
+- `README.md` carries the PyPI shield badge added in the v0.7 arc.
+
+No code changes. No new dependencies. No API changes. The wheel +
+sdist for v0.6.2 are identical to v0.6.1 in code behaviour;
+only the metadata + README rendering on PyPI changes.
+
+---
+
+## 2026-05-31 — v0.7 arc (PyPI publication unblock; no version bump)
+
+**Shipped 2026-05-31.** No version bump. This arc landed
+`holant-tools 0.6.1` on PyPI (PyPI was previously at 0.5.0 from
+2026-05-27). Live at https://pypi.org/project/holant-tools/0.6.1/.
 
 ### Added
 
@@ -22,11 +47,12 @@ for the first time (PyPI was previously at 0.5.0 from 2026-05-27).
 - Clean-venv smoke install of the v0.6.1 wheel:
   `matchgate_identities_arity_n_odd_augmented` imports correctly.
 
-### User-action required for upload
+### Upload route used
 
-- Configure the Trusted Publisher entry on PyPI for holant-tools
-  (Account Settings → Publishing) so that GitHub Actions in this
-  repo can publish without an API token.
+- Uploaded via `twine` with a user-wide token. The Trusted
+  Publisher workflow is in place for future releases (via `gh
+  release create` once a PyPI Trusted Publisher entry is
+  configured).
 
 ---
 
