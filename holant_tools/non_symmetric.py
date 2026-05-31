@@ -509,41 +509,52 @@ def matchgate_identities_arity_n_odd_augmented(
             - Pf(S∪{a,d}) Pf(S∪{b,c})  =  0
 
     to be expressible as a τ value via (1), every subset T = S ∪ X (with
-    X ⊆ {a,b,c,d}) must include ω AND have even cardinality. The
-    simplest configuration satisfying both for all 8 subsets is
+    X ⊆ {a,b,c,d}) must include ω AND have even cardinality. The viable
+    configurations are parameterised by
 
-        ω ∈ S,   |S \ {ω}| = 1,
+        m := |S \ {ω}|,
 
-    i.e. S = {p, ω} for some p ∈ {0..n-1}, with the 4-subset {a,b,c,d}
-    ⊆ {0..n-1} \ {p}. Then |T| takes values |S|, |S|+2, |S|+4 = 2, 4, 6
-    -- mapping to weight-(n-1), weight-(n-3), weight-(n-5) τ values via
-    (1). All three weights are odd iff n is EVEN; at odd arity these
-    identities are vacuous on the strict odd-parity branch (same
-    same-parity-pair condition that gates the weight-1 augmented
-    identity).
+    so that |T| takes values m+1, m+3, m+5 (X ∈ {∅, pair, all 4}). For
+    these to map to odd Hamming weights via (1), we need m to be ODD
+    and m+5 ≤ n (so all three weights stay in {1, 3, 5, ..., n-1}).
+    Together: m ∈ {1, 3, 5, ...} with n ≥ m + 5.
 
-    Count
-    -----
-    For even arity n ≥ 6: ``n × C(n-1, 4)``. At arity 6: 30. At arity 8:
-    280. At arity 10: 1260.
+      m = 1 → S = {p, ω}, requires n ≥ 6. ``n × C(n-1, 4)`` identities.
+              At arity 6: 30. At arity 8: 280. At arity 10: 1260.
+      m = 3 → S = {p, q, r, ω}, requires n ≥ 8.
+              ``C(n, 3) × C(n-3, 4)`` identities. At arity 8: 280.
+              At arity 10: 4200.
+      m = 5 → S = {p, q, r, s, t, ω}, requires n ≥ 10.
+              ``C(n, 5) × C(n-5, 4)`` identities. (Deferred to a
+              follow-on release.)
 
-    Honest scope (this release)
-    ---------------------------
-    Ships the ``|S| = 2`` configuration only. Higher-``|S|`` augmented
-    Plücker configurations (``|S \ {ω}| ∈ {3, 5, 7, ...}``) also give
-    valid identities at higher arities (``|S| = 4`` is meaningful at
-    arity ≥ 8, ``|S| = 6`` at arity ≥ 10, etc.); those are deferred to
-    a follow-on release. Per Cai-Lu 2011 §4, the full set together
-    characterises the d-admissibility variety.
+    At ODD arity, every configuration is vacuous on the strict
+    odd-parity branch (same-parity-pair condition: weight (n - 1 - m)
+    has the wrong parity).
+
+    Coverage (this release: m ∈ {1, 3})
+    ------------------------------------
+    - **Arity 6 (even):** 30 identities (m = 1 only; m = 3 requires
+      n ≥ 8).
+    - **Arity 8 (even):** 280 + 280 = 560 identities (m = 1 ∪ m = 3).
+    - **Arity 10 (even):** 1260 + 4200 = 5460 identities.
+
+    Honest scope
+    ------------
+    Ships the m ∈ {1, 3} configurations. Higher-m configurations
+    (m = 5 at arity ≥ 10, m = 7 at arity ≥ 12, etc.) give additional
+    necessary identities; those are deferred to a follow-on release.
+    Per Cai-Lu 2011 §4, the full set together with the standard
+    Plücker enumeration characterises the d-admissibility variety.
 
     Derivation verification
     -----------------------
-    During the prototype-in-place phase (`structural_computing` v0.5,
-    2026-05-31), the identity was verified symbolically on a generic
-    7x7 skew matrix M_ω built with sympy -- the Plücker quadratic
-    expression vanishes identically when evaluated on the symbolic
-    Pfaffians. Numerical verification on signatures built from random
-    skew matrices via the augmented Pfaffian framework also passes
+    Both the m = 1 case (v0.6.0 release) and the m = 3 case
+    (v0.6.1) were verified symbolically on generic skew matrices
+    (7x7 and 9x9 respectively) -- the Plücker quadratic expression
+    vanishes identically when evaluated on the symbolic Pfaffians.
+    Numerical verification on signatures built from random skew
+    matrices via the augmented Pfaffian framework also passes
     (vanishes to machine precision).
 
     Args:
@@ -570,29 +581,47 @@ def matchgate_identities_arity_n_odd_augmented(
         T_set.discard(omega_idx)
         return tuple(0 if i in T_set else 1 for i in range(n))
 
+    def _plucker_identity(S_base, abcd):
+        """Build one Plücker quadratic identity for the given base
+        set S_base (a list of indices including omega_idx) and the
+        4-subset abcd (a tuple of 4 indices disjoint from S_base)."""
+        a, b, c, d = abcd
+        bs_S     = _T_to_bitstring(S_base)
+        bs_Sabcd = _T_to_bitstring(S_base + list(abcd))
+        bs_Sab   = _T_to_bitstring(S_base + [a, b])
+        bs_Scd   = _T_to_bitstring(S_base + [c, d])
+        bs_Sac   = _T_to_bitstring(S_base + [a, c])
+        bs_Sbd   = _T_to_bitstring(S_base + [b, d])
+        bs_Sad   = _T_to_bitstring(S_base + [a, d])
+        bs_Sbc   = _T_to_bitstring(S_base + [b, c])
+        return (
+            tau[bs_S] * tau[bs_Sabcd]
+            - tau[bs_Sab] * tau[bs_Scd]
+            + tau[bs_Sac] * tau[bs_Sbd]
+            - tau[bs_Sad] * tau[bs_Sbc]
+        )
+
     identities: List[object] = []
     positions = tuple(range(n))
+
+    # m = 1 configuration: S = {p, omega}, 4-subset from {0..n-1} \ {p}.
+    # Requires n >= 6 (already guaranteed by the early return above).
     for p in positions:
         remaining = [i for i in positions if i != p]
         for abcd in combinations(remaining, 4):
-            a, b, c, d = abcd
-            S = [p, omega_idx]
-            bs_S    = _T_to_bitstring(S)
-            bs_Sabcd = _T_to_bitstring(S + list(abcd))
-            bs_Sab  = _T_to_bitstring(S + [a, b])
-            bs_Scd  = _T_to_bitstring(S + [c, d])
-            bs_Sac  = _T_to_bitstring(S + [a, c])
-            bs_Sbd  = _T_to_bitstring(S + [b, d])
-            bs_Sad  = _T_to_bitstring(S + [a, d])
-            bs_Sbc  = _T_to_bitstring(S + [b, c])
+            identities.append(expand(_plucker_identity([p, omega_idx], abcd)))
 
-            identity = (
-                tau[bs_S] * tau[bs_Sabcd]
-                - tau[bs_Sab] * tau[bs_Scd]
-                + tau[bs_Sac] * tau[bs_Sbd]
-                - tau[bs_Sad] * tau[bs_Sbc]
-            )
-            identities.append(expand(identity))
+    # m = 3 configuration: S = {p, q, r, omega} for each triple
+    # {p, q, r} ⊆ {0..n-1}; 4-subset from {0..n-1} \ {p, q, r}.
+    # Requires n >= 8 so that |{0..n-1} \ {p, q, r}| >= 4.
+    if n >= 8:
+        for pqr in combinations(positions, 3):
+            remaining = [i for i in positions if i not in pqr]
+            for abcd in combinations(remaining, 4):
+                identities.append(
+                    expand(_plucker_identity(list(pqr) + [omega_idx], abcd))
+                )
+
     return identities
 
 

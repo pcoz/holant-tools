@@ -2371,6 +2371,141 @@ def test_v060_realizability_subvariety_consumes_new_identities():
           f"weight-1 aug=1, v060 |S|=2={n_v060})")
 
 
+# ---------------------------------------------------------------------------
+# v0.6.1: m = 3 augmented-Pfaffian Plücker configuration (|S| = 4) at
+# even arity >= 8 odd-parity. Extends the v0.6.0 m = 1 (|S| = 2) case.
+# ---------------------------------------------------------------------------
+
+
+def test_v061_augmented_plucker_arity_8_returns_560_identities():
+    """At arity 8, the augmented enumeration now includes BOTH m=1
+    (S = {p, omega}, 280 identities) AND m=3 (S = {p,q,r,omega},
+    280 identities), totalling 560."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau = {tuple((m >> i) & 1 for i in range(8)): sympify(f"t_{m}")
+           for m in range(256)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 8)
+    # Expected: 8 * C(7, 4) = 8 * 35 = 280 (m=1)
+    #         + C(8, 3) * C(5, 4) = 56 * 5 = 280 (m=3)
+    #         = 560
+    assert len(ids) == 560, \
+        f"expected 560 identities at arity 8, got {len(ids)}"
+    print(f"  test_v061_augmented_plucker_arity_8_returns_560_identities: OK")
+
+
+def test_v061_augmented_plucker_arity_10_returns_5460_identities():
+    """At arity 10, m=1 gives 10 * C(9, 4) = 1260 and m=3 gives
+    C(10, 3) * C(7, 4) = 120 * 35 = 4200, totalling 5460."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau = {tuple((m >> i) & 1 for i in range(10)): sympify(f"t_{m}")
+           for m in range(1024)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 10)
+    assert len(ids) == 5460, \
+        f"expected 5460 identities at arity 10, got {len(ids)}"
+    print(f"  test_v061_augmented_plucker_arity_10_returns_5460_identities: OK")
+
+
+def _augmented_pfaffian_realisable_arity_n_odd_seeded(n, seed):
+    """Build a matchgate-realisable arity-n odd-parity signature from a
+    random (n+1)x(n+1) skew matrix with a specific seed."""
+    import numpy as np
+    from sympy import sympify
+    rng = np.random.default_rng(seed)
+    M = rng.normal(size=(n + 1, n + 1))
+    M = (M - M.T) / 2
+
+    def pfaffian(indices):
+        indices = sorted(indices)
+        k = len(indices)
+        if k == 0:
+            return 1.0
+        if k % 2 != 0:
+            return 0.0
+        if k == 2:
+            return float(M[indices[0], indices[1]])
+        total = 0.0
+        i0 = indices[0]
+        for j in range(1, k):
+            sign = (-1) ** (j + 1)
+            ij = indices[j]
+            rest = [indices[p] for p in range(1, k) if p != j]
+            total += sign * float(M[i0, ij]) * pfaffian(rest)
+        return total
+
+    omega = n
+    tau = {}
+    for mask in range(1 << n):
+        b = tuple((mask >> i) & 1 for i in range(n))
+        if sum(b) % 2 == 1:
+            comp = [i for i in range(n) if b[i] == 0]
+            tau[b] = sympify(pfaffian(sorted(comp + [omega])))
+        else:
+            tau[b] = sympify(0)
+    return tau
+
+
+def test_v061_augmented_plucker_vanishes_on_realisable_arity_8():
+    """All 560 m=1 + m=3 identities vanish on a signature built from
+    a random 9x9 skew matrix via the augmented Pfaffian framework."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    tau = _augmented_pfaffian_realisable_arity_n_odd_seeded(8, seed=2028)
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 8)
+    max_violation = max(abs(float(expr)) for expr in ids)
+    # Tolerance must accommodate the larger Pfaffian magnitudes at
+    # arity 8 (the 8x8 Pfaffian values are typically O(few) and
+    # products are O(tens); machine epsilon ~ 1e-15).
+    assert max_violation < 1e-9, \
+        f"expected vanishing identities on realisable arity-8 input, " \
+        f"got max violation {max_violation}"
+    print(f"  test_v061_augmented_plucker_vanishes_on_realisable_arity_8: "
+          f"OK (max violation {max_violation:.2e} over 560 identities)")
+
+
+def test_v061_augmented_plucker_rejects_perturbed_arity_8():
+    """Perturbing a single weight-3 tau entry breaks at least one of
+    the 560 augmented identities."""
+    from sympy import sympify
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    tau = _augmented_pfaffian_realisable_arity_n_odd_seeded(8, seed=2028)
+    # Perturb weight-3 entry (1, 1, 1, 0, 0, 0, 0, 0) (LSB-first
+    # convention, mask = 0b00000111 = 7).
+    perturbed = dict(tau)
+    perturbed[(1, 1, 1, 0, 0, 0, 0, 0)] = sympify(0.5)
+    ids = matchgate_identities_arity_n_odd_augmented(perturbed, 8)
+    max_violation = max(abs(float(expr)) for expr in ids)
+    assert max_violation > 1e-6, \
+        f"perturbed signature should violate at least one identity, " \
+        f"got max violation {max_violation}"
+    print(f"  test_v061_augmented_plucker_rejects_perturbed_arity_8: OK")
+
+
+def test_v061_augmented_plucker_m3_only_at_arity_at_least_8():
+    """The m=3 configuration requires arity >= 8 (so that |{0..n-1}
+    \\ {p, q, r}| >= 4). At arity 6, only the m=1 case applies
+    (returns 30 identities); the m=3 case adds 0."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau6 = {tuple((m >> i) & 1 for i in range(6)): sympify(f"t_{m}")
+            for m in range(64)}
+    ids6 = matchgate_identities_arity_n_odd_augmented(tau6, 6)
+    # Arity 6 returns m=1 only: n * C(n-1, 4) = 6 * 5 = 30.
+    assert len(ids6) == 30, \
+        f"expected 30 identities at arity 6 (m=1 only), got {len(ids6)}"
+    print(f"  test_v061_augmented_plucker_m3_only_at_arity_at_least_8: OK")
+
+
 def test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible():
     """delta_0 = (1, 0) is unrealisable on chart 1: tau = (1, 1), both branches infeasible."""
     from holant_tools.srp_solver import _holant_c_unary_subvariety

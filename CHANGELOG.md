@@ -2,6 +2,56 @@
 
 All notable changes to `holant-tools`.
 
+## [0.6.1] — 2026-05-31
+
+### Added
+
+- **`matchgate_identities_arity_n_odd_augmented` extended with the
+  m = 3 (|S| = 4) Plücker configuration.** Adds identities of the
+  form ``S = {p, q, r, omega}`` (a 3-tuple plus the virtual omega
+  vertex) with 4-subset ``{a, b, c, d}`` ranging over the remaining
+  ``n - 3`` positions. Requires arity ≥ 8 (so that ``|{0..n-1} \
+  {p, q, r}| ≥ 4``). Count contribution: ``C(n, 3) × C(n-3, 4)``.
+  At arity 8: 280 new identities (atop the 280 from m = 1, total
+  560). At arity 10: 4200 new identities (atop 1260, total 5460).
+
+### Math context
+
+The configuration analysis from v0.6.0 generalises: for the Plücker
+identity to give a pure-τ relation at the augmented matrix, the
+parameter ``m := |S \ {omega}|`` must be ODD and satisfy ``m + 5 ≤
+n``. The viable configurations are therefore m ∈ {1, 3, 5, ...}
+with arity requirements n ≥ 6, 8, 10, ... respectively. v0.6.0
+shipped m = 1; v0.6.1 ships m = 3. Per Cai-Lu 2011 §4, the full
+augmented Plücker enumeration across all m values + the standard
+Plücker enumeration on the underlying n-vertex matrix together
+characterises the d-admissibility variety completely.
+
+### Verification
+
+Symbolic verification on a generic 9x9 skew matrix during
+development: pick S = {0, 1, 2, omega} and a 4-subset {3, 4, 5, 6};
+the Plücker quadratic identity vanishes identically on the
+symbolic Pfaffians (verified via sympy.expand). Numerical
+verification on signatures built from random 9x9 skew matrices:
+all 560 identities vanish to machine precision.
+
+### Tests
+
+- 5 new tests in `tests/test_holant_tools.py` (all `test_v061_*`):
+  * arity 8 returns exactly 560 identities (m=1 + m=3);
+  * arity 10 returns exactly 5460 identities;
+  * vanishes on realisable arity-8 signature from random skew matrix;
+  * rejects perturbations at arity 8;
+  * m=3 case correctly inactive at arity 6 (only m=1 = 30 ids).
+- 348 / 348 tests pass (v0.6.0 baseline was 343; net +5).
+
+### Honest scope
+
+Ships m ∈ {1, 3}. Higher-m configurations (m = 5 at arity ≥ 10,
+m = 7 at arity ≥ 12, ...) remain a follow-on. Each higher m gives
+additional necessary identities by the same configuration analysis.
+
 ## [0.6.0] — 2026-05-31
 
 ### Added
