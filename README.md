@@ -1,5 +1,7 @@
 # Holant Tools
 
+[![PyPI](https://img.shields.io/pypi/v/holant-tools.svg)](https://pypi.org/project/holant-tools/)
+
 **A Python toolkit that finds hidden structure in constraint problems — and uses it to give you exact, polynomial-time answers where general-purpose solvers struggle or run out of time.**
 
 In plain English, here are the concrete things you can do with it (no maths degree required):
