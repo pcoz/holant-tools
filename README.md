@@ -18,7 +18,10 @@ In plain English, here are the concrete things you can do with it (no maths degr
 
 > **In a hurry?** Skip to [`docs/programmers-guide.md`](docs/programmers-guide.md) — it answers "when do I reach for this library, what do I call, and how do I tell when it can't help me," with a cheat sheet at the end. A worked-examples appendix cross-references every directory in [`examples/`](examples/).
 
-> **More worked examples & applications:** the companion repo [**free-fermion-quantum-simulation**](https://github.com/pcoz/free-fermion-quantum-simulation) contains additional worked examples and practical applications built on `holant-tools` (classical free-fermion quantum simulation to thousands of qubits, exact roster solution-space counting, and more).
+> **Two companion repositories built on `holant-tools`:**
+>
+> - [**structural-computing**](https://github.com/pcoz/structural-computing) — declarative orchestrator + wrapper package: `StructuralComputer` one-liners for counting / rare-tail / single-points-of-failure / regulator-grade configuration comparison, plus an `Orchestrator` engine that auto-classifies problems and routes through the right `holant-tools` primitive. Reductions / compositions / decompositions layer for widening the in-family boundary (HybridDecomposition, holographic-basis search, planar-separator decomposition, etc).
+> - [**free-fermion-quantum-simulation**](https://github.com/pcoz/free-fermion-quantum-simulation) — worked-examples sibling with classical free-fermion quantum simulation to thousands of qubits, exact roster solution-space counting, and the full development-trail documentation (tutorials, cookbook, concept explanations).
 
 ---
 
