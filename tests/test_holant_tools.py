@@ -2193,6 +2193,184 @@ def test_v040a8_augmented_identity_vacuous_at_odd_arity():
           f"std plucker only: arity 5 = {n_std_5}, arity 6 = {n_std_6})")
 
 
+# ---------------------------------------------------------------------------
+# v0.6.0: augmented-Pfaffian Plücker enumeration on M_omega (|S|=2 case).
+# Promoted from structural-computing v0.5 D1 prototype-in-place per the
+# 2026-05-31 architectural-cleanup decision (math primitives belong in
+# the engine repo).
+# ---------------------------------------------------------------------------
+
+
+def _augmented_pfaffian_realisable_arity_n_odd(n, seed=2027):
+    """Build a matchgate-realisable arity-n odd-parity signature from a
+    random (n+1)x(n+1) skew matrix M_omega via the augmented Pfaffian
+    convention: tau(b) = Pf(complement(b) in {0..n-1} ∪ {omega}).
+    Returns a tau dict.
+    """
+    import numpy as np
+    from sympy import sympify
+    rng = np.random.default_rng(seed)
+    M = rng.normal(size=(n + 1, n + 1))
+    M = (M - M.T) / 2
+
+    def pfaffian(indices):
+        indices = sorted(indices)
+        k = len(indices)
+        if k == 0:
+            return 1.0
+        if k % 2 != 0:
+            return 0.0
+        if k == 2:
+            return float(M[indices[0], indices[1]])
+        total = 0.0
+        i0 = indices[0]
+        for j in range(1, k):
+            sign = (-1) ** (j + 1)
+            ij = indices[j]
+            rest = [indices[p] for p in range(1, k) if p != j]
+            total += sign * float(M[i0, ij]) * pfaffian(rest)
+        return total
+
+    omega = n
+    tau = {}
+    for mask in range(1 << n):
+        b = tuple((mask >> i) & 1 for i in range(n))
+        if sum(b) % 2 == 1:
+            complement = [i for i in range(n) if b[i] == 0]
+            tau[b] = sympify(pfaffian(sorted(complement + [omega])))
+        else:
+            tau[b] = sympify(0)
+    return tau
+
+
+def test_v060_augmented_plucker_arity_n_odd_returns_30_identities_at_arity_6():
+    """The new |S|=2 enumeration returns n*C(n-1, 4) identities. At
+    arity 6: 6 * 5 = 30."""
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    from sympy import sympify
+    tau = {tuple((m >> i) & 1 for i in range(6)): sympify(f"t_{m}")
+           for m in range(64)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 6)
+    assert len(ids) == 30, f"expected 30 identities at arity 6, got {len(ids)}"
+    print(f"  test_v060_augmented_plucker_arity_n_odd_returns_30_identities_at_arity_6: OK")
+
+
+def test_v060_augmented_plucker_vanishes_on_realisable_arity_6():
+    """On a signature built from a random 7x7 skew matrix via the
+    augmented Pfaffian framework, all 30 |S|=2 identities vanish to
+    machine precision."""
+    from sympy import sympify
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    tau = _augmented_pfaffian_realisable_arity_n_odd(6)
+    ids = matchgate_identities_arity_n_odd_augmented(tau, 6)
+    for k, expr in enumerate(ids):
+        val = float(expr)
+        assert abs(val) < 1e-9, \
+            f"identity {k}: |{val}| exceeds tolerance on realisable input"
+    print(f"  test_v060_augmented_plucker_vanishes_on_realisable_arity_6: OK")
+
+
+def test_v060_augmented_plucker_rejects_perturbed_arity_6():
+    """Perturbing one tau entry breaks the augmented identities. At
+    least one of the 30 identities becomes non-zero."""
+    from sympy import sympify
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    tau = _augmented_pfaffian_realisable_arity_n_odd(6)
+    # Perturb one weight-3 entry by a clearly-non-zero amount.
+    # bit string (1, 1, 1, 0, 0, 0): mask = 7 (in LSB-first holant-tools
+    # convention).
+    perturbed = dict(tau)
+    perturbed[(1, 1, 1, 0, 0, 0)] = sympify(0.5)
+    ids = matchgate_identities_arity_n_odd_augmented(perturbed, 6)
+    max_violation = max(abs(float(expr)) for expr in ids)
+    assert max_violation > 1e-6, \
+        f"perturbed signature should violate at least one identity, " \
+        f"max violation was {max_violation}"
+    print(f"  test_v060_augmented_plucker_rejects_perturbed_arity_6: OK")
+
+
+def test_v060_augmented_plucker_vacuous_at_odd_arity():
+    """At odd arity, the |S|=2 augmented Plücker identities are vacuous
+    on the strict odd-parity branch (per the same-parity-pair condition
+    that gates the weight-1 augmented identity). Function returns []
+    at odd arity by explicit construction."""
+    from sympy import sympify
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    tau5 = {tuple((m >> i) & 1 for i in range(5)): sympify(f"t_{m}")
+            for m in range(32)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau5, 5)
+    assert ids == [], f"expected [] at arity 5, got {len(ids)} identities"
+    tau7 = {tuple((m >> i) & 1 for i in range(7)): sympify(f"t_{m}")
+            for m in range(128)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau7, 7)
+    assert ids == [], f"expected [] at arity 7, got {len(ids)} identities"
+    print(f"  test_v060_augmented_plucker_vacuous_at_odd_arity: OK")
+
+
+def test_v060_augmented_plucker_vacuous_below_arity_6():
+    """Below arity 6, the |S|=2 configuration doesn't apply
+    (configuration analysis requires n >= 6 for the three weight
+    classes n-1, n-3, n-5 to be valid odd weights)."""
+    from sympy import sympify
+    from holant_tools.non_symmetric import (
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    tau4 = {tuple((m >> i) & 1 for i in range(4)): sympify(f"t_{m}")
+            for m in range(16)}
+    ids = matchgate_identities_arity_n_odd_augmented(tau4, 4)
+    assert ids == [], f"expected [] at arity 4, got {len(ids)} identities"
+    print(f"  test_v060_augmented_plucker_vacuous_below_arity_6: OK")
+
+
+def test_v060_realizability_subvariety_consumes_new_identities():
+    """realizability_subvariety_non_symmetric now appends the v0.6.0
+    augmented identities to the odd-parity branch at even arity >= 6.
+    Verify the odd-parity equation count at arity 6 grew by 30 from
+    the v0.5 baseline (which had only the standard Plücker enumeration
+    + the v0.3.0a2 weight-1 augmented identity)."""
+    from holant_tools.non_symmetric import (
+        NonSymmetricSignature, realizability_subvariety_non_symmetric,
+        matchgate_identities_arity_n_odd,
+        matchgate_identity_augmented_weight_1_arity_n_odd,
+        matchgate_identities_arity_n_odd_augmented,
+    )
+    # Arity 6 test signature (any non-trivial values).
+    vals = {tuple((m >> i) & 1 for i in range(6)): (1 if sum(
+            tuple((m >> i) & 1 for i in range(6))) <= 3 else 0)
+            for m in range(64)}
+    sig = NonSymmetricSignature(values=vals, arity=6, name="arity_6_v060")
+    sv = realizability_subvariety_non_symmetric(sig)
+    # The odd_parity_equations list should now contain:
+    #   - parity-zero equations (vals at even-weight positions)
+    #   - tau[(0,...,0)]
+    #   - standard Plücker odd-parity enumeration
+    #   - v0.3.0a2 weight-1 augmented identity (1 entry)
+    #   - v0.6.0 |S|=2 augmented enumeration (30 entries)
+    n_total = len(sv.odd_parity_equations)
+    # Standalone counts of each contribution.
+    tau_dict = {b: vals[b] for b in vals}
+    n_std = len(matchgate_identities_arity_n_odd(tau_dict, 6))
+    n_v060 = len(matchgate_identities_arity_n_odd_augmented(tau_dict, 6))
+    assert n_v060 == 30, f"v0.6.0 count should be 30, got {n_v060}"
+    # The realizability subvariety adds standard + weight-1 augmented + v0.6.0
+    # plus the parity-zero entries. We just check the v0.6.0 contribution
+    # is reflected in the total (n_total >= n_std + 1 + 30).
+    assert n_total >= n_std + 1 + n_v060, \
+        f"subvariety odd_eqs ({n_total}) should >= std ({n_std}) + " \
+        f"weight-1 augmented (1) + v060 ({n_v060})"
+    print(f"  test_v060_realizability_subvariety_consumes_new_identities: OK "
+          f"({n_total} odd eqs at arity 6: std={n_std}, "
+          f"weight-1 aug=1, v060 |S|=2={n_v060})")
+
+
 def test_v030a3_holant_c_unary_subvariety_chart_1_delta_0_infeasible():
     """delta_0 = (1, 0) is unrealisable on chart 1: tau = (1, 1), both branches infeasible."""
     from holant_tools.srp_solver import _holant_c_unary_subvariety

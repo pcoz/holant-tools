@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 from .semiring import (
     Semiring,
@@ -306,6 +306,9 @@ from .non_symmetric import (
     matchgate_identities_arity_n_odd,
     # v0.3.0a2: augmented-Pfaffian weight-1-with-complement identity
     matchgate_identity_augmented_weight_1_arity_n_odd,
+    # v0.6.0: augmented-Pfaffian Plücker enumeration on M_omega
+    # (|S|=2 configuration, even arity >= 6 odd-parity)
+    matchgate_identities_arity_n_odd_augmented,
 )
 from .hardness import (
     HardnessReport,
@@ -439,6 +442,8 @@ __all__ = [
     "matchgate_identities_arity_n_even",
     "matchgate_identities_arity_n_odd",
     "matchgate_identity_augmented_weight_1_arity_n_odd",
+    # v0.6.0: augmented-Pfaffian Plücker enumeration (|S|=2 case)
+    "matchgate_identities_arity_n_odd_augmented",
     "NonSymmetricMatchgateRankResult",
     "nonsymmetric_matchgate_rank",
     # v0.3.0a4: planar tropical Pfaffian API

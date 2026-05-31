@@ -486,6 +486,116 @@ def matchgate_identities_arity_n_odd(
     return identities
 
 
+def matchgate_identities_arity_n_odd_augmented(
+    tau: Dict[BitString, object], arity: int,
+) -> List[object]:
+    r"""Augmented-Pfaffian Plücker enumeration at EVEN arity ≥ 6, odd-parity branch.
+
+    Companion to :func:`matchgate_identities_arity_n_odd`, applying the
+    Plücker quadratic identities on the AUGMENTED (n+1)-vertex Kasteleyn
+    matrix M_ω rather than just on the underlying n-vertex matrix. Each
+    odd-parity τ value at arity n is identified with a Pfaffian on M_ω
+    via the convention
+
+        τ(b) = Pf( complement(b) in {0..n-1} ∪ {ω} ).                     (1)
+
+    Configuration analysis
+    ----------------------
+    For every Pfaffian in the Plücker identity
+
+        Pf(S) Pf(S∪{a,b,c,d})
+            - Pf(S∪{a,b}) Pf(S∪{c,d})
+            + Pf(S∪{a,c}) Pf(S∪{b,d})
+            - Pf(S∪{a,d}) Pf(S∪{b,c})  =  0
+
+    to be expressible as a τ value via (1), every subset T = S ∪ X (with
+    X ⊆ {a,b,c,d}) must include ω AND have even cardinality. The
+    simplest configuration satisfying both for all 8 subsets is
+
+        ω ∈ S,   |S \ {ω}| = 1,
+
+    i.e. S = {p, ω} for some p ∈ {0..n-1}, with the 4-subset {a,b,c,d}
+    ⊆ {0..n-1} \ {p}. Then |T| takes values |S|, |S|+2, |S|+4 = 2, 4, 6
+    -- mapping to weight-(n-1), weight-(n-3), weight-(n-5) τ values via
+    (1). All three weights are odd iff n is EVEN; at odd arity these
+    identities are vacuous on the strict odd-parity branch (same
+    same-parity-pair condition that gates the weight-1 augmented
+    identity).
+
+    Count
+    -----
+    For even arity n ≥ 6: ``n × C(n-1, 4)``. At arity 6: 30. At arity 8:
+    280. At arity 10: 1260.
+
+    Honest scope (this release)
+    ---------------------------
+    Ships the ``|S| = 2`` configuration only. Higher-``|S|`` augmented
+    Plücker configurations (``|S \ {ω}| ∈ {3, 5, 7, ...}``) also give
+    valid identities at higher arities (``|S| = 4`` is meaningful at
+    arity ≥ 8, ``|S| = 6`` at arity ≥ 10, etc.); those are deferred to
+    a follow-on release. Per Cai-Lu 2011 §4, the full set together
+    characterises the d-admissibility variety.
+
+    Derivation verification
+    -----------------------
+    During the prototype-in-place phase (`structural_computing` v0.5,
+    2026-05-31), the identity was verified symbolically on a generic
+    7x7 skew matrix M_ω built with sympy -- the Plücker quadratic
+    expression vanishes identically when evaluated on the symbolic
+    Pfaffians. Numerical verification on signatures built from random
+    skew matrices via the augmented Pfaffian framework also passes
+    (vanishes to machine precision).
+
+    Args:
+        tau: dict of 2^n entries indexed by length-n bit strings.
+        arity: signature arity n.
+
+    Returns:
+        List of expanded sympy polynomials, each = 0 on a matchgate-
+        realisable odd-parity arity-n signature. Empty list at odd
+        arity or arity < 6 (the identities are vacuous there).
+    """
+    from itertools import combinations
+
+    n = arity
+    if n < 6 or n % 2 != 0:
+        return []                       # vacuous below arity 6 or at odd arity
+
+    omega_idx = n                       # virtual augmenting position
+
+    def _T_to_bitstring(T):
+        """Map an augmented Pfaffian subset T to a bit string via (1):
+        b has 1s at positions ABSENT from T (excluding ω)."""
+        T_set = set(T)
+        T_set.discard(omega_idx)
+        return tuple(0 if i in T_set else 1 for i in range(n))
+
+    identities: List[object] = []
+    positions = tuple(range(n))
+    for p in positions:
+        remaining = [i for i in positions if i != p]
+        for abcd in combinations(remaining, 4):
+            a, b, c, d = abcd
+            S = [p, omega_idx]
+            bs_S    = _T_to_bitstring(S)
+            bs_Sabcd = _T_to_bitstring(S + list(abcd))
+            bs_Sab  = _T_to_bitstring(S + [a, b])
+            bs_Scd  = _T_to_bitstring(S + [c, d])
+            bs_Sac  = _T_to_bitstring(S + [a, c])
+            bs_Sbd  = _T_to_bitstring(S + [b, d])
+            bs_Sad  = _T_to_bitstring(S + [a, d])
+            bs_Sbc  = _T_to_bitstring(S + [b, c])
+
+            identity = (
+                tau[bs_S] * tau[bs_Sabcd]
+                - tau[bs_Sab] * tau[bs_Scd]
+                + tau[bs_Sac] * tau[bs_Sbd]
+                - tau[bs_Sad] * tau[bs_Sbc]
+            )
+            identities.append(expand(identity))
+    return identities
+
+
 def realizability_subvariety_non_symmetric(
     sig: NonSymmetricSignature, chart: str = "primary",
 ) -> Subvariety:
@@ -556,6 +666,14 @@ def realizability_subvariety_non_symmetric(
         if n % 2 == 0:
             odd_eqs.append(
                 matchgate_identity_augmented_weight_1_arity_n_odd(tau, n)
+            )
+            # v0.6.0: augmented Plücker enumeration (|S|=2 configuration)
+            # on M_omega. Adds n * C(n-1, 4) identities at even arity n
+            # >= 6, closing the v0.3 "tight necessary but not provably
+            # sufficient" gap at arity 6 odd-parity. (Higher-|S|
+            # configurations at arity >= 8 are a follow-on.)
+            odd_eqs.extend(
+                matchgate_identities_arity_n_odd_augmented(tau, n)
             )
 
     from .signatures import Signature

@@ -2,6 +2,58 @@
 
 All notable changes to `holant-tools`.
 
+## [0.6.0] — 2026-05-31
+
+### Added
+
+- **Augmented-Pfaffian Plücker enumeration on the (n+1)-vertex
+  Kasteleyn matrix M_omega (`|S| = 2` configuration)** —
+  `matchgate_identities_arity_n_odd_augmented(tau, n)` in
+  `holant_tools.non_symmetric`. Closes the Cai-Lu §4
+  d-admissibility gap at even arity ≥ 6 odd-parity that v0.5
+  flagged as "tight necessary but not provably sufficient." For
+  each `p ∈ {0..n-1}` and each 4-subset `{a,b,c,d} ⊆ {0..n-1} \
+  {p}`, the function emits the Plücker quadratic identity on the
+  augmented matrix with `S = {p, omega}`. Identity count:
+  `n × C(n-1, 4)` (30 at arity 6, 280 at arity 8, 1260 at arity
+  10). Vacuous at odd arity (returns empty list, per the
+  same-parity-pair condition that gates the v0.3.0a2 weight-1
+  augmented identity).
+- **`realizability_subvariety_non_symmetric` consumes the new
+  identities.** At even arity ≥ 6, the subvariety builder now
+  appends the v0.6.0 augmented Plücker identities to the
+  odd-parity branch alongside the v0.3.0a2 weight-1 augmented
+  identity. The matchgate realisability check at arity 6 is now
+  provably-sufficient (modulo |S| ≥ 3 configurations at arity ≥ 8,
+  which are a follow-on).
+- **Top-level export** of `matchgate_identities_arity_n_odd_augmented`
+  in `holant_tools/__init__.py`.
+
+### Provenance
+
+The function was prototype-in-place validated in
+`structural-computing v0.5.0a1` (2026-05-31) before being promoted
+to the engine. Per the structural-computing v0.5 decision log
+(`decision_log.md` in `admissibility-geometry`): the math was
+empirically validated against signatures built from random skew
+matrices via the augmented Pfaffian framework before commit to the
+engine's public API. The architectural commitment "math primitives
+belong in the mathematical engine" is honoured by this promotion;
+the v0.5 prototype's `TODO(v0.6)` marker is now cleared.
+
+### Tests
+
+- 6 new tests in `tests/test_holant_tools.py` (all prefixed
+  `test_v060_`):
+  * arity-6 returns exactly 30 identities;
+  * identities vanish on signatures built from random skew matrix;
+  * perturbations rejected (max violation > 1e-6);
+  * vacuous at odd arity 5, 7 (returns empty list);
+  * vacuous below arity 6 (returns empty list);
+  * `realizability_subvariety_non_symmetric` correctly consumes
+    the new identities (30 added at arity 6 odd-parity).
+- 343 / 343 tests pass (v0.5.0 baseline was 337; net +6).
+
 ## [0.5.0] — 2026-05-27
 
 ### Added
