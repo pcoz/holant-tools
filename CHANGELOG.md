@@ -15,7 +15,7 @@ the PyPI homepage and scrubs residual private-repo references.
   across every viable m** (the old "higher-m remains a follow-on" line
   was made false by v0.7.0) with the corrected counts (6720 at arity 10,
   63,360 at arity 12).
-- Scrubbed every remaining reference to the private research parent
+- Scrubbed every remaining reference to internal research locations
   (repo name, links, and prose) from the README, CHANGELOG history, and
   source-file docstrings/comments (`diagnostic`, `diagnostic_cpsat`,
   `scheduling`, `semiring`, `tropical`, `docs/holant-tools-theory.md`).
