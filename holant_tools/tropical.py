@@ -424,10 +424,9 @@ def extract_bipartite_cost_matrix(
 #   - It does NOT verify planarity (no Boyer-Myrvold). It TRUSTS the
 #     rotation_system input.
 #   - It does NOT use tropical Plucker coordinates for stratum-aware speedup
-#     (that is research-grade work in admissibility-geometry private repo).
+#     (that is research-grade work in the private research notes).
 #
-# Companion research note (private repo):
-# admissibility-geometry/drafts/tropical_plucker_planar_matchgate.md
+# Companion internal research note (not shipped in the public package).
 
 
 @dataclass
@@ -506,7 +505,7 @@ def planar_tropical_pfaffian(
         is supplied; reject non-planar input with a clear error.
       - Tropical-Plucker stratum identification for further specialisation
         on exceptional strata (e.g., the 12 conservation-class families in
-        the private repo's conservation-rank theorem).
+        the project's internal conservation-rank theorem).
     """
     n = len(weights)
     if n == 0:

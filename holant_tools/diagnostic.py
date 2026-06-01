@@ -52,7 +52,7 @@ References (internal):
 - `holant_tools.signatures.Signature` -- constraint-as-signature representation.
 
 References (project):
-- admissibility-geometry/NEXT.md option (epsilon): six concrete roles for a
+- the project's internal research notes option (epsilon): six concrete roles for a
   structural diagnostic LAYER above industrial schedulers.
 - The empirical KTH-SP2 / HPC2N scans (v0.1.7) and time-slot refinement
   (v0.1.9) provide the experimental grounding for this layer's value.

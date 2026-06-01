@@ -61,7 +61,7 @@ constraints outside that subset are out of scope.
     recognised in the protobuf.
 
 References:
-- admissibility-geometry/NEXT.md option (epsilon) -- the structural-
+- the project's internal research notes option (epsilon) -- the structural-
   diagnostic LAYER framing this implements.
 """
 

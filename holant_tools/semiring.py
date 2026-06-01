@@ -12,11 +12,11 @@ arithmetic + (it ACCUMULATES cost along a configuration) and tropical-
 addition is min (it picks the BEST configuration). Evaluating a Holant over
 (min, +) computes **argmin over the admissible set -- optimisation**.
 
-This is the (delta) sub-path on the admissibility-geometry roadmap. The
+This is the (delta) sub-path on the internal research roadmap. The
 "category limit" framing -- "Holant counts and sums, does not minimise" --
 turns out to be rhetorical, not real: optimisation is a *semiring choice*
 over the admissible set, with the same bounded-coordinate cost factorisation
-transferring structurally. See `NEXT.md` (delta) in the admissibility-geometry
+transferring structurally. See `NEXT.md` (delta) in the private research notes
 companion repo for the framing.
 
 v0.2.0a1 ships:

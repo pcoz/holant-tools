@@ -2,6 +2,26 @@
 
 All notable changes to `holant-tools`.
 
+## [0.7.2] — 2026-06-01 (documentation-only patch — README refresh + boundary scrub)
+
+**Documentation-only release.** Same code as v0.7.0/v0.7.1; refreshes
+the PyPI homepage and scrubs residual private-repo references.
+
+### Changed
+
+- README.md: "Scope as of v0.6.2" → "v0.7.1" (current-stable label was
+  two releases stale); test count 348 → 353; the augmented-Pfaffian
+  Plücker bullet now states that **v0.7.0 completed the enumeration
+  across every viable m** (the old "higher-m remains a follow-on" line
+  was made false by v0.7.0) with the corrected counts (6720 at arity 10,
+  63,360 at arity 12).
+- Scrubbed every remaining reference to the private research parent
+  (repo name, links, and prose) from the README, CHANGELOG history, and
+  source-file docstrings/comments (`diagnostic`, `diagnostic_cpsat`,
+  `scheduling`, `semiring`, `tropical`, `docs/holant-tools-theory.md`).
+  Public docs/source now reference "the project's internal research
+  notes" generically. No code behaviour change.
+
 ## [0.7.1] — 2026-05-31 (documentation-only patch — PyPI public/private boundary)
 
 **Documentation-only release.** Same code as v0.7.0; only the
@@ -10,9 +30,9 @@ README on PyPI changes.
 ### Changed
 
 - README.md (`### Tropical Holant kernel...` section): removed a
-  reference to the private research repo ("the (δ) direction
-  from the admissibility-geometry roadmap"). The public packages
-  must not name the private research parent on their PyPI pages.
+  reference to internal research notes ("the (δ) direction
+  from the internal research roadmap"). The public packages
+  must not name internal research locations on their PyPI pages.
 
 No code changes. No API changes.
 
@@ -213,7 +233,7 @@ additional necessary identities by the same configuration analysis.
 The function was prototype-in-place validated in
 `structural-computing v0.5.0a1` (2026-05-31) before being promoted
 to the engine. Per the structural-computing v0.5 decision log
-(`decision_log.md` in `admissibility-geometry`): the math was
+(`decision_log.md` in the project's internal notes): the math was
 empirically validated against signatures built from random skew
 matrices via the augmented Pfaffian framework before commit to the
 engine's public API. The architectural commitment "math primitives
@@ -692,7 +712,7 @@ Two natural conjectured families of higher-order identities, both ruled out empi
 1. **Weight-w with bit-flip complement for w > 1**: naïve antisymmetric signs ((-1)^{Σ T} and similar) cancel pairwise under T ↔ T̄ symmetry, giving identically zero polynomials.
 2. **Standard 4-term Sylvester–Plücker on the augmented (n+1)×(n+1) matrix**: produces the *same* 30 polynomials as the standard 4-term enumeration at n = 6 (verified symbolically: 30 candidates all identical to existing identities, 0 new).
 
-Genuine higher-order content beyond standard 4-term Plücker would need **degree-3+ Pfaffian Plücker relations** (Stembridge 1990, Wenzl-type) or **non-standard augmented constructions**. Both are research-grade and not yet derived in clean implementable form. The exploration script is in `tools/augmented_plucker_research.py` in the admissibility-geometry research repository.
+Genuine higher-order content beyond standard 4-term Plücker would need **degree-3+ Pfaffian Plücker relations** (Stembridge 1990, Wenzl-type) or **non-standard augmented constructions**. Both are research-grade and not yet derived in clean implementable form. The exploration script is in `tools/augmented_plucker_research.py` in the private research notes.
 
 ### Changes
 
@@ -859,7 +879,7 @@ Version bumped to 0.4.0a5.
 
 ## [0.4.0a4] — 2026-05-26 (alpha)
 
-**Basis-aware matchgate rank (parity-split rank-≤-2 theorem) migrated from the private research repo.** Closes the §3.5 loop in `docs/insights-and-techniques.md` — the section now points at code in the public package instead of the private `tools/admissibility/...` path.
+**Basis-aware matchgate rank (parity-split rank-≤-2 theorem) migrated from internal research.** Closes the §3.5 loop in `docs/insights-and-techniques.md` — the section now points at code in the public package instead of an internal research path.
 
 ### Added — `holant_tools.matchgate_rank` (basis-aware extensions)
 
@@ -870,7 +890,7 @@ Version bumped to 0.4.0a5.
 
 ### Added — `holant_tools.realizability.inverse_pullback_tau`
 
-Migrated from the private repo as a public utility. Given a τ vector in β-coordinates and a concrete basis (u, v), returns σ in standard coordinates. Used by the basis-aware rank-2 construction; useful independently for moving between coordinate systems on 𝓜.
+Migrated from internal research as a public utility. Given a τ vector in β-coordinates and a concrete basis (u, v), returns σ in standard coordinates. Used by the basis-aware rank-2 construction; useful independently for moving between coordinate systems on 𝓜.
 
 ### Tests
 
@@ -1316,7 +1336,7 @@ What this release does **not** ship:
 
 - ❌ Klein 2007 O(n^{3/2}) planar matching algorithm. That's a multi-month engineering project (planar separators, recursive r-divisions, shortest-path-tree decomposition).
 - ❌ Boyer-Myrvold planarity verification. The function *trusts* the supplied rotation system.
-- ❌ Tropical-Plücker stratum identification for further specialisation (research-grade work tracked in admissibility-geometry private repo).
+- ❌ Tropical-Plücker stratum identification for further specialisation (research-grade work tracked in the private research notes).
 
 ### Why ship the API now?
 
@@ -1326,9 +1346,9 @@ The `algorithm_used` and `complexity_class` fields exist *specifically* so calle
 - v0.3.0a4: `algorithm_used="edmonds_networkx"`, `complexity_class="O(n^3) generic (v0.3.0a4 API stub; Klein O(n^{3/2}) is future work)"`
 - Future: `algorithm_used="klein_planar"`, `complexity_class="O(n^{3/2}) planar"`
 
-### Companion research note (private repo)
+### Companion research note (internal)
 
-`admissibility-geometry/drafts/tropical_plucker_planar_matchgate.md` sketches the tropical-Plücker theory for matchgate signatures. The two NotImplementedError stubs from that prototype (`_tropical_plucker_coordinate`, `_identify_tropical_matchgate_stratum`) are intentionally NOT migrated to public — they're research-grade signposts, not callable functionality.
+the project's internal notes sketches the tropical-Plücker theory for matchgate signatures. The two NotImplementedError stubs from that prototype (`_tropical_plucker_coordinate`, `_identify_tropical_matchgate_stratum`) are intentionally NOT migrated to public — they're research-grade signposts, not callable functionality.
 
 ### Tests
 
@@ -1573,7 +1593,7 @@ This alpha is the first of v0.3 line. Subsequent v0.3 alphas/betas will add:
 - **Multi-chart coverage of M** (the second chart β = [[1, u], [w, 1]] for bases with first-column zero).
 - **Augmented-Pfaffian framework for arity ≥ 5 odd** (the v0.3.0a0 standard enumeration may over-approximate odd-parity realisability for some signatures; full augmented framework closes this gap).
 - **Holant\* / Holant^c variants** (auxiliary signature support).
-- **Encoding rewrite engine** (paper 1 Stage 2 from admissibility-geometry/proposals/): auto-detect rank-1 sub-structures, propose encoding refinements.
+- **Encoding rewrite engine** (paper 1 Stage 2 from the project's internal research notes): auto-detect rank-1 sub-structures, propose encoding refinements.
 - **Diagnostic-layer CP-SAT / Gurobi integration**: encoding-selection presolve as a preflight pass.
 - **Planar tropical Pfaffian** (Klein 2007 O(n^{3/2})): exploits planarity for faster optimisation; currently shipped as Edmonds O(n³) generic.
 
@@ -1583,7 +1603,7 @@ Version bumped to 0.3.0a0. **Note**: `pip install holant-tools` (without `--pre`
 
 **The v0.2 line goes stable.** v0.1 (released through 2026-05-24) provided the polynomial-time decision procedures and counting layer for matchgate-Holant tractability. v0.2 (alphas through 2026-05-25, consolidated here as v0.2.0) adds the **optimisation arc**: a polymorphic Pfaffian kernel that operates over semirings (standard for counting; tropical for optimisation), an end-to-end weighted-scheduling pipeline, polynomial-time minimum-cost solvers for bipartite assignment and general weighted matching, and four domain modules (scheduling, network_flow, rostering, MDM) re-exposing the kernel in application-natural vocabularies.
 
-This release closes the (δ) admissibility-geometry direction structurally: counting and optimisation are unified through the polymorphic apparatus, the polynomial-time kernel is industrial, and four domain APIs cover the canonical bipartite-assignment-with-restrictions slice. The PyPI main page now points at v0.2.0 stable rather than v0.1.10.
+This release closes the (δ) the private research notes direction structurally: counting and optimisation are unified through the polymorphic apparatus, the polynomial-time kernel is industrial, and four domain APIs cover the canonical bipartite-assignment-with-restrictions slice. The PyPI main page now points at v0.2.0 stable rather than v0.1.10.
 
 ### The v0.2 line in one paragraph
 
@@ -1612,7 +1632,7 @@ A Holant network's evaluation is parameterised by a **semiring choice**. The sta
 - `holant_tools.rostering.min_cost_roster(instance, preference_fn)` (v0.2.0a11). Workforce rostering with certifications, max-shifts, unavailability. Worked example: 5-nurse 6-shift weekly roster in `examples/12-rostering/`.
 - `holant_tools.mdm.min_cost_dedup(instance, similarity_fn)` (v0.2.0a12). MDM entity resolution with per-entity cardinality caps. Worked example: 8-customer bank dedup in `examples/13-mdm/`.
 
-**Theorem-side companion** (admissibility-geometry private research repo): v0.2.0a2 conservation→rank-1 theorem (sufficient direction + classification of 0/1-valued symmetric rank-1 signatures into 12 conservation-class families for n ≥ 4). Not in this public package; cited from the README's 28-orders-of-magnitude empirical claim.
+**Theorem-side companion** (the private research notes): v0.2.0a2 conservation→rank-1 theorem (sufficient direction + classification of 0/1-valued symmetric rank-1 signatures into 12 conservation-class families for n ≥ 4). Not in this public package; cited from the README's 28-orders-of-magnitude empirical claim.
 
 ### Tests
 
@@ -1633,7 +1653,7 @@ A Holant network's evaluation is parameterised by a **semiring choice**. The sta
 ### What's next (v0.3 line)
 
 - **Encoding rewrite engine** — Stage 2 of the encoding-discovery research programme. Auto-detect conservation structure in user input + rewrite to target-form instances.
-- **CP-SAT / Gurobi integration** — diagnostic-layer presolve as a preflight pass for industrial solvers (the upstream-of-the-solver pattern from `admissibility-geometry/FUTURE_DIRECTIONS.md`).
+- **CP-SAT / Gurobi integration** — diagnostic-layer presolve as a preflight pass for industrial solvers (the upstream-of-the-solver pattern from the project's internal notes).
 - **Non-symmetric matchgate signatures arity ≥ 5** — full general Grassmann–Plücker framework.
 - **Multi-chart coverage of M** — second chart for the basis manifold.
 - **Holant\* / Holant^c variants** — auxiliary signature support.
@@ -1794,7 +1814,7 @@ Two of v0.1.10's COUNTING-path constraints are explicitly deferred for the OPTIM
 
 For instances requiring these constraints, the user options are:
 - **Counting path** (`compile_to_holant_time_slot`, v0.1.10): exact polynomial-time *counting* of valid schedules. Doesn't give the cost-optimal one but tells you how many exist.
-- **External CP/MIP solver** (CP-SAT, Gurobi, OR-Tools): general constraint handling with non-polynomial worst-case complexity. The framework's diagnostic-layer integration pattern (upstream of the solver — see `admissibility-geometry/FUTURE_DIRECTIONS.md` §"Does this replace industrial constraint solvers?") fits here.
+- **External CP/MIP solver** (CP-SAT, Gurobi, OR-Tools): general constraint handling with non-polynomial worst-case complexity. The framework's diagnostic-layer integration pattern (upstream of the solver — see the project's internal notes §"Does this replace industrial constraint solvers?") fits here.
 
 ### Tests
 
@@ -1923,7 +1943,7 @@ Version bumped to 0.2.0a7.
 
 ## [0.2.0a6] — 2026-05-25
 
-**Closes the end-to-end optimisation pipeline.** The (δ) admissibility-geometry kernel arc was structurally complete at v0.2.0a5 — every planar matchgate Holant network was polynomial-time tropically evaluable. v0.2.0a6 ships the *application-side* glue: a **weighted-signature time-slot compiler** that takes a `SchedulingInstance` + cost function and a **`min_cost_schedule`** end-to-end function that returns the exact polynomial-time minimum-cost schedule. The pipeline `SWF trace → SchedulingInstance → weighted compile → tropical Pfaffian → min-cost schedule` now runs end-to-end on real PWA archive traces.
+**Closes the end-to-end optimisation pipeline.** The (δ) the private research notes kernel arc was structurally complete at v0.2.0a5 — every planar matchgate Holant network was polynomial-time tropically evaluable. v0.2.0a6 ships the *application-side* glue: a **weighted-signature time-slot compiler** that takes a `SchedulingInstance` + cost function and a **`min_cost_schedule`** end-to-end function that returns the exact polynomial-time minimum-cost schedule. The pipeline `SWF trace → SchedulingInstance → weighted compile → tropical Pfaffian → min-cost schedule` now runs end-to-end on real PWA archive traces.
 
 ### Added — `holant_tools.scheduling.compile_to_holant_time_slot_weighted`
 
@@ -1961,7 +1981,7 @@ Complexity: **O((max(n_jobs, n_slots))³)** — Hungarian on the padded square c
 
 - **Assignment + capacity only.** Precedence and exclusion constraints are recorded in the base CompiledInstance but NOT enforced in the cost-matrix-based optimisation. Combinatorial forbidden-pair constraints in weighted form are a follow-on deliverable (v0.2.0a7+).
 - **Cost function evaluated greedily at compile time.** The cost matrix is built once; if costs depend on the *assignment* (not just the (job, machine, slot) triple), this design needs extension to per-tuple cost evaluation.
-- **No fairness / lexicographic / soft-constraint modelling.** These belong to the residual that gets handed to a downstream CP-SAT/Gurobi solver per the diagnostic-layer integration pattern (see admissibility-geometry's `FUTURE_DIRECTIONS.md` §"Does this replace industrial constraint solvers?").
+- **No fairness / lexicographic / soft-constraint modelling.** These belong to the residual that gets handed to a downstream CP-SAT/Gurobi solver per the diagnostic-layer integration pattern (see the project's internal research notes' `FUTURE_DIRECTIONS.md` §"Does this replace industrial constraint solvers?").
 
 ### What this closes
 
@@ -1972,13 +1992,13 @@ The end-to-end claim from v0.1.9 — that real HPC PWA archives are 28 orders of
 | Exact counting | `compile_to_holant_time_slot → standard Pfaffian` | v0.1.9 |
 | Exact minimum-cost | `compile_to_holant_time_slot_weighted → tropical Pfaffian` | **v0.2.0a6** |
 
-The same structural-fingerprint coordinates (matchgate rank, genus, coverage, field-extension distance) determine the polynomial-time tractability of both operations. The same time-slot encoding that collapses the matchgate-rank coordinate to 1 for counting also collapses it for optimisation — the conservation→rank-1 theorem (admissibility-geometry's Theorem 4.2) covers both readings.
+The same structural-fingerprint coordinates (matchgate rank, genus, coverage, field-extension distance) determine the polynomial-time tractability of both operations. The same time-slot encoding that collapses the matchgate-rank coordinate to 1 for counting also collapses it for optimisation — the conservation→rank-1 theorem (the project's internal research notes' Theorem 4.2) covers both readings.
 
 ### What's next (v0.2.x continuation)
 
 - **Domain modules** (`holant_tools.network_flow`, `holant_tools.rostering`, `holant_tools.mdm`) — end-to-end glue analogous to `min_cost_schedule` but for non-scheduling problem domains.
 - **Weighted precedence / exclusion** — extends `compile_to_holant_time_slot_weighted` to handle the combinatorial constraints v0.1.10 ships for counting.
-- **Encoding rewrite engine (v0.2.1)** — paper 1 Stage 2 from admissibility-geometry/proposals/. Automatic detection of conservation structure in user input + rewrite to target-form instances.
+- **Encoding rewrite engine (v0.2.1)** — paper 1 Stage 2 from the project's internal research notes. Automatic detection of conservation structure in user input + rewrite to target-form instances.
 - **Tropical `matchgate_rank`** — Hankel-rank analogue over (min, +); research-grade.
 
 Version bumped to 0.2.0a6.
@@ -2013,7 +2033,7 @@ Polymorphic. Both dispatch to `holant_genus_g` / `pfaffian` with the chosen semi
 
 ### What this completes
 
-The (δ) admissibility-geometry kernel arc — *optimisation as a semiring choice over the admissible set* — is now structurally complete:
+The (δ) the private research notes kernel arc — *optimisation as a semiring choice over the admissible set* — is now structurally complete:
 
 1. v0.2.0a1: `pfaffian(M, semiring=...)` polymorphic. Smoke implementation (enumeration).
 2. v0.2.0a3: Hungarian for bipartite. Polynomial-time.
@@ -2094,7 +2114,7 @@ Version bumped to 0.2.0a4.
 
 Second alpha of the v0.2 line. Replaces v0.2.0a1's O((n−1)!!) enumeration in the tropical Pfaffian's bipartite case with the **polynomial-time Hungarian algorithm** (Jonker-Volgenant variant, O(n³)). The tropical kernel is now industrial for bipartite assignment — the canonical case for HPC scheduling, network flow, hospital rostering, MDM entity-resolution counting, and similar admissibility structures.
 
-> v0.2.0a2 was the *theorem* deliverable (the conservation→rank-1 result + classification of all 0/1-valued matchgate rank-1 symmetric signatures into 12 conservation-class families for n ≥ 4). It lives in the private admissibility-geometry research notes; no public-facing code or docs change in this package. v0.2.0a3 picks up the engineering arc.
+> v0.2.0a2 was the *theorem* deliverable (the conservation→rank-1 result + classification of all 0/1-valued matchgate rank-1 symmetric signatures into 12 conservation-class families for n ≥ 4). It lives in the private research notes; no public-facing code or docs change in this package. v0.2.0a3 picks up the engineering arc.
 
 ### Added — `holant_tools.tropical`
 
@@ -2147,7 +2167,7 @@ Version bumped to 0.2.0a3.
 
 ## [0.2.0a1] — 2026-05-25
 
-First alpha of the v0.2 line. Ships the **Tropical Holant kernel** — the (δ) direction from the admissibility-geometry roadmap. The same Holant network that counts admissible configurations under the standard (+, ×) semiring now computes the cheapest admissible configuration under the tropical (min, +) semiring: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework.
+First alpha of the v0.2 line. Ships the **Tropical Holant kernel** — the (δ) direction from the internal research roadmap. The same Holant network that counts admissible configurations under the standard (+, ×) semiring now computes the cheapest admissible configuration under the tropical (min, +) semiring: optimisation as a *semiring choice* over the admissible set, not a category-extension of the framework.
 
 ### Added — `holant_tools.semiring`
 
@@ -2284,7 +2304,7 @@ The HPC2N P=60 case moves from "computationally impossible" to "doable on a mode
 | Family at growing capacity: bounded? (v0.1.8 scan) | **rank = ⌈cap/2⌉+1**, refuted | ✓ diagnosed |
 | Refinement: time-slot encoding (v0.1.9) | **rank = 1 always** | ✓ confirmed |
 | Real-archive scan (KTH-SP2, HPC2N) | predictions match to the digit | ✓ confirmed |
-| Tropical Holant for argmin (admissibility-geometry δ) | open | open |
+| Tropical Holant for argmin (the private research notes δ) | open | open |
 
 ### What the time-slot encoding unlocks
 
@@ -2378,7 +2398,7 @@ This is exactly what step 4 was designed to surface: measure the coordinates, id
 - **Refinement directions identified:**
   1. Time-slot encoding (per-slot unary variables — each slot is a rank-1 `EXACT_1`; capacity becomes a slot count, not a high-rank signature).
   2. Compositional decomposition (use coverage to identify bounded sub-problems; brute-force the rest).
-  3. Tropical Holant (admissibility-geometry roadmap (δ) — optimisation via $(\min, +)$ semiring may collapse rank-explosive constraints).
+  3. Tropical Holant (the internal research roadmap (δ) — optimisation via $(\min, +)$ semiring may collapse rank-explosive constraints).
 
 ### Added — empirical-scan tooling
 

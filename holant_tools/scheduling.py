@@ -931,7 +931,7 @@ def min_cost_schedule(
     For instances requiring those constraints, use `compile_to_holant_time_slot`
     (the v0.1.10 counting path) to count valid schedules, or fall back to a
     general-purpose CP/MIP solver (CP-SAT, Gurobi) -- see the diagnostic-layer
-    integration pattern in `admissibility-geometry/FUTURE_DIRECTIONS.md`.
+    integration pattern in the project's internal notes.
     """
     from .tropical import hungarian_min_cost
 
