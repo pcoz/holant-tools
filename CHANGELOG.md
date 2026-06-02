@@ -2,6 +2,37 @@
 
 All notable changes to `holant-tools`.
 
+## [0.7.3] — 2026-06-02 (bugfix — SRP solver hang on casus-irreducibilis systems)
+
+**Bugfix release.** Removes a platform-dependent hang in the Simultaneous
+Realizability Problem (SRP) intersection solver.
+
+### Fixed
+
+- `intersection._solve_complex` no longer calls `sympy.solve` over the
+  algebraic closure of Q. On systems whose elimination polynomial has
+  casus-irreducibilis (trigonometric) roots — e.g. the arity-7 XOR
+  realizability locus, with V-elimination factor
+  `v**6 + 21*v**4 + 35*v**2 + 7` — `sympy.solve` drives mpmath's `evalf`
+  into an effectively unbounded precision-doubling loop. This manifested
+  as a hang (not an exception, so the existing `try/except` could not
+  catch it) that took ~50 min and lost the CI runner on
+  **windows / CPython 3.13**.
+- Feasibility is now decided exactly by **Groebner-basis elimination with
+  Rabinowitsch saturation** of the chart constraint `U != V`
+  (`<equations, t*(U - V) - 1>` contains 1 iff infeasible). Pure rational
+  arithmetic: no floating point, no `evalf`, deterministic across
+  platforms. The witness is read off the triangular saturated basis using
+  exact algebraic roots (`CRootOf` / linear solve), never numerical
+  evaluation.
+
+### Added
+
+- Regression test `test_basis_aware_rank_high_arity_xor_terminates`
+  (arity 3/5/7/9 XOR) with a hard wall-time bound, so any future
+  re-introduction of a numeric-evaluation path fails loudly instead of
+  hanging.
+
 ## [0.7.2] — 2026-06-01 (documentation-only patch — README refresh + boundary scrub)
 
 **Documentation-only release.** Same code as v0.7.0/v0.7.1; refreshes

@@ -80,6 +80,34 @@ def test_basis_aware_matchgate_rank_invalid_max_rank():
             pass
 
 
+def test_basis_aware_rank_high_arity_xor_terminates():
+    """Regression: high-arity XOR must resolve quickly (rank 1), not hang.
+
+    The arity-7 XOR realizability system has a V-elimination factor
+    (v**6 + 21*v**4 + 35*v**2 + 7) whose roots are casus-irreducibilis
+    (trigonometric). The old sympy.solve path drove mpmath into an effectively
+    unbounded precision-doubling loop -- a platform-dependent hang that took
+    out CI on windows / CPython 3.13. The SRP intersection now decides
+    feasibility by exact Groebner-basis saturation (no evalf), so these must
+    return promptly. We bound the wall time as a hard guard against any
+    re-introduction of a numeric-evaluation path.
+    """
+    import time
+
+    for arity in (3, 5, 7, 9):
+        values = tuple(w % 2 for w in range(arity + 1))  # 1 iff odd Hamming weight
+        sig = Signature(values=values, name=f"XOR_{arity}")
+        start = time.time()
+        r = basis_aware_matchgate_rank(sig)
+        elapsed = time.time() - start
+        assert r.rank == 1, f"arity-{arity} XOR: rank {r.rank}, expected 1"
+        assert r.status == "rank_1"
+        assert elapsed < 30, (
+            f"arity-{arity} XOR took {elapsed:.1f}s -- a numeric-evaluation "
+            f"(evalf) path has likely been re-introduced into the SRP solver"
+        )
+
+
 # ---------------------------------------------------------------------------
 # Parity-split rank-2 construction
 # ---------------------------------------------------------------------------
