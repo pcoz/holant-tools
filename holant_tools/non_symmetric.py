@@ -28,6 +28,8 @@ from itertools import combinations, product
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from sympy import Matrix, Symbol, symbols, expand, sympify
+
+from ._exact import to_exact
 from sympy.polys.polytools import Poly
 
 from .signatures import Signature, SignatureKind
@@ -66,7 +68,7 @@ class NonSymmetricSignature:
             if b not in self.values:
                 self.values[b] = sympify(0)
             else:
-                self.values[b] = sympify(self.values[b])
+                self.values[b] = to_exact(self.values[b], stacklevel=5)
 
     def is_zero(self) -> bool:
         return all(v == 0 for v in self.values.values())

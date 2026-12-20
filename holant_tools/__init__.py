@@ -97,7 +97,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.7.3"
+__version__ = "0.7.4"
 
 from .semiring import (
     Semiring,
@@ -113,6 +113,7 @@ from .tropical import (
     PlanarTropicalPfaffianResult,
     planar_tropical_pfaffian,
 )
+from ._exact import InexactInputWarning
 from .signatures import (
     Signature,
     Recurrence,
@@ -416,6 +417,7 @@ __all__ = [
     "FormClassification",
     "Subvariety",
     "IntersectionResult",
+    "InexactInputWarning",
     "SRPResult",
     "HardnessReport",
     "U",

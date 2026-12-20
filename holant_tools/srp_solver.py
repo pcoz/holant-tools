@@ -141,7 +141,8 @@ def _holant_c_unary_subvariety(values: Tuple, chart: str = "primary") -> Subvari
 
     if len(values) != 2:
         raise ValueError(f"unary signature must have length 2, got {len(values)}")
-    sig_0, sig_1 = sympify(values[0]), sympify(values[1])
+    from ._exact import to_exact
+    sig_0, sig_1 = to_exact(values[0]), to_exact(values[1])
 
     if chart == "primary":
         tau_0 = sig_0 + U * sig_1

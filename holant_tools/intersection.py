@@ -38,6 +38,7 @@ from sympy import (
     expand, CRootOf,
 )
 
+from ._exact import to_exact
 from .realizability import Subvariety, U, V
 
 
@@ -94,6 +95,7 @@ def _solve_mod_p(equations: Sequence, p: int) -> List[dict]:
 
     Includes the u != v constraint (chart of M requires invertible basis).
     """
+    equations = _exact_equations(equations)
     # Drop equations that are identically zero (trivially satisfied).
     equations = [eq for eq in equations if sympify(eq) != 0]
     solutions = []
@@ -280,6 +282,27 @@ def gcd_list(polys: Sequence):
     return g
 
 
+def _exact_equations(equations: Sequence) -> List:
+    """Equations with any float coefficient replaced by its exact rational.
+
+    Signatures are made exact on construction, so this only acts on equations
+    built by hand. It keeps the solvers below on exact arithmetic whatever
+    they are handed.
+    """
+    return [to_exact(eq) for eq in equations]
+
+
+def _is_nonzero_constant(g) -> bool:
+    """True iff g is a non-zero number, of any numeric type.
+
+    A Groebner basis containing a non-zero constant generates the unit ideal.
+    The test is on the value and does not rely on ``g == S.One``, which is
+    False for the float 1.0.
+    """
+    g = sympify(g)
+    return bool(g.is_number) and g != 0 and not _is_zero_cheap(g)
+
+
 def _solve_complex(equations: Sequence) -> List[dict]:
     """Solve a polynomial system in U, V over the algebraic closure of Q.
 
@@ -303,6 +326,9 @@ def _solve_complex(equations: Sequence) -> List[dict]:
     non-empty over the algebraic closure iff 1 is NOT in the ideal
     ``<equations, t*(U - V) - 1>``.
     """
+    # Exact arithmetic only: a float coefficient would make sympy compute the
+    # basis over an inexact field and return the unit ideal as [1.0].
+    equations = _exact_equations(equations)
     # Drop equations that are identically zero (trivially satisfied).
     equations = [eq for eq in equations if sympify(eq) != 0]
     if not equations:
@@ -313,7 +339,7 @@ def _solve_complex(equations: Sequence) -> List[dict]:
         sat_basis = list(groebner([*equations, t * (U - V) - 1], t, U, V, order="lex").exprs)
     except Exception:
         return []
-    if not sat_basis or sat_basis == [S.One] or S.One in sat_basis:
+    if not sat_basis or any(_is_nonzero_constant(g) for g in sat_basis):
         return []
 
     # Feasible. The generators free of the slack variable t form a triangular
@@ -378,7 +404,7 @@ def intersect_subvarieties(
                 continue
             chosen_branch = None
             for label, eqs in sv.branches():
-                if all(sympify(eq) == 0 for eq in eqs):
+                if all(to_exact(eq) == 0 for eq in eqs):
                     chosen_branch = label
                     break
             if chosen_branch is None:

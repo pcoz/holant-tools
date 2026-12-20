@@ -2,6 +2,48 @@
 
 All notable changes to `holant-tools`.
 
+## [0.7.4] — 2026-12-20 (bugfix — floating-point input to the SRP solvers)
+
+**Bugfix release.** With any floating-point value in a signature,
+`srp_solve_multi_chart` and `srp_solve_holant_c_multi_chart` reported the
+configuration feasible with an empty witness, including configurations that
+are infeasible when the same values are given exactly. Floats that are
+exactly representable (2.0, 0.5) were affected as well.
+
+### Fixed
+
+- The solvers decide feasibility by a Groebner basis with the chart
+  constraint saturated in: the system is infeasible when the basis is the
+  unit ideal. With float coefficients sympy returns that ideal as `[1.0]`,
+  and `Float(1.0) == Integer(1)` is False, so the test for the unit ideal
+  missed it and the infeasible case was reported as "feasible, no concrete
+  witness". The test now accepts any non-zero constant, of any numeric type.
+- Floating-point values are converted on entry to the exact rational they
+  store (0.5 becomes 1/2; 0.1 becomes 3602879701896397/36028797018963968),
+  in `Signature`, `Recurrence`, `NonSymmetricSignature` and the Holant^c
+  unary signatures, and in any equation handed to the intersection solvers.
+  Decisions are therefore exact for the numbers supplied. This also mends
+  zero tests on float input (`Float(0.0) == 0` is False in sympy).
+- NaN and infinite values are refused with `ValueError`.
+
+### Added
+
+- `InexactInputWarning` (exported): raised when a non-integer float is
+  converted. A relation that holds only after rounding (`a * b == 1` for
+  `a = exp(J)`, `b = exp(-J)` held as floats) is not a relation between the
+  stored numbers, so the decision may differ from the one for the values
+  intended. Pass integers, `sympy.Rational` or exact expressions for values
+  meant exactly. Integer-valued floats convert without a warning.
+- `holant_tools/_exact.py` (`to_exact`, `has_float`).
+- `tests/test_float_input.py`: 14 tests, including the regression that each
+  solver gives the same decision and witness for a float as for the rational
+  that float stores. 368 tests in all.
+
+### Compatibility
+
+Results for exact input are unchanged. Code that passed floats and relied on
+the earlier answers was relying on wrong answers for every infeasible case.
+
 ## [0.7.3] — 2026-06-02 (bugfix — SRP solver hang on casus-irreducibilis systems)
 
 **Bugfix release.** Removes a platform-dependent hang in the Simultaneous

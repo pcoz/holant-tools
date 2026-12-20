@@ -28,6 +28,8 @@ from typing import Literal, Optional, Sequence
 
 from sympy import Matrix, Symbol, sympify, S
 
+from ._exact import to_exact
+
 
 SignatureKind = Literal["recognizer", "generator"]
 
@@ -46,8 +48,9 @@ class Signature:
     name: str = ""
 
     def __post_init__(self):
-        # Coerce values to sympy expressions so we can do symbolic linear algebra.
-        self.values = tuple(sympify(v) for v in self.values)
+        # Coerce values to exact sympy expressions so we can do symbolic linear
+        # algebra. Floats become the exact rationals they store (see _exact.py).
+        self.values = tuple(to_exact(v, stacklevel=5) for v in self.values)
 
     @property
     def arity(self) -> int:
@@ -76,9 +79,9 @@ class Recurrence:
     c: object
 
     def __post_init__(self):
-        self.a = sympify(self.a)
-        self.b = sympify(self.b)
-        self.c = sympify(self.c)
+        self.a = to_exact(self.a, stacklevel=5)
+        self.b = to_exact(self.b, stacklevel=5)
+        self.c = to_exact(self.c, stacklevel=5)
 
     @property
     def is_trivial(self) -> bool:
