@@ -79,7 +79,7 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 ### 7. An exact sum along the short side of a narrow network
 
-**State: Built.** `pair_network_short_side_total(network, pair_weights, place_weights=None, *, order=None, max_width=20)` and `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights=None, *, order=None, max_width=20)`.
+**State: Released in 0.9.0.** `pair_network_short_side_total(network, pair_weights, place_weights=None, *, order=None, max_width=20)` and `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights=None, *, order=None, max_width=20)`.
 
 **Why.** On a narrow network it is far cheaper than the matching route, and it takes weights and amounts on every place, inside or not. It is the method that works for the common case that items 2 to 4 refuse: a map with odds on every site.
 

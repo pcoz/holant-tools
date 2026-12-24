@@ -2,7 +2,7 @@
 
 All notable changes to `holant-tools`.
 
-## [Unreleased]
+## [0.9.0] — 2026-12-24 (the exact sum along the short side; examples 22 to 24)
 
 ### Added
 
@@ -24,7 +24,7 @@ All notable changes to `holant-tools`.
 ### Changed
 
 - `pair_network_route` names `pair_network_short_side_total` in its sentences and says whether `max_width` would have to be raised. It no longer says that the library lacks a sum along the short side.
-- `ROADMAP.md`: items 1 to 4 are marked as released in 0.8.0. Item 7 is accepted and built.
+- `ROADMAP.md`: items 1 to 4 are marked as released in 0.8.0. Item 7 is accepted, and is released here.
 
 ## [0.8.0] — 2026-12-24 (correctness of the Pfaffian and surface routines; pair networks)
 
