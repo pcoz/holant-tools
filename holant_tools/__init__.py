@@ -57,6 +57,12 @@ Networks of two-valued places joined in pairs (Ising-type models):
     pair_network_short_side_sum_distribution(    # the exact distribution of a sum
         network, pair_weights, amounts,          # over the places of such a network
         place_weights=None)
+    pair_network_short_side_place_chances(       # the exact chance that each place is 1,
+        network, pair_weights,                   # for every place at once
+        place_weights=None)
+    pair_network_short_side_total_ratio(         # the exact ratio of the totals under two
+        network, pair_weights,                   # sets of place weights: a detection
+        place_weights, reference_weights)        # score for a pattern that persists
 
 CLI: `holant solve`, `holant check`, `holant hardness`, `holant signature`.
 
@@ -110,7 +116,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 
 from .semiring import (
     Semiring,
@@ -358,6 +364,8 @@ from .pair_network import (
     pair_network_sum_distribution,
     pair_network_short_side_total,
     pair_network_short_side_sum_distribution,
+    pair_network_short_side_place_chances,
+    pair_network_short_side_total_ratio,
     SHORT_SIDE_MAX_WIDTH,
 )
 from .genus import (
@@ -537,6 +545,8 @@ __all__ = [
     "pair_network_sum_distribution",
     "pair_network_short_side_total",
     "pair_network_short_side_sum_distribution",
+    "pair_network_short_side_place_chances",
+    "pair_network_short_side_total_ratio",
     "SHORT_SIDE_MAX_WIDTH",
     "BaseKasteleynOrientation",
     "base_kasteleyn_orientation_genus_g",

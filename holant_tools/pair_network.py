@@ -43,6 +43,12 @@ What is here:
   `pair_network_short_side_sum_distribution`
                                    the exact distribution of a sum over the
                                    places, by the sum along the short side.
+  `pair_network_short_side_place_chances`
+                                   the exact chance that each place is 1,
+                                   for every place at once.
+  `pair_network_short_side_total_ratio`
+                                   the exact ratio of the totals under two
+                                   sets of place weights: a detection score.
 
 For the matching route the network is given as a *rotation system*, as
 elsewhere in the library: a dict from each place to the list of its
@@ -117,6 +123,13 @@ its short side when the places are taken along the short side; hence the
 name. For the distribution of a sum the table has a further index, the
 sum so far.
 
+For the chance of each place the table is carried once forward and once
+back along the same order. The forward table holds the weight of what has
+been taken, the backward one the weight of what is to come, each for every
+pattern of the places carried. Multiplied together entry by entry they give
+the weight of all patterns, from which the share with a carried place at 1
+is read.
+
 Weights are scaled to whole numbers pair by pair and place by place, the
 table is kept in whole numbers of any size, and the scale is divided out
 at the end, so the result is exact.
@@ -159,6 +172,8 @@ __all__ = [
     "pair_network_sum_distribution",
     "pair_network_short_side_total",
     "pair_network_short_side_sum_distribution",
+    "pair_network_short_side_place_chances",
+    "pair_network_short_side_total_ratio",
     "SHORT_SIDE_MAX_WIDTH",
 ]
 
@@ -593,20 +608,21 @@ def _read_pair_weights(rotation, pair_weights, signed: bool = False):
     return lambda u, v: same
 
 
-def _read_place_weights(rotation, place_weights,
-                        signed: bool = False) -> Dict[Hashable, Tuple[Fraction, Fraction]]:
+def _read_place_weights(rotation, place_weights, signed: bool = False,
+                        what: str = "place_weights"
+                        ) -> Dict[Hashable, Tuple[Fraction, Fraction]]:
     out: Dict[Hashable, Tuple[Fraction, Fraction]] = {}
     if place_weights is None:
         return out
     if not isinstance(place_weights, Mapping):
         raise ValueError(
-            "place_weights must be a mapping from a place to its two "
+            f"{what} must be a mapping from a place to its two "
             "weights (when 1, when 0)"
         )
     for place, value in place_weights.items():
         if place not in rotation:
-            raise ValueError(f"place_weights: {place!r} is not a place of the network")
-        w = _weight_pair(value, f"place_weights[{place!r}]", signed)
+            raise ValueError(f"{what}: {place!r} is not a place of the network")
+        w = _weight_pair(value, f"{what}[{place!r}]", signed)
         if w != (Fraction(1), Fraction(1)):
             out[place] = w
     return out
@@ -983,7 +999,8 @@ def _whole(weights: Tuple[Fraction, Fraction]) -> Tuple[int, int, int]:
 
 def _short_side_sum(adjacency: Dict[Hashable, List[Hashable]], order: List[Hashable],
                     pair_weight, own: Dict[Hashable, Tuple[Fraction, Fraction]],
-                    amount: Dict[Hashable, int]) -> Dict[int, Fraction]:
+                    amount: Dict[Hashable, int],
+                    keep: Optional[Dict[int, Any]] = None) -> Dict[int, Fraction]:
     """{sum: weight} by taking the places in `order`.
 
     `table` has one row for each value of the sum so far (in units of the
@@ -1001,6 +1018,10 @@ def _short_side_sum(adjacency: Dict[Hashable, List[Hashable]], order: List[Hasha
     pairs with those places) and written to the new table. Blocks that
     differ only in a place whose last neighbour is p are added together
     as they are written, so that place is let go in the same pass.
+
+    `keep`, if given, has steps of the order as its keys. For each of them
+    it is filled with the places carried before that step and the table as
+    it then stood. A table is never changed once it is complete.
     """
     import numpy as np
 
@@ -1016,6 +1037,8 @@ def _short_side_sum(adjacency: Dict[Hashable, List[Hashable]], order: List[Hasha
     table[0, 0] = 1
     carried: List[Hashable] = []
     for i, p in enumerate(order):
+        if keep is not None and i in keep:
+            keep[i] = (carried, table)
         one, zero, common = _whole(own.get(p, unit))
         scale *= common
         own_weight = (zero, one)
@@ -1265,6 +1288,294 @@ def pair_network_short_side_sum_distribution(network, pair_weights, amounts,
     order = _short_side_order(adjacency, order, max_width, sums)
     found = _short_side_sum(adjacency, order, pair_weight, own, amount)
     return {s: w for s, w in sorted(found.items()) if w}
+
+
+def _short_side_place_shares(adjacency: Dict[Hashable, List[Hashable]],
+                             order: List[Hashable], pair_weight,
+                             own: Dict[Hashable, Tuple[Fraction, Fraction]]
+                             ) -> Optional[Dict[Hashable, Fraction]]:
+    """{place: (weight of the patterns with the place at 1) / total}, or
+    None if the total is zero.
+
+    Forward. `_short_side_sum` runs once in `order`. Its table before place
+    i is taken holds, for each pattern of the places then carried, the
+    weight of everything already taken.
+
+    Backward. The places are gone through again from the last to the first
+    with a table of the opposite kind: for each pattern of the places
+    carried before place i, the weight of everything from i on. Before the
+    two values of place i are added together this table, `ahead`, still has
+    an index for them.
+
+    Meeting. The forward table times `ahead` gives the weight of all
+    patterns for each pattern of the places carried and place i. Adding up
+    the entries in which one of those places is 1 gives that place's
+    weight, and adding up all entries gives the total.
+
+    One meeting serves every place in its index, so the two tables are
+    brought together only at chosen steps, and only the forward tables of
+    those steps are kept. A place is in the index from the step that takes
+    it to the step of its last neighbour. Going through the places by the
+    end of that stretch, and choosing the end whenever no step chosen so
+    far lies in it, gives the fewest steps that meet every place.
+
+    Both tables are in whole numbers. Their scales are the same for the
+    part and for the whole at each meeting, and cancel.
+    """
+    import numpy as np
+
+    unit = (Fraction(1), Fraction(1))
+    position = {p: i for i, p in enumerate(order)}
+    last = {p: max([position[p]] + [position[q] for q in adjacency[p]]) for p in order}
+
+    meets: Dict[int, List[Hashable]] = {}
+    step = -1
+    for p in sorted(order, key=lambda p: last[p]):
+        if position[p] > step:
+            step = last[p]
+        meets.setdefault(step, []).append(p)
+
+    keep: Dict[int, Any] = dict.fromkeys(meets)
+    if _short_side_sum(adjacency, order, pair_weight, own, {}, keep=keep)[0] == 0:
+        return None
+
+    shares: Dict[Hashable, Fraction] = {}
+    table = np.empty(1, dtype=object)
+    table[0] = 1
+    carried: List[Hashable] = []             # the places the table is indexed by
+    for i in range(len(order) - 1, -1, -1):
+        p = order[i]
+        one, zero, _ = _whole(own.get(p, unit))
+        own_weight = (zero, one)
+        paired = [q for q in adjacency[p] if position[q] < i]
+        k = len(paired)
+        weights = [_whole(pair_weight(p, q))[:2] for q in paired]
+
+        # The table's index brought to: the paired places that are still
+        # carried after p, then p if it is, then the other places.
+        stays = [j for j in range(k) if last[paired[j]] != i]
+        p_stays = last[p] != i
+        front = [paired[j] for j in stays] + ([p] if p_stays else [])
+        ahead_of_rest = set(front)
+        others = [q for q in carried if q not in ahead_of_rest]
+        slot = {q: a for a, q in enumerate(carried)}
+        blocks = np.ascontiguousarray(
+            table.reshape((2,) * len(carried)).transpose([slot[q] for q in front + others])
+        ).reshape(1 << len(stays), 2 if p_stays else 1, 1 << len(others))
+
+        # `ahead` is indexed by the paired places, p, and the others.
+        ahead = np.zeros((1 << k, 2, 1 << len(others)), dtype=object)
+        for e in range(1 << k):
+            values = [(e >> (k - 1 - j)) & 1 for j in range(k)]
+            kept = 0
+            for j in stays:
+                kept = 2 * kept + values[j]
+            for x in (0, 1):
+                factor = own_weight[x]
+                for j in range(k):
+                    factor *= weights[j][0] if values[j] == x else weights[j][1]
+                if factor:
+                    ahead[e, x] = blocks[kept, x if p_stays else 0] * factor
+        carried = paired + others
+
+        if i in meets:
+            before, behind = keep.pop(i)
+            slot = {q: a for a, q in enumerate(before)}
+            behind = behind.reshape((2,) * len(before)).transpose([slot[q] for q in carried])
+            met = (ahead * behind.reshape(1 << k, 1, -1)).reshape((2,) * (len(carried) + 1))
+            # The places not read here are added away first; what is left
+            # is a small table over the places that are.
+            axis = {q: a for a, q in enumerate(paired + [p] + others)}
+            read = meets[i]
+            read_axes = [axis[q] for q in read]
+            other_axes = [a for a in range(met.ndim) if a not in read_axes]
+            met = met.transpose(read_axes + other_axes).reshape((2,) * len(read) + (-1,))
+            met = np.add.reduce(met, axis=-1)
+            whole = int(np.sum(met))
+            for a, q in enumerate(read):
+                part = met[(slice(None),) * a + (1,)]
+                shares[q] = Fraction(int(np.sum(part)), whole)
+        table = (ahead[:, 0] + ahead[:, 1]).reshape(-1)
+    return shares
+
+
+def pair_network_short_side_place_chances(network, pair_weights, place_weights=None, *,
+                                          order=None,
+                                          max_width: int = SHORT_SIDE_MAX_WIDTH
+                                          ) -> Dict[Hashable, Fraction]:
+    """The exact chance that each place of a network of two-valued places
+    joined in pairs is 1, for every place at once, by a sum along the short
+    side.
+
+    The chance of a place is the weight of all patterns in which it is 1,
+    divided by the total weight of all patterns. It takes into account the
+    weights of every place and pair, not only the place's own. In the
+    language of probability it is the marginal of the place; for an
+    Ising-type model it gives the local magnetisation.
+
+    How. The table of `pair_network_short_side_total` is carried along the
+    order once forward and once back. Where the two meet, the weight of
+    everything before and of everything after is known for each pattern of
+    the places carried, and the chance of each of those places is read off.
+    That is two passes whatever the number of places; holding each place
+    at 1 in turn would cost one total for each.
+
+    Args:
+        network, pair_weights, place_weights, order, max_width: as in
+            `pair_network_short_side_total`.
+
+    Returns:
+        A dict from each place, in the order of the network, to its chance,
+        a `fractions.Fraction`, exact. For the empty network, an empty
+        dict.
+
+    Example:
+        Three places in a row, each pair weighing 2 when alike and 1 when
+        not, and the middle place weighing 3 when it is 1. The weight on
+        the middle place moves its neighbours too.
+
+        >>> row = [("a", "b"), ("b", "c")]
+        >>> pair_network_short_side_place_chances(
+        ...     row, (2, 1), place_weights={"b": (3, 1)})
+        {'a': Fraction(7, 12), 'b': Fraction(3, 4), 'c': Fraction(7, 12)}
+
+    Signed weights. Weights below zero are taken, and the same ratio is
+    returned exactly. It is a chance only where no weight is negative: with
+    weights of both signs it may lie below 0 or above 1.
+
+    What it does not do:
+        - Wide networks, as `pair_network_short_side_total`.
+        - Say which whole pattern is the most probable. The places taken
+          each at its more probable value need not together make a probable
+          pattern, or even a possible one.
+        - Give the chance of two places together. Hold one of them with
+          the weights `(w, 0)` and call again for that.
+        - Judge the weights. The chances are exact for the weights given
+          and no better than they are.
+
+    Cost. Time: two passes, and the products where they meet; as measured,
+    two to four times one total on grids with short weights. With weights
+    of many digits on a long network it is more, up to about ten times,
+    because the exact fractions are themselves long. Memory: the forward
+    pass keeps some of its tables until the pass back has reached them,
+    the fewest that let every place be read. Memory is therefore the limit
+    sooner than it is for a total. On one laptop (Python 3.13, numpy 2.2,
+    other work running), with weights on every place: a grid 6 places by
+    200 (width 7) took about a second; 16 by 16 (width 17) 7 to 11 seconds
+    and 280 MB; 19 by 19 (width 20, the default limit) 128 seconds and
+    2.4 GB, against 46 seconds and 360 MB for the total alone.
+
+    Raises:
+        ValueError if the total is zero, since nothing can then be divided
+            by it: every pattern weighs nothing, or weights of both signs
+            cancel. ValueError and TypeError also as
+            `pair_network_short_side_total`.
+    """
+    adjacency = _read_network(network)
+    pair_weight = _read_pair_weights(adjacency, pair_weights, signed=True)
+    own = _read_place_weights(adjacency, place_weights, signed=True)
+    order = _short_side_order(adjacency, order, max_width)
+    shares = _short_side_place_shares(adjacency, order, pair_weight, own)
+    if shares is None:
+        raise ValueError(
+            "pair network: the total is zero, so no place has a chance of "
+            "being 1. Either every pattern weighs nothing, or weights of "
+            "both signs cancel."
+        )
+    return {p: shares[p] for p in adjacency}
+
+
+def pair_network_short_side_total_ratio(network, pair_weights, place_weights,
+                                        reference_weights, *, order=None,
+                                        max_width: int = SHORT_SIDE_MAX_WIDTH
+                                        ) -> Fraction:
+    """The exact ratio of two totals of one network of two-valued places
+    joined in pairs: the total with one set of place weights over the total
+    with another, by a sum along the short side.
+
+    What it is for: a detection score. Let each place be a reading, 1 where
+    a signal is present and 0 where it is not, and let the pair weights say
+    that neighbouring places tend to agree, so that a signal persists. Give
+    as `place_weights` the weights the readings give and as
+    `reference_weights` the weights of no signal. The ratio is then the
+    evidence that a signal is present: how many times more probable the
+    readings are if a signal of this kind may be there, at whatever places,
+    than if there is none. It is a sum over every pattern a signal could
+    take, and none has to be picked out.
+
+    `MatchgateFamilyDetector` gives the same kind of evidence for another
+    family of patterns, the perfect matchings of a flat network. Its
+    `score` is a logarithm, of a total that is not divided by the total of
+    no signal. The logarithm of the ratio here is
+
+        math.log(ratio.numerator) - math.log(ratio.denominator)
+
+    which also serves where the ratio is too large or too small for a
+    float. (It needs a ratio above zero.)
+
+    The two sets of weights. Suppose a place has prior odds a to b of being
+    1, and its reading has likelihood f1 if the signal is there and f0 if
+    it is not. Then give `(a * f1, b * f0)` in `place_weights` and
+    `(a * f0, b * f0)` in `reference_weights`: with no signal the reading
+    has the likelihood f0 whatever the place. Dividing both by f0 changes
+    nothing, so `(a * f1 / f0, b)` and `(a, b)` serve as well, and
+    `reference_weights` is then the prior alone.
+
+    Args:
+        network, pair_weights, order, max_width: as in
+            `pair_network_short_side_total`.
+        place_weights: the place weights of the total above the line, a
+            mapping as in that call, or `None` for none.
+        reference_weights: the place weights of the total below the line,
+            in the same form, or `None` for none.
+
+    Returns:
+        `fractions.Fraction`, exact: 1 when the two sets of weights are the
+        same, above 1 when the readings speak for a signal, below 1 when
+        they speak against it.
+
+    Example:
+        Four readings in a row, neighbours three times as likely to agree
+        as not. The second and third are each four times as probable with a
+        signal as without; the first and last are half as probable.
+
+        >>> row = [(0, 1), (1, 2), (2, 3)]
+        >>> readings = {0: (Fraction(1, 2), 1), 1: (4, 1), 2: (4, 1),
+        ...             3: (Fraction(1, 2), 1)}
+        >>> pair_network_short_side_total_ratio(row, (3, 1), readings, None)
+        Fraction(1627, 512)
+
+    What it does not do:
+        - Choose a model of the noise, a strength of agreement or an alarm
+          level. The score is exact for the model given and no better than
+          the model.
+        - Say where the signal is: `pair_network_short_side_place_chances`
+          with the same `place_weights` does.
+        - Wide networks, as `pair_network_short_side_total`.
+
+    Signed weights are taken, as there; the ratio is then not evidence of
+    anything.
+
+    Cost. Two totals. The order is found once.
+
+    Raises:
+        ValueError if the total under `reference_weights` is zero.
+            ValueError and TypeError also as
+            `pair_network_short_side_total`.
+    """
+    adjacency = _read_network(network)
+    pair_weight = _read_pair_weights(adjacency, pair_weights, signed=True)
+    own = _read_place_weights(adjacency, place_weights, signed=True)
+    reference = _read_place_weights(adjacency, reference_weights, signed=True,
+                                    what="reference_weights")
+    order = _short_side_order(adjacency, order, max_width)
+    below = _short_side_sum(adjacency, order, pair_weight, reference, {})[0]
+    if below == 0:
+        raise ValueError(
+            "pair network: the total under reference_weights is zero, so "
+            "the ratio of the two totals does not exist."
+        )
+    return _short_side_sum(adjacency, order, pair_weight, own, {})[0] / below
 
 
 # ---------------------------------------------------------------------------

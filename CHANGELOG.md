@@ -2,6 +2,17 @@
 
 All notable changes to `holant-tools`.
 
+## [0.10.0] — 2026-12-24 (the chance of each place and the ratio of two totals; example 25)
+
+### Added
+
+- **The chance of each place, and a detection score**, in `holant_tools.pair_network` (roadmap item 9):
+  - `pair_network_short_side_place_chances(network, pair_weights, place_weights=None, *, order=None, max_width=20)`: the exact chance that each place is 1, for every place at once, as fractions. The table of the sum along the short side is carried once forward and once back. As measured it takes two to four times one total on grids with short weights, and more with weights of many digits; it needs more memory than a total. A total of zero raises `ValueError`.
+  - `pair_network_short_side_total_ratio(network, pair_weights, place_weights, reference_weights, *, order=None, max_width=20)`: the exact ratio of the totals under two sets of place weights. With the weights that readings give set against the weights of no signal, it is the evidence that a signal that persists is present.
+  - Both take the networks, weights and orders of `pair_network_short_side_total` and refuse what it refuses, in the same words.
+- **`examples/25-a-weak-signal-that-persists/`**: a weak excess found in a noisy series and located in a row of six sensors, with the detection score set beside three rules of thumb.
+- **The guide**: section 3.12 covers the two calls; two rows in the cheat sheet; appendix entry A.25.
+
 ## [0.9.0] — 2026-12-24 (the exact sum along the short side; examples 22 to 24)
 
 ### Added

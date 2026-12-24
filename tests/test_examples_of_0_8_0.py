@@ -1,6 +1,8 @@
 """The example scripts for the calls added in 0.8.0, and for the sum along
-the short side added after it, run and print the figures their pages give."""
+the short side and the calls built on it, run and print the figures their
+pages give."""
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -56,3 +58,25 @@ def test_example_24_sum_along_the_short_side():
     assert "  16              17                15320862" in out
     assert "would carry 31 places at once" in out
     assert "2^31 = 2147483648 entries" in out
+
+
+def test_example_25_a_weak_signal_that_persists(capsys):
+    """The parts are called here with two rows of sensors in place of
+    twenty, to keep the time down. Every line printed but the last summary
+    must stand on the example's page."""
+    pytest.importorskip("numpy")
+    folder = os.path.join(ROOT, "examples", "25-a-weak-signal-that-persists")
+    spec = importlib.util.spec_from_file_location(
+        "persistent_signal", os.path.join(folder, "persistent_signal.py"))
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    example.part_1()
+    example.part_2()
+    example.part_3(seeds=range(2))
+    out = capsys.readouterr().out
+    assert "exact score at 100 to 1                330" in out
+    assert "27 (20 to 37)" in out
+    with open(os.path.join(folder, "README.md"), encoding="utf-8") as page:
+        shown = set(page.read().splitlines())
+    printed = out[:out.index("   2 such rows")].splitlines()
+    assert [line for line in printed if line not in shown] == []

@@ -87,6 +87,21 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 **Limits, as measured.** The table has 2 to the power of the width entries, so time and memory double with each place carried. The calls refuse above `max_width`, 20 by default, with an error that states the width, the size of the table and the entries the sum would visit. On one laptop (Python 3.13, numpy 2.2), with whole-number tables of some 1,400 binary places: a 19 by 19 grid with weights on every place (width 20) took 48 seconds and 340 MB; a 20 by 20 grid (width 21) took 148 seconds and 640 MB; a 6 by 200 grid (width 7) took under a second. The library's order is not always the narrowest. The distribution multiplies time and memory by the number of values the sum can take.
 
+### 9. The chance of each place, and a detection score
+
+**State: Released in 0.10.0.** `pair_network_short_side_place_chances(network, pair_weights, place_weights=None, *, order=None, max_width=20)` and `pair_network_short_side_total_ratio(network, pair_weights, place_weights, reference_weights, *, order=None, max_width=20)`.
+
+**Why.** Items 2 to 7 give the total and the distribution of a sum. Two questions come up as often and are not answered by either. Which places are probably 1? And does a set of readings show that something is there at all? The second is the question the detector for matchings already answers for its own family of patterns; this item answers it for a pattern that persists, where neighbouring places tend to agree.
+
+**What it does.** Along the short side, with a weight on every place:
+
+- returns, for every place at once, the exact chance that it is 1, by one pass forward and one back;
+- returns the exact ratio between the total under one set of place weights and the total under another. With the weights that the readings give set against the weights of no signal, that ratio is the evidence that a signal is present.
+
+A worked example (`examples/25-a-weak-signal-that-persists/`) finds a weak signal that persists in a noisy series, for one sensor and for a row of sensors, and compares the score with rules of the kind "over the mark for five readings in a row".
+
+**Limits, as measured.** It does not choose a model of the noise, a strength of agreement between neighbours or an alarm level: those are the caller's. The chances took two to four times one total on grids with short weights, and up to about ten times with weights of many digits on a long network. They need more memory than a total: 2.4 GB for a 19 by 19 grid (width 20), against 360 MB. It keeps the limit of item 7, a width of 20 by default, so a wide grid with a reading on every place stays out of reach.
+
 ## Proposed, not yet accepted
 
 ### 5. Weights on places off the outer face, at a stated cost

@@ -367,7 +367,7 @@ weighted_count = holant_planar(K)
 
 Whole-number weights keep the fast path. Fractions are exact too, on the sympy path.
 
-**The rule for weights.** One rule holds in every call that takes weights for an exact count or total: `kasteleyn_orient`, `kasteleyn_orient_genus_g`, `iter_kasteleyn_orient_genus_g`, `perfect_matching_count_brute_force`, `pair_network_total`, `pair_network_sum_distribution`, `pair_network_short_side_total` and `pair_network_short_side_sum_distribution`. One routine applies it, `exact_number` in `holant_tools._exact`.
+**The rule for weights.** One rule holds in every call that takes weights for an exact count or total: `kasteleyn_orient`, `kasteleyn_orient_genus_g`, `iter_kasteleyn_orient_genus_g`, `perfect_matching_count_brute_force`, `pair_network_total`, `pair_network_sum_distribution`, `pair_network_short_side_total`, `pair_network_short_side_sum_distribution`, `pair_network_short_side_place_chances` and `pair_network_short_side_total_ratio`. One routine applies it, `exact_number` in `holant_tools._exact`.
 
 - Whole numbers and fractions are taken exactly: Python and numpy integers, `fractions.Fraction`, sympy integers and rationals.
 - A float is taken as the exact value it stores, whatever its kind or width: Python floats, numpy floats, sympy `Float`s. The Python float 0.1 is 3602879701896397/36028797018963968, not 1/10. An `InexactInputWarning` is raised when the stored value is not whole. Pass a fraction for a value meant exactly.
@@ -592,20 +592,52 @@ pair_network_short_side_total(rotation, (2, 1), odds, order=sorted(rotation), ma
 
 *The limit.* The call refuses, with a `ValueError` that states the width, the size of the table and the entries the sum would visit, when the order carries more than `max_width` places. The default of 20 is a measured figure from one laptop: a 19 by 19 grid with weights on every place (width 20) took 48 seconds and 340 MB, and a 20 by 20 grid (width 21) took 148 seconds and 640 MB. Each further place of width doubles both. For the distribution, time and memory are multiplied again by the number of values the sum can take.
 
-*Signed weights.* Weights below zero are taken by the two short-side calls, because the method is sums and products alone. The total may then be zero or negative.
+*Signed weights.* Weights below zero are taken by the short-side calls, because the method is sums and products alone. The total may then be zero or negative.
+
+**The chance of each place, and a detection score.** Two more calls work along the short side. They answer two questions that the total and the distribution do not: which places are probably 1, and do the weights show that anything is there at all.
+
+```python
+import math
+from holant_tools import (
+    pair_network_short_side_place_chances, pair_network_short_side_total_ratio,
+)
+
+# The exact chance that each place is 1, for every place at once.
+chance = pair_network_short_side_place_chances(pairs, (2, 1), place_weights=odds)
+chance[(0, 1)]                       # a Fraction
+
+# Five readings in a row. Each weight is how many times more probable the
+# reading is with a signal than without; neighbours tend to agree, 9 to 1.
+row = [(0, 1), (1, 2), (2, 3), (3, 4)]
+readings = {0: (1, 1), 1: (Fraction(1, 2), 1), 2: (3, 1), 3: (4, 1), 4: (3, 1)}
+ratio = pair_network_short_side_total_ratio(row, (9, 1), readings, None)
+log_score = math.log(ratio.numerator) - math.log(ratio.denominator)
+```
+
+- `pair_network_short_side_place_chances(network, pair_weights, place_weights=None, *, order=None, max_width=20)` returns a dict from each place to the weight of all patterns with that place at 1, divided by the total. The table is carried along the order once forward and once back, and every place is read where the two meet.
+- `pair_network_short_side_total_ratio(network, pair_weights, place_weights, reference_weights, *, order=None, max_width=20)` returns the total under the first set of place weights divided by the total under the second. `None` stands for no weights.
+
+*The ratio as a detection score.* Suppose a place has prior odds `a` to `b` of being 1, and its reading has likelihood `f1` with the signal and `f0` without. Give `(a * f1 / f0, b)` in `place_weights` and `(a, b)` in `reference_weights`. The ratio is then how many times more probable the readings are if a signal that persists may be there, at whatever places, than if there is none. `MatchgateFamilyDetector` gives the same kind of evidence for the perfect matchings of a flat network; its `score` is a logarithm. Take the logarithm here as shown: the ratio of a long series can be too large for a float.
+
+*What they cost.* The ratio costs two totals. The chances took two to four times one total on grids with short weights, and up to about ten times with weights of many digits on a long network. They also need more memory, because some of the forward tables are kept until the pass back reaches them: a 19 by 19 grid (width 20) took 128 seconds and 2.4 GB on one laptop, where its total took 46 seconds and 360 MB.
+
+*What they do not do.* They do not choose a model of the noise, a strength of agreement or an alarm level, and the answer is no better than the model. The chances are of single places: the places taken each at its more probable value need not make a probable pattern. A total of zero is refused with a `ValueError`, since nothing can be divided by it. With weights below zero the ratios are still exact, but they are chances, or evidence, only where no weight is negative.
+
+*What they are good for.* A condition that comes on and stays, in a series or a narrow row of series, where each reading alone says little.
 
 **Which route to use.**
 
 | The network | Use |
 |---|---|
 | Narrow (`route.short_side_width` of 20 or less), whatever the drawing and wherever the weights lie | `pair_network_short_side_total`, `pair_network_short_side_sum_distribution` |
+| The same, for the chance of each place or for the evidence that a signal is there | `pair_network_short_side_place_chances`, `pair_network_short_side_total_ratio` |
 | Wide and flat, with no weights on places or weights on the places of one face | `pair_network_total`, `pair_network_sum_distribution` |
 | Narrow and flat with weights on one face | either; `route.short_side_cheaper` says which is cheaper by a count of steps |
 | Wide, with weights on many places off one face, or with no flat drawing | neither call. `pair_network_route` gives the handles and the `4^handles` Pfaffians a route over a surface would take, which the library does not build |
 
 `pair_network_route` takes a rotation system. Its sentences name the short-side call and say whether `max_width` would have to be raised.
 
-See [`examples/21-pair-networks/`](../examples/21-pair-networks/) for a script that runs the three calls of the matching route, [`examples/24-sum-along-the-short-side/`](../examples/24-sum-along-the-short-side/) for the two calls of the sum along the short side, and [`ROADMAP.md`](../ROADMAP.md) for what is proposed beyond this.
+See [`examples/21-pair-networks/`](../examples/21-pair-networks/) for a script that runs the three calls of the matching route, [`examples/24-sum-along-the-short-side/`](../examples/24-sum-along-the-short-side/) for the total and the distribution by the sum along the short side, [`examples/25-a-weak-signal-that-persists/`](../examples/25-a-weak-signal-that-persists/) for the chance of each place and the detection score, and [`ROADMAP.md`](../ROADMAP.md) for what is proposed beyond this.
 
 ## 4. When does the library *not* help, and how do I tell?
 
@@ -720,6 +752,8 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 | Distribution of a sum over the places of such a network | `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights)` |
 | Total of a narrow network of two-valued places joined in pairs, flat or not, with weights on every place | `pair_network_short_side_total(network, pair_weights, place_weights)` (example 24) |
 | Distribution of a sum over the places of a narrow network, with amounts and weights on every place | `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights)` (example 24) |
+| The chance that each place of a narrow network is 1, for every place at once | `pair_network_short_side_place_chances(network, pair_weights, place_weights)` (example 25) |
+| Evidence that a signal that persists is present in noisy readings | `pair_network_short_side_total_ratio(network, pair_weights, place_weights, reference_weights)` (example 25) |
 | Learn how many places the sum along the short side must carry | `pair_network_route(rotation, weighted).short_side_width`; the calls refuse above `max_width` (20 by default) |
 | Decide if a Boolean function is matchgate-realisable on some basis | `basis_aware_matchgate_rank(sigma, max_rank=2)` |
 | Get the explicit Cai-Lu Form 1/2/3 decomposition | `matchgate_form_decomposition(sigma)` |
@@ -924,11 +958,18 @@ structure certification via the Pfaffian log-evidence).
 - **Demonstrates.** The second half of workflow 3.12: weights and amounts on every place, a network given with no flat drawing, and the limit on the width, with the `ValueError` that states the width and the size of the table.
 - **Wider context.** Ising-type models with a field on narrow strips and cylinders, and pairwise models of dependent yes/no risks with odds on every risk.
 
+### A.25 [`examples/25-a-weak-signal-that-persists/`](../examples/25-a-weak-signal-that-persists/) — A weak signal that persists
+
+- **How it works.** A sensor gives 600 readings of noise, with a small constant excess from reading 300 on. The script takes the chance of a fault at each reading, and the detection score on the readings so far at every reading, and sets the reading at which the score passes 100 to 1 beside three rules of thumb, on one series and on twenty. It then takes a row of six sensors and finds which of them have the fault and from when.
+- **How it's implemented.** `pair_network_short_side_place_chances`, `pair_network_short_side_total_ratio`, `pair_network_route`.
+- **Demonstrates.** The last part of workflow 3.12: how readings become place weights, what the second set of weights is, and how an alarm level follows from the false alarms one can accept. One rule of thumb fires about as soon as the score, with false alarms the score does not give.
+- **Wider context.** Detection of a change in a noisy series, and hidden two-state models in one direction and in two.
+
 ## Appendix B. Reading order by use case
 
 If you have a **CP-SAT model that's solving slowly:** A.14, A.16, then §3.1 of this guide.
 
-If you're **counting solutions or partition functions:** A.1, A.3, A.15, A.18, A.19, then §3.2 and §3.7. For networks of two-valued places joined in pairs: A.21, A.24, then §3.12.
+If you're **counting solutions or partition functions:** A.1, A.3, A.15, A.18, A.19, then §3.2 and §3.7. For networks of two-valued places joined in pairs: A.21, A.24, A.25, then §3.12.
 
 If you're **doing quantum / free-fermion simulation:** A.4.
 
