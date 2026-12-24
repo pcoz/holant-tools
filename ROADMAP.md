@@ -11,6 +11,7 @@ Released changes are recorded in [`CHANGELOG.md`](CHANGELOG.md). This file looks
 | Planned | Accepted. Not yet started. |
 | In progress | Accepted. Partly built. |
 | Built | In the source tree, with tests and a section in the guide. Not yet in a release. |
+| Released | In a release, which is named. |
 | Proposed | Not yet accepted. It may change or be dropped. |
 
 ## Background: networks of two-valued places joined in pairs
@@ -30,7 +31,7 @@ Neither covers everything. The items below make the first route a call of the li
 
 ### 1. A diagnostic that names the route
 
-**State: Built.** `pair_network_route(rotation, weighted_places)`.
+**State: Released in 0.8.0.** `pair_network_route(rotation, weighted_places)`.
 
 **Why.** Whether the matching route applies depends on the drawing and on where the weighted places sit, and a caller cannot see that from the signatures alone. The library's promise is to say when it cannot help.
 
@@ -48,7 +49,7 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 ### 2. The exact total of a flat network of two-valued places joined in pairs
 
-**State: Built.** `pair_network_total(rotation, pair_weights)`.
+**State: Released in 0.8.0.** `pair_network_total(rotation, pair_weights)`.
 
 **Why.** The matching network is about two hundred lines of careful construction, and it is where a mistake would be made. It belongs in the library, once, with tests.
 
@@ -58,7 +59,7 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 ### 3. Weights on single places of the outer face
 
-**State: Built.** `pair_network_total(rotation, pair_weights, place_weights=...)`.
+**State: Released in 0.8.0.** `pair_network_total(rotation, pair_weights, place_weights=...)`.
 
 **Why.** A model with no weight on any place gives every place the value 1 exactly half the time. Real models have odds on the places. Odds on places of one face can be carried at no extra cost.
 
@@ -68,7 +69,7 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 ### 4. The distribution of a sum over the places
 
-**State: Built.** `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights=...)`.
+**State: Released in 0.8.0.** `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights=...)`.
 
 **Why.** Many questions are about a sum: how many places are 1, or the total of an amount carried by each place that is 1. The probability of each value of the sum is the answer wanted, not one total.
 
