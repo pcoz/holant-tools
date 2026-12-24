@@ -52,6 +52,11 @@ Networks of two-valued places joined in pairs (Ising-type models):
                        place_weights=None)       # weights on places of one face
     pair_network_sum_distribution(rotation,      # the exact distribution of a sum
         pair_weights, amounts, place_weights)    # over the places
+    pair_network_short_side_total(network,       # the exact total of a narrow network,
+        pair_weights, place_weights=None)        # flat or not, weights on every place
+    pair_network_short_side_sum_distribution(    # the exact distribution of a sum
+        network, pair_weights, amounts,          # over the places of such a network
+        place_weights=None)
 
 CLI: `holant solve`, `holant check`, `holant hardness`, `holant signature`.
 
@@ -351,6 +356,9 @@ from .pair_network import (
     pair_network_route,
     pair_network_total,
     pair_network_sum_distribution,
+    pair_network_short_side_total,
+    pair_network_short_side_sum_distribution,
+    SHORT_SIDE_MAX_WIDTH,
 )
 from .genus import (
     GenusExtractionResult,
@@ -527,6 +535,9 @@ __all__ = [
     "pair_network_route",
     "pair_network_total",
     "pair_network_sum_distribution",
+    "pair_network_short_side_total",
+    "pair_network_short_side_sum_distribution",
+    "SHORT_SIDE_MAX_WIDTH",
     "BaseKasteleynOrientation",
     "base_kasteleyn_orientation_genus_g",
     "perfect_matching_count_brute_force",

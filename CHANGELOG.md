@@ -6,6 +6,15 @@ All notable changes to `holant-tools`.
 
 ### Added
 
+- **The exact sum along the short side of a network of two-valued places joined in pairs**, in `holant_tools.pair_network` (roadmap item 7):
+  - `pair_network_short_side_total(network, pair_weights, place_weights=None, *, order=None, max_width=20)`: the exact total, as a `Fraction`, by taking the places one at a time and carrying a table over the values of the places that still have a neighbour to come. It puts no condition on the drawing and takes weights on every place. The network is a rotation system or a plain list of pairs.
+  - `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights=None, *, order=None, max_width=20)`: the exact distribution of a sum over the places, by the same method, with amounts on any place.
+  - The order is the caller's (`order=`) or the best of a few the library tries. The cost doubles with each place carried at once. Both calls raise `ValueError`, stating the width, the size of the table and the entries the sum would visit, when the order carries more than `max_width` places. The default of 20 (`SHORT_SIDE_MAX_WIDTH`) is a measured figure: a 19 by 19 grid with weights on every place took 48 seconds and 340 MB on one laptop.
+  - Weights below zero are taken by these two calls. The matching route still refuses them.
+  - Checked against listings of every pattern, against the matching route where both apply, and on networks with no flat drawing.
+- **`PairNetworkRoute.short_side_order`**: the order `pair_network_route` found for the sum along the short side, which the new calls follow when given none. `short_side_width` is the width they then work at.
+- **`examples/24-sum-along-the-short-side/`**: a map with odds on every site totalled exactly, the distribution of how many sites are down, a map with no flat drawing, a 6 by 200 map, and the refusal of a 30 by 30 map.
+- **The guide**: section 3.12 covers the sum along the short side and has a table of which route to use; three rows in the cheat sheet; appendix entry A.24.
 - **`examples/22-weighted-matchings/`**: the tilings of a board by dominoes, with `find_perfect_matching`, `weights=` and `positive=` on `kasteleyn_orient`, a network in two pieces, and the refusal of a drawing that is not flat.
 - **`examples/23-surfaces-one-matrix-at-a-time/`**: a board joined round, with `iter_kasteleyn_orient_genus_g`, weights on a surface, and `dual_cocycles`.
 - **`examples/README.md`**: the index table now lists every example, 1 to 23, and a reading order for matchings and pairwise models.
@@ -14,7 +23,8 @@ All notable changes to `holant-tools`.
 
 ### Changed
 
-- `ROADMAP.md`: items 1 to 4 are marked as released in 0.8.0.
+- `pair_network_route` names `pair_network_short_side_total` in its sentences and says whether `max_width` would have to be raised. It no longer says that the library lacks a sum along the short side.
+- `ROADMAP.md`: items 1 to 4 are marked as released in 0.8.0. Item 7 is accepted and built.
 
 ## [0.8.0] — 2026-12-24 (correctness of the Pfaffian and surface routines; pair networks)
 

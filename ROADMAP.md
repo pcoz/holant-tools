@@ -25,7 +25,7 @@ Two exact methods avoid listing the terms.
 - **The matching route.** For a network drawn flat (planar), with no weight on any single place, the total is one Pfaffian (Kasteleyn, Fisher). The library already has the parts: an orientation, an exact Pfaffian, and the sum over a surface with handles. Until now the caller had to build the matching network by hand.
 - **A sum along the short side.** The places are taken one at a time and the values of the frontier are carried. The cost doubles with each place of width, and is small for a narrow network whatever weights it has.
 
-Neither covers everything. The items below make the first route a call of the library, say plainly where it stops, and propose the second.
+Neither covers everything. The items below make each route a call of the library and say plainly where it stops.
 
 ## Accepted
 
@@ -55,7 +55,7 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 **What it does.** It takes the places, the drawing as a rotation system, and a weight for "alike" and for "different" on each pair. It builds the matching network, orients it, evaluates one Pfaffian for each connected piece, and returns the exact total as a fraction. Weights may be whole numbers or fractions.
 
-**Limits.** Flat drawings only. Weights of zero or more only. No weight on a place that is off the outer face (see item 3 and the proposed items).
+**Limits.** Flat drawings only. Weights of zero or more only. No weight on a place that is off the outer face (see item 3, item 7 for a narrow network, and the proposed items).
 
 ### 3. Weights on single places of the outer face
 
@@ -77,11 +77,21 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 **Limits.** The reach of items 2 and 3: the marked places must lie on one face with the weighted places. Amounts are whole numbers of zero or more. The number of evaluations is the sum of the amounts, divided by their greatest common divisor, plus one; large amounts in small units are costly.
 
+### 7. An exact sum along the short side of a narrow network
+
+**State: Built.** `pair_network_short_side_total(network, pair_weights, place_weights=None, *, order=None, max_width=20)` and `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights=None, *, order=None, max_width=20)`.
+
+**Why.** On a narrow network it is far cheaper than the matching route, and it takes weights and amounts on every place, inside or not. It is the method that works for the common case that items 2 to 4 refuse: a map with odds on every site.
+
+**What it does.** It takes the same network, weights and amounts as items 2 to 4 and returns the same exact total or distribution, as fractions. The places are taken one at a time and a table is carried over the values of the places that still have a neighbour to come. It puts no condition on the drawing: the network may be a rotation system or a plain list of pairs, and need not be flat. Weights below zero are taken. The order is the caller's, or the best of a few the library tries, which is the order item 1 reports with its width.
+
+**Limits, as measured.** The table has 2 to the power of the width entries, so time and memory double with each place carried. The calls refuse above `max_width`, 20 by default, with an error that states the width, the size of the table and the entries the sum would visit. On one laptop (Python 3.13, numpy 2.2), with whole-number tables of some 1,400 binary places: a 19 by 19 grid with weights on every place (width 20) took 48 seconds and 340 MB; a 20 by 20 grid (width 21) took 148 seconds and 640 MB; a 6 by 200 grid (width 7) took under a second. The library's order is not always the narrowest. The distribution multiplies time and memory by the number of values the sum can take.
+
 ## Proposed, not yet accepted
 
 ### 5. Weights on places off the outer face, at a stated cost
 
-**Why it is wanted.** A map with places inside it and odds on every place is the common case, and items 2 to 4 refuse it.
+**Why it is wanted.** A map with places inside it and odds on every place is the common case, and items 2 to 4 refuse it. Item 7 takes it where the map is narrow; this item is for a wide map with a few weighted faces.
 
 **What it would do.** Reach the weighted places of each further face by a link that crosses the drawing. Each such link puts the network on a surface with one more handle. The total is then a signed sum of 4 to the power of the handles Pfaffians, evaluated one at a time with `iter_kasteleyn_orient_genus_g` and `holant_genus_g`, with the number stated beforehand by item 1.
 
@@ -95,18 +105,10 @@ It gives one of three verdicts: one evaluation, at a cost, or not flat. It evalu
 
 **What it would not do.** It would not reach a hidden place that is off the outer face, beyond what item 5 allows. It would not promise a positive total: with negative weights the total is no longer a sum of probabilities until the construction is complete.
 
-### 7. An exact sum along the short side of a narrow network
-
-**Why it is wanted.** On a narrow network it is far cheaper than the matching route, and it takes weights and amounts on every place, inside or not. It is the method that works for the common case that items 2 to 4 refuse.
-
-**What it would do.** Take the same network, weights and amounts as items 2 to 4, with no condition on the drawing, and return the same exact total or distribution by carrying the values of the frontier.
-
-**What it would not do.** It would not serve a wide network. The cost doubles with each place of width, and somewhere between twenty and thirty places across it stops being practical.
-
 ### 8. One entry point that chooses between the two routes
 
 **Why it is wanted.** A caller should not have to know which method suits a network.
 
-**What it would do.** Given a network, use the sum along the short side where the network is narrow, the matching route where it is wide and flat with weights on one face only, and item 5 where a few handles suffice. Where none applies, say so plainly and give the figures of item 1.
+**What it would do.** Given a network, use the sum along the short side (item 7) where the network is narrow, the matching route where it is wide and flat with weights on one face only, and item 5 where a few handles suffice. Where none applies, say so plainly and give the figures of item 1.
 
 **What it would not do.** It would not answer a wide network with weights on many places inside it. No exact method in this library reaches that case.

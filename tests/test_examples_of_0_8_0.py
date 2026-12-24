@@ -1,5 +1,5 @@
-"""The example scripts for the calls added in 0.8.0 run and print the
-figures their pages give."""
+"""The example scripts for the calls added in 0.8.0, and for the sum along
+the short side added after it, run and print the figures their pages give."""
 
 import os
 import subprocess
@@ -41,3 +41,18 @@ def test_example_23_surfaces_one_matrix_at_a_time():
     assert "29857/16" in out
     assert "311853312 tilings" in out
     assert "4161957566985310208 tilings" in out
+
+
+def test_example_24_sum_along_the_short_side():
+    pytest.importorskip("numpy")
+    out = run("24-sum-along-the-short-side", "short_side_example.py")
+    assert "matching route: at a cost, 16 Pfaffians" in out
+    assert "carries 4 sites at once, visits 190 table entries" in out
+    assert "333132009652224/1220703125" in out
+    assert "five or more down: 654421151/169439702175" in out
+    assert out.count("162217322237952/244140625") == 2
+    assert "59698365864083456/1220703125" in out
+    assert "a fraction of 1396 digits over 5^1200" in out
+    assert "  16              17                15320862" in out
+    assert "would carry 31 places at once" in out
+    assert "2^31 = 2147483648 entries" in out

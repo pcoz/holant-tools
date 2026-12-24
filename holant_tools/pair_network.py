@@ -12,10 +12,19 @@ Ising-type model (the pair weights are the couplings, the place weights
 the field). Probability knows it as the normalising constant of a pairwise
 model of dependent two-valued risks.
 
-The total has 2^n terms for n places. Where the network is *flat* (planar,
-drawn with no pair crossing another) and no place has a weight of its own,
-the total is one Pfaffian, after Kasteleyn and Fisher. This module builds
-that Pfaffian from the network and evaluates it in exact arithmetic.
+The total has 2^n terms for n places. Two exact methods avoid listing
+them, and this module has both.
+
+*The matching route.* Where the network is *flat* (planar, drawn with no
+pair crossing another) and no place has a weight of its own, the total is
+one Pfaffian, after Kasteleyn and Fisher. The module builds that Pfaffian
+from the network and evaluates it in exact arithmetic. Its cost grows as
+the cube of the size of the network.
+
+*The sum along the short side.* The places are taken one at a time and a
+table is kept over the values of the places that still have a neighbour
+to come. It takes any network and weights on every place. Its cost doubles
+with each place the table must carry, so it serves narrow networks.
 
 What is here:
 
@@ -23,15 +32,24 @@ What is here:
                                    and what it would cost, before any
                                    evaluation.
   `pair_network_total`             the exact total of a flat network, with
-                                   weights on single places of one face.
+                                   weights on single places of one face
+                                   (the matching route).
   `pair_network_sum_distribution`  the exact distribution of a sum over the
                                    places (an amount for each place that
-                                   is 1), from several evaluations.
+                                   is 1), by the matching route.
+  `pair_network_short_side_total`  the exact total of a narrow network,
+                                   flat or not, with weights on every
+                                   place (the sum along the short side).
+  `pair_network_short_side_sum_distribution`
+                                   the exact distribution of a sum over the
+                                   places, by the sum along the short side.
 
-The network is given as a *rotation system*, as elsewhere in the library:
-a dict from each place to the list of its neighbours in anticlockwise
-order. The drawing matters: the same network drawn differently may or may
-not be flat, and may put different places on a common face.
+For the matching route the network is given as a *rotation system*, as
+elsewhere in the library: a dict from each place to the list of its
+neighbours in anticlockwise order. The drawing matters: the same network
+drawn differently may or may not be flat, and may put different places on
+a common face. The sum along the short side needs no drawing; it takes a
+rotation system or a plain list of pairs.
 
 ## The construction
 
@@ -81,22 +99,46 @@ the weighted places lie on one face of the drawing. For a map, that is its
 outer edge. Any face will do: every face of a drawing on the sphere can be
 taken as the outer one.
 
+## The sum along the short side
+
+The places are put in an order. Before a place is taken, a table holds one
+entry for each pattern of values of the places *carried*: those already
+taken that still have a neighbour to come. The entry is the sum of the
+weights of every way of filling the places taken and let go. Taking a
+place doubles the table (its two values), multiplies each entry by the
+place's own weight and by the weight of each pair that joins it to a
+carried place, and then adds together the entries that differ only in a
+place whose last neighbour has now been taken. When every place has been
+taken the table has one entry, the total.
+
+The most places carried at once is the *width* of the order. The table
+has 2^width entries at its largest. For a grid the width is one more than
+its short side when the places are taken along the short side; hence the
+name. For the distribution of a sum the table has a further index, the
+sum so far.
+
+Weights are scaled to whole numbers pair by pair and place by place, the
+table is kept in whole numbers of any size, and the scale is divided out
+at the end, so the result is exact.
+
 ## What this module does not do
 
-- **Weights on places that do not share a face.** Such a network can be
-  evaluated on a surface with handles, at 4^handles evaluations, with
-  `kasteleyn_orient_genus_g` and `holant_genus_g`. This module does not
-  build that network. `pair_network_route` says how many handles it would
-  take; `pair_network_total` refuses.
-- **Drawings that are not flat.** The same.
-- **Negative weights.** Every weight must be zero or more. With weights of
-  mixed sign the total itself may be negative and the size of a Pfaffian
-  no longer settles it.
-- **A sum along the short side.** For a narrow network, taking the places
-  one at a time and carrying the values of the frontier is cheaper than
-  the matching route, and takes weights on every place.
-  `pair_network_route` says when that would be cheaper. This library does
-  not yet provide that sum.
+- **Weights on places that do not share a face, by the matching route.**
+  Such a network can be evaluated on a surface with handles, at 4^handles
+  evaluations, with `kasteleyn_orient_genus_g` and `holant_genus_g`. This
+  module does not build that network. `pair_network_route` says how many
+  handles it would take; `pair_network_total` refuses. Where the network
+  is narrow, `pair_network_short_side_total` takes it.
+- **Drawings that are not flat, by the matching route.** The same.
+- **Negative weights, by the matching route.** Every weight must be zero
+  or more: with weights of mixed sign the total itself may be negative and
+  the size of a Pfaffian no longer settles it. The sum along the short
+  side takes weights of either sign.
+- **Wide networks with weights on many places inside them.** The matching
+  route refuses the weights and the sum along the short side refuses the
+  width. No exact method here reaches that case.
+- **Choose between the two routes for you.** `pair_network_route` reports
+  the cost of each; the caller makes the call.
 - **Places of more than two values, and weights on three or more places
   together.**
 """
@@ -115,6 +157,9 @@ __all__ = [
     "pair_network_route",
     "pair_network_total",
     "pair_network_sum_distribution",
+    "pair_network_short_side_total",
+    "pair_network_short_side_sum_distribution",
+    "SHORT_SIDE_MAX_WIDTH",
 ]
 
 
@@ -130,15 +175,16 @@ def _exact(value, what: str) -> Fraction:
     return exact_number(value, what, symbols=False)
 
 
-def _weight_pair(value, what: str) -> Tuple[Fraction, Fraction]:
-    """Two weights, each zero or more, as exact fractions."""
+def _weight_pair(value, what: str, signed: bool = False) -> Tuple[Fraction, Fraction]:
+    """Two weights as exact fractions. Each must be zero or more unless
+    `signed` is True."""
     try:
         first, second = value
     except (TypeError, ValueError):
         raise ValueError(f"{what}: expected two weights, got {value!r}")
     a = _exact(first, what)
     b = _exact(second, what)
-    if a < 0 or b < 0:
+    if not signed and (a < 0 or b < 0):
         raise ValueError(
             f"{what}: weights must be zero or more, got {value!r}. Weights "
             f"of mixed sign are not taken."
@@ -505,11 +551,12 @@ def _read_rotation(rotation) -> Dict[Hashable, List[Hashable]]:
     return {p: list(nb) for p, nb in rotation.items()}
 
 
-def _read_pair_weights(rotation, pair_weights):
+def _read_pair_weights(rotation, pair_weights, signed: bool = False):
     """A function (u, v) -> (alike, different) for the pairs of `rotation`.
 
     `pair_weights` is one pair of weights for every pair of the network,
-    or a mapping that names every pair, written (u, v) or (v, u).
+    or a mapping that names every pair, written (u, v) or (v, u). Weights
+    below zero are refused unless `signed` is True.
     """
     pairs = set()
     for u, nb in rotation.items():
@@ -527,7 +574,7 @@ def _read_pair_weights(rotation, pair_weights):
                 raise ValueError(
                     f"pair_weights: {key!r} is not a pair of the network"
                 )
-            w = _weight_pair(value, f"pair_weights[{key!r}]")
+            w = _weight_pair(value, f"pair_weights[{key!r}]", signed)
             if edge in table and table[edge] != w:
                 raise ValueError(
                     f"pair_weights: the pair {key!r} is given twice with "
@@ -542,11 +589,12 @@ def _read_pair_weights(rotation, pair_weights):
                 f"no weights, for example {example!r}"
             )
         return lambda u, v: table[frozenset((u, v))]
-    same = _weight_pair(pair_weights, "pair_weights")
+    same = _weight_pair(pair_weights, "pair_weights", signed)
     return lambda u, v: same
 
 
-def _read_place_weights(rotation, place_weights) -> Dict[Hashable, Tuple[Fraction, Fraction]]:
+def _read_place_weights(rotation, place_weights,
+                        signed: bool = False) -> Dict[Hashable, Tuple[Fraction, Fraction]]:
     out: Dict[Hashable, Tuple[Fraction, Fraction]] = {}
     if place_weights is None:
         return out
@@ -558,7 +606,7 @@ def _read_place_weights(rotation, place_weights) -> Dict[Hashable, Tuple[Fractio
     for place, value in place_weights.items():
         if place not in rotation:
             raise ValueError(f"place_weights: {place!r} is not a place of the network")
-        w = _weight_pair(value, f"place_weights[{place!r}]")
+        w = _weight_pair(value, f"place_weights[{place!r}]", signed)
         if w != (Fraction(1), Fraction(1)):
             out[place] = w
     return out
@@ -651,7 +699,9 @@ def pair_network_total(rotation, pair_weights, place_weights=None) -> Fraction:
         - Drawings that are not flat. ValueError.
         - Negative weights. ValueError.
         - Choose a cheaper method. On a narrow network a sum along the
-          short side is cheaper; `pair_network_route` says when.
+          short side is cheaper; `pair_network_route` says when, and
+          `pair_network_short_side_total` gives it. That call also takes
+          the first three cases above where the network is narrow.
 
     Cost. One exact Pfaffian for each piece, of a matrix with about two
     rows for each pair and two more for each pair beyond three at a place.
@@ -763,6 +813,8 @@ def pair_network_sum_distribution(rotation, pair_weights, amounts,
         - Amounts that are not whole numbers, or are negative. Scale to
           whole units first.
         - Everything `pair_network_total` does not do.
+          `pair_network_short_side_sum_distribution` takes amounts and
+          weights on every place where the network is narrow.
 
     Cost. For each piece, (S / g) + 1 evaluations of the piece's Pfaffian,
     where S is the sum of the piece's amounts and g their greatest common
@@ -812,6 +864,407 @@ def pair_network_sum_distribution(rotation, pair_weights, amounts,
                 combined[s1 + s2] = combined.get(s1 + s2, Fraction(0)) + w1 * w2
         distribution = combined
     return {s: w for s, w in sorted(distribution.items()) if w}
+
+
+# ---------------------------------------------------------------------------
+# The sum along the short side
+# ---------------------------------------------------------------------------
+
+#: The most places the short-side calls carry at once unless the caller
+#: raises `max_width`. A measured figure: see `pair_network_short_side_total`.
+SHORT_SIDE_MAX_WIDTH = 20
+
+
+def _read_network(network) -> Dict[Hashable, List[Hashable]]:
+    """Each place and its neighbours, from a rotation system or from a
+    list of pairs. No drawing is read from either."""
+    if isinstance(network, Mapping):
+        return _read_rotation(network)
+    if isinstance(network, (str, bytes)):
+        raise TypeError(
+            "network must be a dict from each place to the list of its "
+            "neighbours, or a list of pairs of places, got a string"
+        )
+    try:
+        items = list(network)
+    except TypeError:
+        raise TypeError(
+            f"network must be a dict from each place to the list of its "
+            f"neighbours, or a list of pairs of places, got "
+            f"{type(network).__name__}"
+        )
+    adjacency: Dict[Hashable, List[Hashable]] = {}
+    seen: set = set()
+    for item in items:
+        if isinstance(item, (str, bytes)):
+            raise ValueError(f"network: {item!r} is not a pair of places")
+        try:
+            u, v = item
+        except (TypeError, ValueError):
+            raise ValueError(f"network: {item!r} is not a pair of places")
+        if u == v:
+            raise ValueError(f"network: the place {u!r} is paired with itself")
+        key = frozenset((u, v))
+        if key in seen:
+            raise ValueError(f"network: the pair {item!r} is given twice")
+        seen.add(key)
+        adjacency.setdefault(u, []).append(v)
+        adjacency.setdefault(v, []).append(u)
+    return adjacency
+
+
+def _read_order(adjacency: Dict[Hashable, List[Hashable]], order) -> List[Hashable]:
+    """The caller's order, checked: every place of the network once."""
+    if isinstance(order, (str, bytes)):
+        raise ValueError("order must be a list of every place of the network")
+    try:
+        order = list(order)
+    except TypeError:
+        raise ValueError("order must be a list of every place of the network")
+    seen: set = set()
+    for p in order:
+        try:
+            known = p in adjacency
+        except TypeError:
+            known = False
+        if not known:
+            raise ValueError(f"order: {p!r} is not a place of the network")
+        if p in seen:
+            raise ValueError(f"order: the place {p!r} is given twice")
+        seen.add(p)
+    if len(order) != len(adjacency):
+        missing = [p for p in adjacency if p not in seen]
+        raise ValueError(
+            f"order: {len(missing)} place(s) of the network are left out, "
+            f"for example {missing[0]!r}"
+        )
+    return order
+
+
+def _short_side_order(adjacency: Dict[Hashable, List[Hashable]], order,
+                      max_width, sums: int = 1) -> List[Hashable]:
+    """The order to follow, the caller's or the library's, after the test
+    of its width against `max_width`. `sums` is how many values of the
+    sum the table carries beside the places (1 for a total)."""
+    import numbers
+
+    if (isinstance(max_width, bool) or not isinstance(max_width, numbers.Integral)
+            or max_width < 1):
+        raise ValueError(f"max_width must be a whole number of 1 or more, got {max_width!r}")
+    max_width = int(max_width)
+    if order is None:
+        width, states, order = _short_side_plan(adjacency, _components(adjacency))
+        whose = "the best order the library found"
+    else:
+        order = _read_order(adjacency, order)
+        width, states = _frontier_cost(adjacency, order)
+        whose = "the order given"
+    if width > max_width:
+        terms = states * sums
+        extra = "" if sums == 1 else f" for each of up to {sums} values of the sum"
+        raise ValueError(
+            f"pair network: the sum along the short side would carry {width} "
+            f"places at once in {whose}, and max_width is {max_width}. The "
+            f"table would have 2^{width} = {2 ** width} entries at its "
+            f"largest{extra}, and the sum would visit {terms} entries in all. "
+            f"Pass max_width={width} to run it, or an order that carries "
+            f"fewer places."
+        )
+    return order
+
+
+def _whole(weights: Tuple[Fraction, Fraction]) -> Tuple[int, int, int]:
+    """Two fractions as two whole numbers over one denominator."""
+    first, second = weights
+    common = first.denominator * second.denominator // gcd(
+        first.denominator, second.denominator)
+    return int(first * common), int(second * common), common
+
+
+def _short_side_sum(adjacency: Dict[Hashable, List[Hashable]], order: List[Hashable],
+                    pair_weight, own: Dict[Hashable, Tuple[Fraction, Fraction]],
+                    amount: Dict[Hashable, int]) -> Dict[int, Fraction]:
+    """{sum: weight} by taking the places in `order`.
+
+    `table` has one row for each value of the sum so far (in units of the
+    greatest common divisor of the amounts) and one column for each
+    pattern of values of the places carried, the first place carried
+    being the most significant binary place of the column's number. Its
+    entries are Python whole numbers of any size, held in a numpy array
+    of objects so that the loops over the table run inside numpy. With no
+    amounts there is one row, and its one entry at the end is the total.
+
+    Taking a place p. The carried places paired with p are brought to the
+    front of the column number, so that each pattern of their values is
+    one unbroken block of columns. Each block is multiplied by one whole
+    number for each value of p (the weight of p times the weights of its
+    pairs with those places) and written to the new table. Blocks that
+    differ only in a place whose last neighbour is p are added together
+    as they are written, so that place is let go in the same pass.
+    """
+    import numpy as np
+
+    unit = (Fraction(1), Fraction(1))
+    position = {p: i for i, p in enumerate(order)}
+    last = {p: max([position[p]] + [position[q] for q in adjacency[p]]) for p in order}
+    step = 0
+    for a in amount.values():
+        step = gcd(step, a)
+
+    scale = 1
+    table = np.empty((1, 1), dtype=object)
+    table[0, 0] = 1
+    carried: List[Hashable] = []
+    for i, p in enumerate(order):
+        one, zero, common = _whole(own.get(p, unit))
+        scale *= common
+        own_weight = (zero, one)
+
+        # The carried places paired with p, brought to the front.
+        c = len(carried)
+        slot = {q: a for a, q in enumerate(carried)}
+        front = [slot[q] for q in adjacency[p] if position[q] < i]
+        k = len(front)
+        rows = table.shape[0]
+        if front != list(range(k)):
+            taken = set(front)
+            axes = front + [a for a in range(c) if a not in taken]
+            table = np.ascontiguousarray(
+                table.reshape((rows,) + (2,) * c).transpose([0] + [a + 1 for a in axes]))
+            carried = [carried[a] for a in axes]
+        blocks = table.reshape(rows, 1 << k, 1 << (c - k))
+        paired = carried[:k]
+        weights = []
+        for q in paired:
+            alike, different, common = _whole(pair_weight(p, q))
+            scale *= common
+            weights.append((alike, different))
+
+        # The new table: the paired places that stay, then p if it stays,
+        # then the other carried places.
+        stays = [j for j in range(k) if last[paired[j]] != i]
+        p_stays = last[p] != i
+        units = amount[p] // step if p in amount else 0
+        new = np.zeros((rows + units, 1 << len(stays), 2 if p_stays else 1, 1 << (c - k)),
+                       dtype=object)
+        written: set = set()
+        for e in range(1 << k):
+            values = [(e >> (k - 1 - j)) & 1 for j in range(k)]
+            kept = 0
+            for j in stays:
+                kept = 2 * kept + values[j]
+            for x in (0, 1):
+                factor = own_weight[x]
+                for j in range(k):
+                    factor *= weights[j][0] if values[j] == x else weights[j][1]
+                if factor == 0:
+                    continue
+                term = blocks[:, e, :] if factor == 1 else blocks[:, e, :] * factor
+                low = units if x else 0          # a place that is 1 adds its amount
+                column = x if p_stays else 0
+                if (kept, column) in written:
+                    target = new[low:low + rows, kept, column, :]
+                    np.add(target, term, out=target)
+                else:
+                    new[low:low + rows, kept, column, :] = term
+                    written.add((kept, column))
+        carried = [paired[j] for j in stays] + ([p] if p_stays else []) + carried[k:]
+        table = new.reshape(rows + units, -1)
+
+    return {k * step: Fraction(int(c), scale) for k, c in enumerate(table[:, 0])}
+
+
+def pair_network_short_side_total(network, pair_weights, place_weights=None, *,
+                                  order=None,
+                                  max_width: int = SHORT_SIDE_MAX_WIDTH) -> Fraction:
+    """The exact total of a network of two-valued places joined in pairs,
+    by a sum along the short side.
+
+    The total is the one `pair_network_total` returns: the sum, over all
+    2^n patterns of values, of the product of the pair weights and place
+    weights of the pattern. This call reaches it by another method, which
+    puts no condition on the drawing and takes weights on every place.
+
+    How. The places are taken one at a time. A table holds one entry for
+    each pattern of values of the places carried: those already taken
+    that still have a neighbour to come. Taking a place doubles the table,
+    multiplies in the place's weight and the weights of its pairs with
+    carried places, and adds together the entries that differ only in a
+    place whose last neighbour has now been taken. The patterns are never
+    listed. The most places carried at once is the width of the order, and
+    the cost doubles with each place of width.
+
+    Args:
+        network: the places and their pairs. Either a dict from each place
+            to the list of its neighbours (a rotation system as taken by
+            `pair_network_total`, or the same dict with the neighbours in
+            any order: no drawing is read), or a list of pairs `(u, v)`.
+            In a list of pairs the places are those the pairs name; a
+            place with no pairs can be given only in the dict form. No
+            place is paired with itself, and no two places are paired
+            twice.
+        pair_weights: as in `pair_network_total`: one `(alike, different)`
+            for every pair, or a mapping that gives one for each pair,
+            written `(u, v)` or `(v, u)`.
+        place_weights: optional mapping from a place to its own two
+            weights `(when 1, when 0)`. Any place may be named, wherever
+            it lies. A place not named has `(1, 1)`.
+        order: optional list of every place, the order in which to take
+            them. Left out, the library tries the order of the network as
+            given and greedy orders from five starting places within each
+            connected piece, and follows the one that visits the fewest
+            table entries. That is the order `pair_network_route` reports
+            as `short_side_order`, at the width it reports as
+            `short_side_width`. It is not always the narrowest order that
+            exists; a caller who knows the short side of the network can
+            do better by giving the order along it.
+        max_width: the most places the call will carry at once. If the
+            order is wider the call refuses before any arithmetic.
+
+    Weights follow the library's one rule for weights (`exact_number` in
+    `holant_tools._exact`; the guide, section 3.7): whole numbers and
+    fractions exactly; a float as the exact value it stores, with an
+    `InexactInputWarning` if that is not whole; a `Decimal` as its own
+    value; nan, infinities, strings, booleans and `None` refused with
+    ValueError.
+
+    Signed weights. Weights below zero are taken, here and in
+    `pair_network_short_side_sum_distribution`: the method is sums and
+    products alone, so a sign costs nothing. The total may then be zero
+    or negative, and it is no longer a sum of probabilities. The matching
+    route (`pair_network_total`) refuses such weights.
+
+    Returns:
+        `fractions.Fraction`, exact. For the empty network, 1.
+
+    Examples:
+        Four places joined in a ring, each pair weighing 2 when alike and
+        1 when not, and every place weighing 3 when it is 1. The network
+        is given as a list of pairs.
+
+        >>> ring = [("a", "b"), ("b", "c"), ("c", "d"), ("d", "a")]
+        >>> pair_network_short_side_total(
+        ...     ring, (2, 1), place_weights={p: (3, 1) for p in "abcd"})
+        Fraction(1954, 1)
+
+        Five places every two of which are joined cannot be drawn flat,
+        and `pair_network_total` refuses any drawing of them. This call
+        takes them.
+
+        >>> every_two = [(i, j) for i in range(5) for j in range(i)]
+        >>> pair_network_short_side_total(every_two, (2, 1))
+        Fraction(3008, 1)
+
+    What it does not do:
+        - Wide networks. The table has 2^width entries at its largest,
+          and a network that must carry many places at once is refused.
+          For a grid the width is one more than its short side. A wide
+          flat network with weights on one face only is for
+          `pair_network_total`.
+        - Find the narrowest order. See `order` above.
+        - Places of more than two values, and weights on three or more
+          places together.
+
+    Cost and the limit. The call visits, for each place, twice as many
+    table entries as there are patterns of the places then carried:
+    `short_side_states` of `pair_network_route`. Each visit is a few
+    multiplications and additions of whole numbers that grow with the
+    size of the network. The default `max_width` of 20
+    (`SHORT_SIDE_MAX_WIDTH`) is a measured figure, from one laptop running
+    Python 3.13 with numpy 2.2: a square grid 19 places across (361
+    places, width 20) with weights on every place took 48 seconds and
+    340 MB, and one 20 across (width 21) took 148 seconds and 640 MB.
+    Each further place of width doubles both. A grid 6 places by 200
+    (width 7) took under a second. Raise `max_width` to go further on a
+    shorter network or a larger machine.
+
+    Raises:
+        ValueError if the order carries more than `max_width` places at
+            once; the message gives the width, the size of the table and
+            the entries the sum would visit. ValueError also for a
+            network that is not symmetric or names a pair twice, a pair
+            with no weights, a weight or place that is not of the network,
+            an `order` that is not every place once, and a `max_width`
+            that is not a whole number of 1 or more.
+        TypeError if `network` is neither a dict nor a list of pairs.
+    """
+    adjacency = _read_network(network)
+    pair_weight = _read_pair_weights(adjacency, pair_weights, signed=True)
+    own = _read_place_weights(adjacency, place_weights, signed=True)
+    order = _short_side_order(adjacency, order, max_width)
+    return _short_side_sum(adjacency, order, pair_weight, own, {})[0]
+
+
+def pair_network_short_side_sum_distribution(network, pair_weights, amounts,
+                                             place_weights=None, *, order=None,
+                                             max_width: int = SHORT_SIDE_MAX_WIDTH
+                                             ) -> Dict[int, Fraction]:
+    """The exact distribution of a sum over the places of a network of
+    two-valued places joined in pairs, by a sum along the short side.
+
+    The result is the one `pair_network_sum_distribution` returns: for
+    each value s of the sum of the amounts of the places that are 1, the
+    total weight of the patterns whose sum is s. Divided by the grand
+    total it is the probability that the sum is s. This call puts no
+    condition on the drawing and takes amounts and weights on every place.
+
+    How. As `pair_network_short_side_total`, with one more index on the
+    table: the sum so far. A place with an amount moves the entries of
+    its value 1 up that index by the amount. Nothing is interpolated.
+
+    Args:
+        network, pair_weights, place_weights, order, max_width: as in
+            `pair_network_short_side_total`.
+        amounts: mapping from a place to its amount, a whole number of
+            zero or more. A place it does not name has amount 0.
+
+    Returns:
+        A dict from each value s of the sum whose weight is not zero to
+        that weight, a `fractions.Fraction`, in increasing order of s.
+        The weights add up to `pair_network_short_side_total(network,
+        pair_weights, place_weights)`. With weights below zero (see that
+        call) an entry may be negative.
+
+    Example:
+        Three places in a row, each pair weighing 2 when alike and 1 when
+        not, the middle place weighing 3 when it is 1, and an amount of 1
+        on every place: the weight of each number of places that are 1.
+
+        >>> row = [("a", "b"), ("b", "c")]
+        >>> pair_network_short_side_sum_distribution(
+        ...     row, (2, 1), {"a": 1, "b": 1, "c": 1},
+        ...     place_weights={"b": (3, 1)})
+        {0: Fraction(4, 1), 1: Fraction(7, 1), 2: Fraction(13, 1), 3: Fraction(12, 1)}
+
+    What it does not do:
+        - Wide networks, as `pair_network_short_side_total`.
+        - Amounts that are not whole numbers, or are negative. Scale to
+          whole units first.
+
+    Cost. That of `pair_network_short_side_total` multiplied by the
+    number of values the sum so far can take, which grows to S / g + 1,
+    where S is the sum of the amounts and g their greatest common
+    divisor. Memory grows by the same factor. With amounts in small units
+    S is large; take the coarsest unit that serves. `max_width` limits
+    the places carried and takes no account of this factor; the refusal
+    message states it.
+
+    Raises:
+        ValueError and TypeError as `pair_network_short_side_total`, and
+        ValueError for an amount that is not a whole number of zero or
+        more or names a place that is not of the network.
+    """
+    adjacency = _read_network(network)
+    pair_weight = _read_pair_weights(adjacency, pair_weights, signed=True)
+    own = _read_place_weights(adjacency, place_weights, signed=True)
+    amount = _read_amounts(adjacency, amounts)
+    step = 0
+    for a in amount.values():
+        step = gcd(step, a)
+    sums = sum(amount.values()) // step + 1 if step else 1
+    order = _short_side_order(adjacency, order, max_width, sums)
+    found = _short_side_sum(adjacency, order, pair_weight, own, amount)
+    return {s: w for s, w in sorted(found.items()) if w}
 
 
 # ---------------------------------------------------------------------------
@@ -867,10 +1320,16 @@ class PairNetworkRoute:
             are (1, 1) or whose amount is 0).
         short_side_width: the most places whose values must be carried at
             once when the places are taken one at a time, in the best
-            order found. An upper bound on the least possible.
+            order found. An upper bound on the least possible. It is the
+            width `pair_network_short_side_total` works at when it is
+            given no order, and the figure its `max_width` is compared
+            with.
         short_side_states: table entries a sum along the short side would
             visit in that order: the sum, over the places, of 2 to the
             power (places carried + 1).
+        short_side_order: that order, a list of every place. It is the
+            order `pair_network_short_side_total` follows when it is
+            given none.
         matching_steps: a count of the same kind for the matching route:
             evaluations * matching_points^3 / 3, the multiplications of
             one elimination for each Pfaffian. It is given for every
@@ -879,7 +1338,11 @@ class PairNetworkRoute:
             The two counts are rough; within a factor of a hundred of
             each other either method may be the quicker. It compares
             costs only: read `applies` to learn whether the matching
-            route is to be had from this library at all.
+            route is to be had from this library at all, and compare
+            `short_side_width` with `SHORT_SIDE_MAX_WIDTH` to learn
+            whether the sum along the short side runs without a raised
+            limit.
+        notes: the findings as sentences; `str()` joins them.
     """
 
     places: int
@@ -900,6 +1363,7 @@ class PairNetworkRoute:
     matching_steps: int
     short_side_cheaper: bool
     notes: List[str] = field(default_factory=list)
+    short_side_order: List[Hashable] = field(default_factory=list)
 
     def __str__(self) -> str:
         return "\n".join(self.notes)
@@ -957,11 +1421,16 @@ def _greedy_order(rotation: Dict[Hashable, List[Hashable]], places: List[Hashabl
     return order
 
 
-def _short_side(rotation: Dict[Hashable, List[Hashable]],
-                pieces: List[List[Hashable]]) -> Tuple[int, int]:
-    """The best (width, states) found over a few orders of each piece."""
+def _short_side_plan(rotation: Dict[Hashable, List[Hashable]],
+                     pieces: List[List[Hashable]]) -> Tuple[int, int, List[Hashable]]:
+    """The best (width, states, order) found over a few orders of each
+    piece: the order as given, and greedy orders from five starting
+    places. The pieces are taken one after another, so the width is the
+    largest of theirs and the states are added. `pair_network_route`
+    reports this plan and the sum along the short side follows it."""
     width = 0
     states = 0
+    whole: List[Hashable] = []
     for places in pieces:
         trials = [places]
         starts = sorted({0, len(places) - 1, len(places) // 2,
@@ -970,13 +1439,16 @@ def _short_side(rotation: Dict[Hashable, List[Hashable]],
             for s in starts:
                 trials.append(_greedy_order(rotation, places, places[s]))
         best = None
+        best_order = places
         for order in trials:
             cost = _frontier_cost(rotation, order)
             if best is None or (cost[1], cost[0]) < (best[1], best[0]):
                 best = cost
+                best_order = order
         width = max(width, best[0])
         states += best[1]
-    return width, states
+        whole.extend(best_order)
+    return width, states, whole
 
 
 def pair_network_route(rotation, weighted_places: Iterable[Hashable] = ()) -> PairNetworkRoute:
@@ -1020,8 +1492,12 @@ def pair_network_route(rotation, weighted_places: Iterable[Hashable] = ()) -> Pa
         - `short_side_width` is the best of a few orders tried, not the
           least possible. The comparison of costs is a count of steps, not
           a timing.
-        - It evaluates nothing. This library does not yet provide the sum
-          along the short side that it may recommend.
+        - It evaluates nothing. For the sum along the short side call
+          `pair_network_short_side_total` or
+          `pair_network_short_side_sum_distribution`; given no order they
+          follow `short_side_order` and work at `short_side_width`.
+        - It needs a drawing. A network known only as a list of pairs can
+          be given to the short-side calls directly.
 
     Raises:
         ValueError for a rotation system that is not symmetric, or a
@@ -1079,7 +1555,7 @@ def pair_network_route(rotation, weighted_places: Iterable[Hashable] = ()) -> Pa
     points = matching_points
     matching_steps = evaluations * points ** 3 // 3
 
-    width, states = _short_side(rotation, pieces)
+    width, states, order = _short_side_plan(rotation, pieces)
     cheaper = states < matching_steps
 
     notes: List[str] = []
@@ -1112,19 +1588,23 @@ def pair_network_route(rotation, weighted_places: Iterable[Hashable] = ()) -> Pa
             f"surface with {handles} handle(s) a total would take {evaluations} "
             f"Pfaffians. `pair_network_total` does not take this network."
         )
+    if width <= SHORT_SIDE_MAX_WIDTH:
+        short_side_call = "`pair_network_short_side_total` takes this network."
+    else:
+        short_side_call = (
+            f"`pair_network_short_side_total` takes this network only if its "
+            f"`max_width` is raised from {SHORT_SIDE_MAX_WIDTH} to {width}."
+        )
     notes.append(
         f"A sum along the short side would carry at most {width} place(s) at once "
-        f"and visit {states} table entries."
+        f"and visit {states} table entries. {short_side_call}"
     )
     notes.append(
         f"The matching route would take about {matching_steps} multiplications "
         f"({evaluations} Pfaffian(s) of {points} points)."
     )
     if cheaper:
-        notes.append(
-            "By that count a sum along the short side would be cheaper. This library "
-            "does not yet provide one."
-        )
+        notes.append("By that count the sum along the short side is the cheaper of the two.")
     elif applies:
         notes.append("By that count the matching route is the cheaper of the two.")
     else:
@@ -1152,4 +1632,5 @@ def pair_network_route(rotation, weighted_places: Iterable[Hashable] = ()) -> Pa
         matching_steps=matching_steps,
         short_side_cheaper=cheaper,
         notes=notes,
+        short_side_order=order,
     )

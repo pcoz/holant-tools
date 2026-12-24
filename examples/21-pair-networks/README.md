@@ -96,8 +96,8 @@ Each site becomes a small cluster of points and each pair a line between two clu
 
 ## Limits
 
-- **Odds on sites inside the map.** Step 1 shows it: with odds on all 15 sites the three inside sites lie off the outer face, and the matching route would need 2 handles and 16 Pfaffians. `pair_network_total` refuses that network with a `ValueError` that gives the count. The library does not build the network on a surface for you.
-- **Narrow maps.** For this 3 by 5 map a sum along the short side would be cheaper, and it takes odds on every site. `route.short_side_cheaper` says so. The library does not yet provide that sum. The matching route earns its keep on a map too wide to sum across, such as the 10 by 10 map at the end.
+- **Odds on sites inside the map.** Step 1 shows it: with odds on all 15 sites the three inside sites lie off the outer face, and the matching route would need 2 handles and 16 Pfaffians. `pair_network_total` refuses that network with a `ValueError` that gives the count. The library does not build the network on a surface for you. [Example 24](../24-sum-along-the-short-side/) totals this map with odds on every site by the sum along the short side.
+- **Narrow maps.** For this 3 by 5 map a sum along the short side would be cheaper, and it takes odds on every site. `route.short_side_cheaper` says so, and `pair_network_short_side_total` gives that sum. The matching route earns its keep on a map too wide to sum across, such as the 10 by 10 map at the end.
 - **Negative weights** are refused.
 
 See [`docs/programmers-guide.md`](../../docs/programmers-guide.md) §3.12 and [`ROADMAP.md`](../../ROADMAP.md).

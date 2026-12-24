@@ -367,7 +367,7 @@ weighted_count = holant_planar(K)
 
 Whole-number weights keep the fast path. Fractions are exact too, on the sympy path.
 
-**The rule for weights.** One rule holds in every call that takes weights for an exact count or total: `kasteleyn_orient`, `kasteleyn_orient_genus_g`, `iter_kasteleyn_orient_genus_g`, `perfect_matching_count_brute_force`, `pair_network_total` and `pair_network_sum_distribution`. One routine applies it, `exact_number` in `holant_tools._exact`.
+**The rule for weights.** One rule holds in every call that takes weights for an exact count or total: `kasteleyn_orient`, `kasteleyn_orient_genus_g`, `iter_kasteleyn_orient_genus_g`, `perfect_matching_count_brute_force`, `pair_network_total`, `pair_network_sum_distribution`, `pair_network_short_side_total` and `pair_network_short_side_sum_distribution`. One routine applies it, `exact_number` in `holant_tools._exact`.
 
 - Whole numbers and fractions are taken exactly: Python and numpy integers, `fractions.Fraction`, sympy integers and rationals.
 - A float is taken as the exact value it stores, whatever its kind or width: Python floats, numpy floats, sympy `Float`s. The Python float 0.1 is 3602879701896397/36028797018963968, not 1/10. An `InexactInputWarning` is raised when the stored value is not whole. Pass a fraction for a value meant exactly.
@@ -547,7 +547,7 @@ probability = {s: w / z for s, w in weights.items()}        # exact, sums to 1
 
 **Key calls.**
 
-- `pair_network_route(rotation, weighted_places)` evaluates nothing. It reports whether the drawing is flat, how many weighted places lie off the outer face, the handles and the number of Pfaffians that implies, and whether a sum along the short side would be cheaper. If its `applies` is True the next two calls take the network. The one case where they differ: a place you name as weighted whose weights are `(1, 1)`, or whose amount is 0, carries nothing, and the calls leave it out of their test; if it lies off the face of the others, `applies` is False and the call still succeeds. Name only the places that carry something and the two agree exactly.
+- `pair_network_route(rotation, weighted_places)` evaluates nothing. It reports whether the drawing is flat, how many weighted places lie off the outer face, the handles and the number of Pfaffians that implies, how many places a sum along the short side would carry at once, and whether that sum would be cheaper. If its `applies` is True the next two calls take the network. The one case where they differ: a place you name as weighted whose weights are `(1, 1)`, or whose amount is 0, carries nothing, and the calls leave it out of their test; if it lies off the face of the others, `applies` is False and the call still succeeds. Name only the places that carry something and the two agree exactly.
 - `pair_network_total(rotation, pair_weights, place_weights=None)` returns the exact total as a `Fraction`. `pair_weights` is one `(alike, different)` for every pair, or a mapping that gives one for each pair. `place_weights` maps a place to `(when 1, when 0)`.
 - `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights=None)` returns a dict from each value of the sum to its exact weight. The sum of a pattern is the total of `amounts[p]` over the places that are 1. The weights add up to the total.
 
@@ -557,13 +557,55 @@ probability = {s: w / z for s, w in weights.items()}        # exact, sums to 1
 
 **When this doesn't help, and what the calls then do.**
 
-- *Weights on places that do not share a face*, such as places inside a map together with places on its edge. `pair_network_total` raises `ValueError` and says how many lie off the face. `pair_network_route` reports "at a cost" with the handles and the `4^handles` Pfaffians a route over a surface would need. The library does not build that network for you.
-- *A drawing that is not flat.* `ValueError`; the route reports "not flat".
-- *Negative weights.* `ValueError`.
-- *A narrow network.* The calls work, but a sum along the short side is cheaper and takes weights on every place. `route.short_side_cheaper` says when. The library does not yet provide that sum.
+- *Weights on places that do not share a face*, such as places inside a map together with places on its edge. `pair_network_total` raises `ValueError` and says how many lie off the face. `pair_network_route` reports "at a cost" with the handles and the `4^handles` Pfaffians a route over a surface would need. The library does not build that network for you. Where the network is narrow, the sum along the short side takes it (below).
+- *A drawing that is not flat.* `ValueError`; the route reports "not flat". The sum along the short side takes it where it is narrow.
+- *Negative weights.* `ValueError`. The sum along the short side takes them.
+- *A narrow network.* The calls work, but a sum along the short side is cheaper. `route.short_side_cheaper` says when.
 - *Large amounts in small units.* The distribution takes one evaluation for each unit of the sum of the amounts (divided by their greatest common divisor), plus one.
 
-See [`examples/21-pair-networks/`](../examples/21-pair-networks/) for a script that runs all three calls, and [`ROADMAP.md`](../ROADMAP.md) for what is proposed beyond this.
+**The sum along the short side.** A second pair of calls reaches the same total and the same distribution by another method. It puts no condition on the drawing and takes weights and amounts on every place.
+
+```python
+from holant_tools import (
+    pair_network_short_side_total, pair_network_short_side_sum_distribution,
+)
+
+# The 2 by 3 map above, with odds on every place. A rotation system serves,
+# and so does a plain list of pairs, since no drawing is read.
+pairs = [((0, 0), (0, 1)), ((0, 1), (0, 2)), ((1, 0), (1, 1)), ((1, 1), (1, 2)),
+         ((0, 0), (1, 0)), ((0, 1), (1, 1)), ((0, 2), (1, 2))]
+z = pair_network_short_side_total(pairs, (2, 1), place_weights=odds)
+
+weights = pair_network_short_side_sum_distribution(
+    pairs, (2, 1), amounts={p: 1 for p in rotation}, place_weights=odds)
+
+# The order and the limit on the width are keyword arguments.
+pair_network_short_side_total(rotation, (2, 1), odds, order=sorted(rotation), max_width=24)
+```
+
+- `pair_network_short_side_total(network, pair_weights, place_weights=None, *, order=None, max_width=20)` returns the exact total as a `Fraction`. `network` is a rotation system, the same dict with the neighbours in any order, or a list of pairs. `pair_weights` and `place_weights` are as in `pair_network_total`, and any place may carry weights.
+- `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights=None, *, order=None, max_width=20)` returns a dict from each value of the sum to its exact weight. Any place may carry an amount.
+
+*How it works.* The places are taken one at a time. A table holds one entry for each pattern of values of the places carried: those already taken that still have a neighbour to come. Taking a place doubles the table, multiplies in its weight and the weights of its pairs with carried places, and adds together the entries that differ only in a place whose last neighbour has now been taken. The most places carried at once is the *width* of the order, and the table has `2^width` entries at its largest. For a grid taken along its short side the width is one more than the short side. The arithmetic is in whole numbers of any size, so the result is exact.
+
+*The order.* With no `order` the library tries the order of the network as given and up to five greedy orders in each connected piece, and follows the one that visits the fewest table entries. `pair_network_route` reports that order as `short_side_order` and its width as `short_side_width`. It is not always the narrowest order that exists; pass `order=` when you know the short side.
+
+*The limit.* The call refuses, with a `ValueError` that states the width, the size of the table and the entries the sum would visit, when the order carries more than `max_width` places. The default of 20 is a measured figure from one laptop: a 19 by 19 grid with weights on every place (width 20) took 48 seconds and 340 MB, and a 20 by 20 grid (width 21) took 148 seconds and 640 MB. Each further place of width doubles both. For the distribution, time and memory are multiplied again by the number of values the sum can take.
+
+*Signed weights.* Weights below zero are taken by the two short-side calls, because the method is sums and products alone. The total may then be zero or negative.
+
+**Which route to use.**
+
+| The network | Use |
+|---|---|
+| Narrow (`route.short_side_width` of 20 or less), whatever the drawing and wherever the weights lie | `pair_network_short_side_total`, `pair_network_short_side_sum_distribution` |
+| Wide and flat, with no weights on places or weights on the places of one face | `pair_network_total`, `pair_network_sum_distribution` |
+| Narrow and flat with weights on one face | either; `route.short_side_cheaper` says which is cheaper by a count of steps |
+| Wide, with weights on many places off one face, or with no flat drawing | neither call. `pair_network_route` gives the handles and the `4^handles` Pfaffians a route over a surface would take, which the library does not build |
+
+`pair_network_route` takes a rotation system. Its sentences name the short-side call and say whether `max_width` would have to be raised.
+
+See [`examples/21-pair-networks/`](../examples/21-pair-networks/) for a script that runs the three calls of the matching route, [`examples/24-sum-along-the-short-side/`](../examples/24-sum-along-the-short-side/) for the two calls of the sum along the short side, and [`ROADMAP.md`](../ROADMAP.md) for what is proposed beyond this.
 
 ## 4. When does the library *not* help, and how do I tell?
 
@@ -676,6 +718,9 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 | Learn whether a matchgate route gives the count itself or the count modulo a prime | `report = hardness_candidate(signatures)`, then `report.realizable_over_q_bar` and `report.finite_fields_only` |
 | Total of a flat network of two-valued places joined in pairs (Ising-type) | `pair_network_route(rotation, weighted)` first, then `pair_network_total(rotation, pair_weights, place_weights)` |
 | Distribution of a sum over the places of such a network | `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights)` |
+| Total of a narrow network of two-valued places joined in pairs, flat or not, with weights on every place | `pair_network_short_side_total(network, pair_weights, place_weights)` (example 24) |
+| Distribution of a sum over the places of a narrow network, with amounts and weights on every place | `pair_network_short_side_sum_distribution(network, pair_weights, amounts, place_weights)` (example 24) |
+| Learn how many places the sum along the short side must carry | `pair_network_route(rotation, weighted).short_side_width`; the calls refuse above `max_width` (20 by default) |
 | Decide if a Boolean function is matchgate-realisable on some basis | `basis_aware_matchgate_rank(sigma, max_rank=2)` |
 | Get the explicit Cai-Lu Form 1/2/3 decomposition | `matchgate_form_decomposition(sigma)` |
 | Check Holant^c feasibility with pinning | `srp_solve_holant_c_multi_chart(sigs, modulus=...)` |
@@ -855,7 +900,7 @@ structure certification via the Pfaffian log-evidence).
 
 - **How it works.** A 3 by 5 map of sites that are up or down, with neighbours that tend to go down together and odds on the edge sites. The script asks which route applies, takes the exact total with and without the odds, and takes the exact distribution of how many edge sites are down. Each figure is checked against a listing of all 32,768 patterns. It ends with the total of a 10 by 10 map, which has 2^100 patterns.
 - **How it's implemented.** `pair_network_route`, `pair_network_total`, `pair_network_sum_distribution`.
-- **Demonstrates.** The whole of workflow 3.12, and where it stops: with odds on every site the route reports "at a cost" and the 16 Pfaffians a surface with two handles would take.
+- **Demonstrates.** The matching route of workflow 3.12, and where it stops: with odds on every site the route reports "at a cost" and the 16 Pfaffians a surface with two handles would take. Example 24 takes that case by the sum along the short side.
 - **Wider context.** Ising-type models on flat lattices, and pairwise models of dependent yes/no risks on a map.
 
 ### A.22 [`examples/22-weighted-matchings/`](../examples/22-weighted-matchings/) — Weighted matchings and one matching found
@@ -872,11 +917,18 @@ structure certification via the Pfaffian log-evidence).
 - **Demonstrates.** The surface part of workflow 3.7: `holant_genus_g` accepts the iterator directly, and the memory held is one matrix whatever the number of handles. The number of Pfaffians stays 4^g.
 - **Wider context.** Dimer counts on lattices with periodic boundaries, and networks that are flat but for a few crossings.
 
+### A.24 [`examples/24-sum-along-the-short-side/`](../examples/24-sum-along-the-short-side/) — The exact sum along the short side
+
+- **How it works.** The 3 by 5 map of example 21 with odds on every site, which the matching route does not take at one evaluation. The script asks what each route would cost, takes the exact total and the exact distribution of how many sites are down, and checks each against a listing of all 32,768 patterns. It then shows that the two routes agree where both apply, totals the map joined round (which has no flat drawing) and a 6 by 200 map, and ends with square maps of growing side and the refusal of a 30 by 30 map.
+- **How it's implemented.** `pair_network_short_side_total`, `pair_network_short_side_sum_distribution`, `pair_network_route`.
+- **Demonstrates.** The second half of workflow 3.12: weights and amounts on every place, a network given with no flat drawing, and the limit on the width, with the `ValueError` that states the width and the size of the table.
+- **Wider context.** Ising-type models with a field on narrow strips and cylinders, and pairwise models of dependent yes/no risks with odds on every risk.
+
 ## Appendix B. Reading order by use case
 
 If you have a **CP-SAT model that's solving slowly:** A.14, A.16, then §3.1 of this guide.
 
-If you're **counting solutions or partition functions:** A.1, A.3, A.15, A.18, A.19, then §3.2 and §3.7.
+If you're **counting solutions or partition functions:** A.1, A.3, A.15, A.18, A.19, then §3.2 and §3.7. For networks of two-valued places joined in pairs: A.21, A.24, then §3.12.
 
 If you're **doing quantum / free-fermion simulation:** A.4.
 
