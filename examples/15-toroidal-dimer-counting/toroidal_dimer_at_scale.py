@@ -57,7 +57,7 @@ def main():
 
         match = (gl_slow == gl_fast)
         speedup = t_slow / t_fast if t_fast > 0 else float('inf')
-        dimer = abs(int(gl_fast))
+        dimer = int(gl_fast)
         print(
             f'{n}x{n} ({n*n:>3} vtx)  '
             f'{t_slow:>14.3f}s  '

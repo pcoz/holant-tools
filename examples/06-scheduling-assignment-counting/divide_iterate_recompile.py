@@ -117,7 +117,7 @@ def count_planar_bipartite_matchings(compatibility, workers, tasks):
         vertices = workers + tasks
         edges = [(w, t) for w in workers for t in tasks if (w, t) in compatibility]
         M = kasteleyn_orient(vertices, edges, rotation)
-        return abs(holant_planar(M))
+        return holant_planar(M)
 
     # Fallback: brute-force enumeration (used when not a single cycle).
     return _brute_count(compatibility, workers, tasks)

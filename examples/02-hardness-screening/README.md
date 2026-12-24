@@ -7,7 +7,7 @@ Worked examples of using `holant hardness` to screen signature families for matc
 | File | Verdict | Meaning |
 |---|---|---|
 | `matchgate_realisable_simple.json` | matchgate-realisable | $\mathrm{EQ}_2 + \mathrm{EQ}_3$; feasible over $\overline{\mathbf{Q}}$ + most $\mathbf{F}_p$ |
-| `matchgate_realisable_mod7_only.json` | matchgate-realisable | $\mathrm{EQ}_2 + \mathrm{OR}_3$ (the Cai-Lu §5.1 example); feasible *only* over $\mathbf{F}_7$ in the default prime list |
+| `matchgate_realisable_mod7_only.json` | matchgate-realisable modulo 7 only | $\mathrm{EQ}_2 + \mathrm{OR}_3$ (the Cai-Lu §5.1 example); feasible *only* over $\mathbf{F}_7$ in the default prime list |
 | `individually_infeasible.json` | short-circuit | one signature individually fails Cai-Lu Theorem 2.5; SRP trivially infeasible |
 
 ## 1. `matchgate_realisable_simple.json` — clean success
@@ -45,8 +45,10 @@ Per-field SRP screening:
   F_11       infeasible
   F_13       infeasible
 
-VERDICT: matchgate-realisable
+VERDICT: matchgate-realisable modulo 7 only
 ```
+
+The verdict names the modulus because a basis over $\mathbf{F}_7$ alone gives the count modulo 7 and nothing more: not the count itself, and not a total with weights that are fractions. The note printed under the verdict says so.
 
 This example illustrates the **finite-field-only matchgate realizability** phenomenon. Without $\mathbf{F}_7$ in the prime list, this family would be **falsely flagged** as a hardness candidate:
 

@@ -50,7 +50,7 @@ matrices = kasteleyn_orient_genus_g(vertices, edges, rotation, gres.genus)
 
 # 3. Galluccio-Loebl signed sum.
 gl_count = holant_genus_g(matrices, gres.genus)
-print(f"GL count = {abs(int(gl_count))}")
+print(f"GL count = {int(gl_count)}")
 # -> GL count = 272
 
 # Cross-check via brute force (only feasible for small graphs).

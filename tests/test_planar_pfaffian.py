@@ -8,6 +8,7 @@ The actual O(n^(3/2)) speedup comes in Session 2 (recursion) and
 Session 3 (worked example at scale).
 """
 
+import pytest
 from holant_tools.kasteleyn import kasteleyn_orient
 from holant_tools.holant import pfaffian
 from holant_tools.planar_pfaffian import (
@@ -166,6 +167,7 @@ def test_recursive_base_case_is_parlett_reid():
 
 def test_sparse_klein_4x4_grid_matches_exact():
     """Sparse Klein on 4x4 grid: 36 PMs (within float64 precision)."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     verts, edges, rot = _build_planar_grid(4)
     K = kasteleyn_orient(verts, edges, rot)
     pf_pr = abs(int(pfaffian(K)))
@@ -175,6 +177,7 @@ def test_sparse_klein_4x4_grid_matches_exact():
 
 def test_sparse_klein_6x6_grid_matches_exact():
     """Sparse Klein on 6x6 grid: 6,728 PMs."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     verts, edges, rot = _build_planar_grid(6)
     K = kasteleyn_orient(verts, edges, rot)
     pf_pr = abs(int(pfaffian(K)))
@@ -184,6 +187,7 @@ def test_sparse_klein_6x6_grid_matches_exact():
 
 def test_sparse_klein_8x8_grid_matches_exact():
     """Sparse Klein on 8x8 grid: 12,988,816 PMs (fits comfortably in float64)."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     verts, edges, rot = _build_planar_grid(8)
     K = kasteleyn_orient(verts, edges, rot)
     pf_pr = abs(int(pfaffian(K)))
@@ -193,6 +197,7 @@ def test_sparse_klein_8x8_grid_matches_exact():
 
 def test_sparse_klein_10x10_grid_matches_exact():
     """Sparse Klein on 10x10 grid: 258,584,046,368 PMs (~2.5e11, well within float64)."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     verts, edges, rot = _build_planar_grid(10)
     K = kasteleyn_orient(verts, edges, rot)
     pf_pr = abs(int(pfaffian(K)))
@@ -202,6 +207,7 @@ def test_sparse_klein_10x10_grid_matches_exact():
 
 def test_sparse_klein_no_round_returns_float():
     """round_to_int=False returns the raw float Pfaffian."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     verts, edges, rot = _build_planar_grid(6)
     K = kasteleyn_orient(verts, edges, rot)
     pf_raw = fast_planar_pfaffian_sparse(K, verts, edges, round_to_int=False)
@@ -211,6 +217,7 @@ def test_sparse_klein_no_round_returns_float():
 
 def test_sparse_klein_accepts_numpy_input():
     """fast_planar_pfaffian_sparse accepts numpy arrays directly (skipping sympy conversion)."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     import numpy as np
     verts, edges, rot = _build_planar_grid(6)
     K = kasteleyn_orient(verts, edges, rot)

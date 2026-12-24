@@ -361,9 +361,9 @@ When all signatures admit a common matchgate realisation on a basis $\beta \in \
 >
 > **What's novel.** The "exactly one of β's endpoints strictly inside α's open CCW arc" formula is, to our knowledge, a novel walk-language packaging of the dart-chain intersection. It's a one-paragraph implementable formula that gives correct mod-2 intersection numbers on cellular orientable embeddings with no degree restrictions — sidestepping both the edge-set/bilinearity obstruction (§2.6) and the walk-language low-degree blindspot (previous version of this section). The construction is consistent with Cimasoni 2012's dart-based theory but is more amenable to direct implementation.
 >
-> **Where.** `holant_tools/genus.py::dart_chain_intersection`. Used internally by `symplectic_basis` for genus ≥ 2. Shipped in v0.4.0a5.
+> **Where.** `holant_tools/genus.py::dart_chain_intersection`. The same rule is what `intersection_number_mod_2` applies, and `symplectic_basis` uses it for every genus, one handle included. Shipped in v0.4.0a5.
 >
-> **Honest scope.** Assumes simple cycles (each vertex visited at most once). The canonical `homology_generators` output is always simple, but XOR-derived cycles (from a Gauss–Jordan step that XORs two basis cycles) may not be. For those, a multi-passage extension is required (not yet implemented; mitigated in `symplectic_basis` by the *column*-level Gauss–Jordan permutation that doesn't actually create non-simple cycles in the basis being reported).
+> **Honest scope.** Assumes simple cycles (each vertex visited at most once). The canonical `homology_generators` output is always simple, but a sum of two basis cycles (from a Gauss–Jordan step) may not be. `symplectic_basis` therefore never takes the intersection number of a summed cycle: it computes the intersection matrix once, on the simple generators, carries out the Gauss–Jordan reduction on that matrix by bilinearity, and returns each summed cycle as an edge set (the sum mod 2 of the generators it is made of). The dual cocycles need only the edge set.
 >
 > **References.** Cimasoni 2012 (the underlying dart-based theory). Galluccio–Loebl 1999 (the genus-g Pfaffian-sum context).
 

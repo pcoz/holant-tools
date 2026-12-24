@@ -345,7 +345,7 @@ from holant_tools import (
 
 # --- Planar case (genus 0) ---
 K = kasteleyn_orient(vertices, edges, rotation)
-pm_count = abs(int(holant_planar(K)))    # fast=True is the default for integer K, n >= 16
+pm_count = int(holant_planar(K))         # fast=True is the default for integer K, n >= 16
 # Returns the exact integer count of perfect matchings.
 
 # --- Bounded-genus case (g >= 1) ---
@@ -354,10 +354,55 @@ matrices = kasteleyn_orient_genus_g(
     vertices, edges, rotation, gres.genus,
 )                                                  # builds 2^(2g) spin-structure-twisted matrices
 gl = holant_genus_g(matrices, gres.genus)          # Galluccio-Loebl signed sum, auto-fast
-pm_count = abs(int(gl))
+pm_count = int(gl)                                 # the count itself for g >= 1; see "Sign" below
 ```
 
-**Key calls:** `holant_planar(K)` (genus 0), `holant_genus_g(matrices, g)` (closed orientable surface of genus `g`). Both have `fast=True` as the default and auto-route integer Kasteleyn matrices of size `>= 16` through `exact_planar_pfaffian` (modular Parlett-Reid + Chinese Remainder Theorem). Output is exact-integer; for `n < 16` they stay on the sympy path (scipy overhead dominates below the threshold).
+**Weights.** Both orientation calls take `weights`, a mapping from an edge, written `(u, v)` or `(v, u)`, to its weight. An edge it does not name weighs 1. The entry of each edge is then its weight with the orientation's sign, and the result is the weighted count: the sum over perfect matchings of the product of the weights of the edges used.
+
+```python
+weights = {(u, v): 3 for (u, v) in edges}
+K = kasteleyn_orient(vertices, edges, rotation, weights=weights)
+weighted_count = holant_planar(K)
+```
+
+Whole-number weights keep the fast path. Fractions are exact too, on the sympy path.
+
+**The rule for weights.** One rule holds in every call that takes weights for an exact count or total: `kasteleyn_orient`, `kasteleyn_orient_genus_g`, `iter_kasteleyn_orient_genus_g`, `perfect_matching_count_brute_force`, `pair_network_total` and `pair_network_sum_distribution`. One routine applies it, `exact_number` in `holant_tools._exact`.
+
+- Whole numbers and fractions are taken exactly: Python and numpy integers, `fractions.Fraction`, sympy integers and rationals.
+- A float is taken as the exact value it stores, whatever its kind or width: Python floats, numpy floats, sympy `Float`s. The Python float 0.1 is 3602879701896397/36028797018963968, not 1/10. An `InexactInputWarning` is raised when the stored value is not whole. Pass a fraction for a value meant exactly.
+- A `decimal.Decimal` is taken as its own value: `Decimal("0.1")` is 1/10, with no warning.
+- A nan or an infinity of any kind, a string, a boolean and `None` raise `ValueError`.
+- The matching calls also take a sympy symbol or exact expression as a weight. The pair-network calls do not; their weights must be numbers of zero or more.
+- A weight for a pair that is not an edge, and two different weights for one edge, raise `ValueError`.
+
+The rule is for exact counting. The detector's amplitudes and the tropical (min, +) costs are floating-point by design and are outside it. To keep the fast path with fractions, multiply every weight by a common denominator and divide the result by the product of what each matching was multiplied by.
+
+**Sign.** A Kasteleyn matrix gives the count up to one overall sign.
+
+- `kasteleyn_orient(...)` fixes the sign by this convention: every perfect matching counts with a plus sign. `holant_planar(K)` is then the count itself, the weighted count keeps its own sign where weights are of mixed sign, and the matrix is the same on every run. The sign is read from one perfect matching, which the library finds itself (`find_perfect_matching`); no Pfaffian is evaluated, and the call takes about a tenth of a second on a 40 by 40 grid.
+- `kasteleyn_orient(..., positive=False)` skips the search for a matching, a small saving, and leaves the sign as the algorithm gives it. The caller gives up two things. Only the size of the result is the count, so take `abs`, and the sign of a weighted count with weights of mixed sign is lost. And with string labels the sign can differ between two runs of Python on the same input, because the algorithm then starts each face from whichever edge a Python set yields first. The size never differs.
+- `kasteleyn_orient_genus_g(...)` with one handle or more always follows the convention: `holant_genus_g` of its matrices is the (weighted) count itself, and the matrices are the same on every run.
+
+**The list of edges.** A line named twice in `edges`, or both ways round, is one line. The list must name every line the rotation system has; one that leaves lines out raises `ValueError` saying how many and naming one.
+
+**Flat drawings only.** `kasteleyn_orient` checks each piece by Euler's formula (points less lines plus faces is 2 on the plane) and raises `ValueError`, naming the genus, for a drawing that needs handles, such as a torus grid. `kasteleyn_orient_genus_g` raises `ValueError` when the `genus` passed is not the drawing's, for `genus=0` as for any other.
+
+**Pieces.** `kasteleyn_orient` takes a network in two or more pieces. Each piece is oriented by itself and the Pfaffian of the whole is the product of the pieces' counts. The calls for one handle or more take one piece only and raise `ValueError` for more; evaluate each piece by itself and multiply.
+
+**Surfaces with handles.** One handle, two and more go by one construction. For `g` handles there are `4^g` matrices, and the call takes one exact Pfaffian of each unweighted matrix to align the labels of the matrices with the signs of the sum, followed by a search of `16^g` additions. On a surface the sign convention cannot be read from one matching. `kasteleyn_orient_genus_g` returns all `4^g` matrices in a dict. `iter_kasteleyn_orient_genus_g` yields the same matrices one at a time, and `holant_genus_g` takes that iterator directly, so no more than one matrix is held:
+
+```python
+from holant_tools import iter_kasteleyn_orient_genus_g
+total = holant_genus_g(
+    iter_kasteleyn_orient_genus_g(vertices, edges, rotation, g, weights=weights), g)
+```
+
+The cost still grows as `4^g`: 16 evaluations for two handles, 65,536 for eight.
+
+**What the fast path refuses.** `exact_planar_pfaffian` works in whole numbers. It raises `ValueError` for an entry that is not a whole number (1.5, 3/2), for a matrix that is not skew-symmetric, for a modulus passed in `primes` that is not prime, is repeated, or is over 3037000500 (the largest its int64 arithmetic can take), and for primes too few for the result. A `bound` passed by the caller is checked against the exact result and never used to choose the primes. `holant_planar` and `holant_genus_g` send a matrix with fractions to the sympy path, so they do not meet the first refusal.
+
+**Key calls:** `holant_planar(K)` (genus 0), `holant_genus_g(matrices, g)` (closed orientable surface of genus `g`). Both have `fast=True` as the default and auto-route integer Kasteleyn matrices of size `>= 16` through `exact_planar_pfaffian` (modular Parlett-Reid + Chinese Remainder Theorem). The number of primes is chosen from a bound on the size of the result, computed from the matrix itself, so the output is exact whatever its size and for whole-number entries of any size. Output is exact-integer; for `n < 16` they stay on the sympy path (below that size the fixed cost of the modular routine outweighs its speed).
 
 **Why it pays off:** at n = 8x8 (64 vertices) the Klein arc is roughly 7-9x faster than sympy Parlett-Reid; at n = 24x24 (576 vertices) sympy is impractical (sub-second vs. minutes). Exact integer output, no precision loss.
 
@@ -463,6 +508,63 @@ the SRP solver). For a single fixed template, a classical matched filter is
 equivalent and simpler. See the `holant_tools.detection` docstring and
 [`examples/20-structured-detection/`](../examples/20-structured-detection/).
 
+### 3.12 Workflow: "Total a network of two-valued places joined in pairs"
+
+A set of places each take the value 0 or 1. Some pairs of places carry two weights: one for when the two are alike, one for when they differ. A place may carry two weights of its own. The weight of a pattern of values is the product of its pair weights and place weights. The total is the sum over all `2^n` patterns. This is the partition function of an Ising-type model, and the normalising constant of a pairwise model of dependent two-valued risks.
+
+The network is given as a rotation system: a dict from each place to the list of its neighbours in anticlockwise order. The drawing matters.
+
+```python
+from fractions import Fraction
+from holant_tools import (
+    pair_network_route, pair_network_total, pair_network_sum_distribution,
+)
+
+# A 2 by 3 map. Rows run down the page, so "north" is the row above.
+rotation = {
+    (0, 0): [(0, 1), (1, 0)],          (0, 1): [(0, 2), (0, 0), (1, 1)],
+    (0, 2): [(0, 1), (1, 2)],          (1, 0): [(1, 1), (0, 0)],
+    (1, 1): [(1, 2), (0, 1), (1, 0)],  (1, 2): [(0, 2), (1, 1)],
+}
+
+# 1. Ask first. Which places carry a weight or an amount of their own?
+route = pair_network_route(rotation, weighted_places=list(rotation))
+print(route.matching_route)        # "one evaluation", "at a cost" or "not flat"
+print(route)                       # the findings as sentences
+
+# 2. The total: each pair weighs 2 when its places are alike, 1 when not.
+pair_network_total(rotation, (2, 1))                        # Fraction(1122, 1)
+
+# 3. Each place 1 with odds 1/9 against 8/9. All six places are on the outer face.
+odds = {p: (Fraction(1, 9), Fraction(8, 9)) for p in rotation}
+z = pair_network_total(rotation, (2, 1), place_weights=odds)
+
+# 4. The distribution of how many places are 1.
+weights = pair_network_sum_distribution(
+    rotation, (2, 1), amounts={p: 1 for p in rotation}, place_weights=odds)
+probability = {s: w / z for s, w in weights.items()}        # exact, sums to 1
+```
+
+**Key calls.**
+
+- `pair_network_route(rotation, weighted_places)` evaluates nothing. It reports whether the drawing is flat, how many weighted places lie off the outer face, the handles and the number of Pfaffians that implies, and whether a sum along the short side would be cheaper. If its `applies` is True the next two calls take the network. The one case where they differ: a place you name as weighted whose weights are `(1, 1)`, or whose amount is 0, carries nothing, and the calls leave it out of their test; if it lies off the face of the others, `applies` is False and the call still succeeds. Name only the places that carry something and the two agree exactly.
+- `pair_network_total(rotation, pair_weights, place_weights=None)` returns the exact total as a `Fraction`. `pair_weights` is one `(alike, different)` for every pair, or a mapping that gives one for each pair. `place_weights` maps a place to `(when 1, when 0)`.
+- `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights=None)` returns a dict from each value of the sum to its exact weight. The sum of a pattern is the total of `amounts[p]` over the places that are 1. The weights add up to the total.
+
+**How it works.** Each place becomes a small cluster of points and each pair a line between two clusters, so that the perfect matchings of the new network correspond one for one with the terms of the total (Kasteleyn, Fisher). The total is then one Pfaffian for each connected piece, evaluated exactly. Weights on single places are carried by one further place put outside the network and joined to each weighted place. The distribution is had by marking each place with a power of a variable `t`, evaluating at `t = 0, 1, ..., m`, and rebuilding the coefficients by exact interpolation.
+
+**When this helps:** a network too wide to sum across, drawn flat, with dependence alone or with weights only on the places of one face (for a map, its outer edge).
+
+**When this doesn't help, and what the calls then do.**
+
+- *Weights on places that do not share a face*, such as places inside a map together with places on its edge. `pair_network_total` raises `ValueError` and says how many lie off the face. `pair_network_route` reports "at a cost" with the handles and the `4^handles` Pfaffians a route over a surface would need. The library does not build that network for you.
+- *A drawing that is not flat.* `ValueError`; the route reports "not flat".
+- *Negative weights.* `ValueError`.
+- *A narrow network.* The calls work, but a sum along the short side is cheaper and takes weights on every place. `route.short_side_cheaper` says when. The library does not yet provide that sum.
+- *Large amounts in small units.* The distribution takes one evaluation for each unit of the sum of the amounts (divided by their greatest common divisor), plus one.
+
+See [`examples/21-pair-networks/`](../examples/21-pair-networks/) for a script that runs all three calls, and [`ROADMAP.md`](../ROADMAP.md) for what is proposed beyond this.
+
 ## 4. When does the library *not* help, and how do I tell?
 
 This section is the honest counterpart to section 2. The library has clear, programmatic signals for every "we can't help" case.
@@ -555,6 +657,9 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 | Bucket a fleet of instances by complexity | `tropical_instance_coordinates(instance, cost_fn)` |
 | Count perfect matchings on a planar graph, fast | `K = kasteleyn_orient(...)`; `holant_planar(K)` (auto-fast for integer K, n ≥ 16) |
 | Count perfect matchings on a bounded-genus graph | `kasteleyn_orient_genus_g(...)` + `holant_genus_g(matrices, g)` |
+| Weighted count of perfect matchings | the same calls with `weights={(u, v): w, ...}` |
+| Total of a flat network of two-valued places joined in pairs (Ising-type) | `pair_network_route(rotation, weighted)` first, then `pair_network_total(rotation, pair_weights, place_weights)` |
+| Distribution of a sum over the places of such a network | `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights)` |
 | Decide if a Boolean function is matchgate-realisable on some basis | `basis_aware_matchgate_rank(sigma, max_rank=2)` |
 | Get the explicit Cai-Lu Form 1/2/3 decomposition | `matchgate_form_decomposition(sigma)` |
 | Check Holant^c feasibility with pinning | `srp_solve_holant_c_multi_chart(sigs, modulus=...)` |
@@ -686,7 +791,7 @@ Each subfolder under [`examples/`](../examples/) is a self-contained walkthrough
 ### A.15 [`examples/15-toroidal-dimer-counting/`](../examples/15-toroidal-dimer-counting/) — Galluccio–Loebl on a torus (v0.4.0a3 / a5)
 
 - **How it works.** Counts dimer tilings of a 4×4 toroidal lattice (genus 1, answer 272) and the Petersen graph on Σ₂ (genus 2, answer 6) via the signed sum of $2^{2g}$ Pfaffians indexed by spin structures. Includes a scaling table on 4×4 / 6×6 / 8×8 tori using the v0.4.0a17 Klein integration.
-- **How it's implemented.** `genus_from_rotation_system`, `kasteleyn_orient_genus_g` (which internally uses `homology_generators`, `dart_chain_intersection`, `poincare_dual_cocycle_general`, `base_kasteleyn_orientation_genus_g`), `holant_genus_g` for the Galluccio–Loebl sum, `perfect_matching_count_brute_force` as cross-check.
+- **How it's implemented.** `genus_from_rotation_system`, `kasteleyn_orient_genus_g` (which internally uses `homology_generators`, `symplectic_basis`, `dual_cocycles`, `base_kasteleyn_orientation_genus_g`), `holant_genus_g` for the Galluccio–Loebl sum, `perfect_matching_count_brute_force` as cross-check.
 - **Demonstrates.** The full v0.4 genus-g pipeline end-to-end on a classical stat-mech problem; also that `holant_genus_g(matrices, g)` auto-routes through the Klein arc for sub-second integer evaluation.
 - **Wider context.** Any bounded-genus matchgate problem — dimer / Ising / Potts on non-planar lattices, matchgate quantum circuits with non-trivial topology. The pipeline is fully automated from a rotation system.
 
@@ -707,7 +812,7 @@ Each subfolder under [`examples/`](../examples/) is a self-contained walkthrough
 ### A.18 [`examples/18-fast-planar-pfaffian/`](../examples/18-fast-planar-pfaffian/) — Klein sparse Pfaffian (v0.4.0a15 / a16)
 
 - **How it works.** Benchmark table from 4×4 through 24×24 planar grids comparing the v0.1.x Parlett–Reid sympy baseline against `fast_planar_pfaffian_sparse` (scipy sparse + float64 + integer rounding) and `exact_planar_pfaffian` (modular Parlett–Reid + CRT for exact integer at scale).
-- **How it's implemented.** `kasteleyn_orient` + `fast_planar_pfaffian_sparse(K, vertices, edges)` for the float64-rounded path, `exact_planar_pfaffian(K)` for the CRT path. Internally: top-level Schur complement reduction from a planar separator + sparse LU + (modular) CRT recombination.
+- **How it's implemented.** `kasteleyn_orient` + `fast_planar_pfaffian_sparse(K, vertices, edges)` for the float64-rounded path, `exact_planar_pfaffian(K)` for the CRT path. The two are separate routines. The float64 path uses a Schur complement reduction from a planar separator with sparse LU, and is reliable while the result fits in 53 binary places. The CRT path is dense: Parlett–Reid elimination modulo each of several primes, then Chinese Remainder reconstruction. It uses no separator and no sparse LU, and each prime costs O(n³).
 - **Demonstrates.** The raw Klein-arc primitive, plus the precision-scope contract (float64 OK to ~10^15; CRT for anything beyond that).
 - **Wider context.** Anywhere a large planar Pfaffian is on the critical path — stat-mech on lattices, exact perfect-matching counts on planar graphs, matchgate quantum-circuit contraction on planar interaction graphs.
 
@@ -729,6 +834,13 @@ Pfaffian. Two worked examples — `planar_array_detection.py` (weak
 structured-signal detection on a planar sensor array, beating single-template
 and energy detectors) and `free_fermion_detection.py` (free-fermion / dimer
 structure certification via the Pfaffian log-evidence).
+
+### A.21 [`examples/21-pair-networks/`](../examples/21-pair-networks/) — Networks of two-valued places joined in pairs
+
+- **How it works.** A 3 by 5 map of sites that are up or down, with neighbours that tend to go down together and odds on the edge sites. The script asks which route applies, takes the exact total with and without the odds, and takes the exact distribution of how many edge sites are down. Each figure is checked against a listing of all 32,768 patterns. It ends with the total of a 10 by 10 map, which has 2^100 patterns.
+- **How it's implemented.** `pair_network_route`, `pair_network_total`, `pair_network_sum_distribution`.
+- **Demonstrates.** The whole of workflow 3.12, and where it stops: with odds on every site the route reports "at a cost" and the 16 Pfaffians a surface with two handles would take.
+- **Wider context.** Ising-type models on flat lattices, and pairwise models of dependent yes/no risks on a map.
 
 ## Appendix B. Reading order by use case
 

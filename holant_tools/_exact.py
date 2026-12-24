@@ -95,3 +95,93 @@ def to_exact(value, *, warn: bool = True, stacklevel: int = 3):
             stacklevel,
         )
     return expr.xreplace(mapping)
+
+
+def exact_number(value, what: str = "value", *, symbols: bool = False):
+    """One number, made exact, by the rule every call that takes weights
+    follows (the orientation calls, `perfect_matching_count_brute_force`
+    and the pair-network calls).
+
+    The rule:
+
+    - **Whole numbers and fractions are taken exactly**: Python and numpy
+      integers, `fractions.Fraction`, sympy integers and rationals.
+    - **A float is taken as the exact value it stores**, whatever its
+      width: Python floats, numpy floats of any size, sympy `Float`s of any
+      precision. 0.1 held as a Python float is
+      3602879701896397/36028797018963968, not 1/10. An
+      `InexactInputWarning` is raised when the stored value is not whole,
+      because the caller very likely meant another number.
+    - **A `decimal.Decimal` is taken as its own exact value**:
+      `Decimal("0.1")` is 1/10. No warning is due.
+    - **Refused with ValueError**: a nan or an infinity of any kind, a
+      string, a boolean, `None`, and anything else that is not a number.
+    - With `symbols=True` a sympy symbol or exact expression passes through
+      (floats inside it converted as above). With `symbols=False` it is
+      refused with ValueError.
+
+    Returns:
+        A `fractions.Fraction` for a number, or, with `symbols=True`, the
+        sympy expression for a value that is not a plain number.
+    """
+    from decimal import Decimal
+    from fractions import Fraction
+    import numbers
+
+    def refuse(reason: str):
+        raise ValueError(f"{what}: {value!r} {reason}")
+
+    if value is None or isinstance(value, (bool, str, bytes)):
+        refuse("is not a number")
+    if type(value).__name__ == "bool_":                     # numpy's boolean
+        refuse("is not a number")
+    if isinstance(value, Fraction):
+        return value
+    if isinstance(value, numbers.Integral):
+        return Fraction(int(value))
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            refuse("is not a finite number")
+        return Fraction(value)
+
+    is_sympy = hasattr(value, "is_Rational") and hasattr(value, "atoms")
+    if is_sympy:
+        if value.has(nan, oo, -oo, zoo):
+            refuse("is not a finite number")
+        if value.is_Rational:
+            return Fraction(int(value.p), int(value.q))
+        if value.is_Float:
+            q = Rational(value)                             # the stored value, exactly
+            out = Fraction(int(q.p), int(q.q))
+            if out.denominator != 1:
+                _warn(
+                    f"holant-tools: floating-point value {value} ({what}) converted "
+                    f"to the exact rational it stores. Pass integers or fractions "
+                    f"for values meant exactly.", 4,
+                )
+            return out
+        if symbols:
+            return to_exact(value, stacklevel=4)
+        refuse("is not an exact number")
+
+    if isinstance(value, numbers.Rational):
+        return Fraction(int(value.numerator), int(value.denominator))
+    ratio = getattr(value, "as_integer_ratio", None)
+    if isinstance(value, numbers.Real) or (ratio is not None and hasattr(value, "dtype")):
+        if value != value:
+            refuse("is not a finite number")
+        try:
+            top, bottom = value.as_integer_ratio()
+        except (OverflowError, ValueError):
+            refuse("is not a finite number")
+        out = Fraction(int(top), int(bottom))
+        if out.denominator != 1:
+            _warn(
+                f"holant-tools: floating-point value {value!r} ({what}) converted to "
+                f"the exact rational it stores. Pass integers or fractions for "
+                f"values meant exactly.", 4,
+            )
+        return out
+    if symbols and isinstance(value, complex):
+        return to_exact(value, stacklevel=4)
+    refuse("is not a number")

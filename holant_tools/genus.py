@@ -55,6 +55,17 @@ This iteration handles the canonical case:
 
 Multi-edges and self-loops require a dart-id-based representation
 (rather than (source, target) tuples) and are deferred.
+
+A network with no lines has no darts to trace. The two such networks that
+are connected, the empty network and the single point, are reported as
+lying on the sphere (genus 0) with one face, the sphere itself.
+
+## Order of results
+
+Faces, generators and cycles are found by walking the rotation system in
+the order it is given (the order of its keys, and of each neighbour list).
+The same input therefore gives the same faces and cycles on every run,
+whatever the labels are.
 """
 
 from __future__ import annotations
@@ -159,7 +170,15 @@ def genus_from_rotation_system(
 
     Returns:
         GenusExtractionResult with the genus and the diagnostic V, E, F,
-        chi counts plus the list of traced face cycles.
+        chi counts plus the list of traced face cycles. The faces are
+        listed in the order their first dart appears in `rotation`.
+
+        A network with no lines (the empty network `{}`, or one point
+        with no neighbours) has no darts to trace. It is reported as
+        genus 0 with one face, the sphere itself: V = 0 or 1, E = 0,
+        F = 1, euler_characteristic = 2 (that of the sphere) and
+        face_cycles = [[]]. For the empty network V - E + F is 1, not 2;
+        the Euler formula applies to networks with at least one point.
 
     Raises:
         ValueError on invalid input (self-loops, multi-edges, asymmetric
@@ -179,11 +198,26 @@ def genus_from_rotation_system(
     vertices = list(rotation.keys())
     V = len(vertices)
 
-    # Build darts (oriented edges) and their reverses.
-    darts: Set[Tuple[Hashable, Hashable]] = set()
+    # Build darts (oriented edges) and their reverses, in the order the
+    # rotation system gives them. A list, not a set: the order of the faces
+    # must not depend on how the labels hash.
+    darts: List[Tuple[Hashable, Hashable]] = []
     for u, neighbours in rotation.items():
         for v in neighbours:
-            darts.add((u, v))
+            darts.append((u, v))
+
+    if not darts:
+        # No lines. Connectivity was checked above, so there is at most one
+        # point. Nothing can be traced; the surface is the sphere and its
+        # one face is the whole of it.
+        return GenusExtractionResult(
+            genus=0,
+            num_vertices=V,
+            num_edges=0,
+            num_faces=1,
+            euler_characteristic=2,
+            face_cycles=[[]],
+        )
     # Each edge contributes two darts; |darts| = 2E.
     if len(darts) % 2 != 0:
         # Defensive: validation should have caught asymmetry.
@@ -268,10 +302,9 @@ def genus_from_rotation_system(
 #      e + path_T(u -> v). These 2g cycles form a basis for H_1.
 #
 # Caveat. This gives a basis but not necessarily a SYMPLECTIC basis under
-# the intersection form mod 2 on Sigma_g. For symplectic basis extraction
-# (needed for the full Kasteleyn spin-structure construction), apply
-# Gauss-Jordan over GF(2) to the intersection-form matrix on these
-# generators -- a follow-up not yet implemented.
+# the intersection form mod 2 on Sigma_g. `symplectic_basis` below reduces
+# the intersection-form matrix of these generators over GF(2) and returns
+# a symplectic basis, as the Kasteleyn spin-structure construction needs.
 
 
 @dataclass
@@ -304,6 +337,23 @@ class HomologyGeneratorsResult:
 def _canonical_edge(u: Hashable, v: Hashable) -> frozenset:
     """An edge represented as a frozenset of its two endpoints (undirected)."""
     return frozenset({u, v})
+
+
+def _ordered_edges(
+    rotation: Dict[Hashable, List[Hashable]],
+) -> List[Tuple[Hashable, Hashable]]:
+    """Every edge once, as a pair (u, v), in the order the rotation system
+    first mentions it. Used wherever the order of edges decides a result,
+    so that the result does not depend on how the labels hash."""
+    seen: Set[frozenset] = set()
+    out: List[Tuple[Hashable, Hashable]] = []
+    for u, neighbours in rotation.items():
+        for v in neighbours:
+            key = _canonical_edge(u, v)
+            if key not in seen:
+                seen.add(key)
+                out.append((u, v))
+    return out
 
 
 def _bfs_spanning_tree(
@@ -381,9 +431,11 @@ def homology_generators(
     the Kasteleyn spin-structure construction, a symplectic basis is
     required (the intersection form mod 2 must be symplectic, i.e.,
     pairs (a_i, b_i) have intersection 1 mod 2 and all other pairs
-    intersect 0). Extracting a symplectic basis from this basis requires
-    Gauss-Jordan over GF(2) on the intersection-form matrix -- a
-    follow-up not in this iteration.
+    intersect 0). `symplectic_basis` extracts one from this basis.
+
+    The cycles are simple and are returned in the order their closing
+    edges appear in `rotation`, so the same input gives the same cycles
+    on every run.
 
     Args:
         rotation: rotation system in the same format as
@@ -407,6 +459,10 @@ def homology_generators(
 
     if g == 0:
         # Sphere -- H_1(Sigma_0; Z/2) = 0, no homology generators.
+        if not rotation:
+            return HomologyGeneratorsResult(
+                genus=0, cycles=[], spanning_tree_edges=set(),
+            )
         start = next(iter(rotation))
         _, tree_edges = _bfs_spanning_tree(rotation, start)
         return HomologyGeneratorsResult(
@@ -419,11 +475,12 @@ def homology_generators(
     start = next(iter(rotation))
     parent, tree_edges = _bfs_spanning_tree(rotation, start)
 
-    # 2. Co-tree primal edges: all edges not in T.
-    all_edges: Set[frozenset] = set()
-    for u, neighbours in rotation.items():
-        for v in neighbours:
-            all_edges.add(_canonical_edge(u, v))
+    # 2. Co-tree primal edges: all edges not in T, in rotation order.
+    ordered = _ordered_edges(rotation)
+    all_edges: Set[frozenset] = {_canonical_edge(u, v) for u, v in ordered}
+    co_tree_pairs = [
+        (u, v) for u, v in ordered if _canonical_edge(u, v) not in tree_edges
+    ]
     co_tree_edges = all_edges - tree_edges
     assert len(co_tree_edges) == E - (V - 1), (
         f"co-tree edges count mismatch: got {len(co_tree_edges)}, "
@@ -440,7 +497,8 @@ def homology_generators(
 
     # 4. Restricted dual graph: F nodes (faces), edges = co-tree primal edges.
     dual_adj: Dict[int, List[Tuple[int, frozenset]]] = {f: [] for f in range(F)}
-    for primal_edge in co_tree_edges:
+    for u, v in co_tree_pairs:
+        primal_edge = _canonical_edge(u, v)
         face_pair = edge_to_faces[primal_edge]
         if len(face_pair) != 2:
             # Each edge bounds 2 face-incidences (one per dart). For a
@@ -473,10 +531,11 @@ def homology_generators(
             f"Possibly a bug in dual-graph construction."
         )
 
-    # 7. Build fundamental cycles via tree paths.
+    # 7. Build fundamental cycles via tree paths, in rotation order.
     cycles: List[List[Hashable]] = []
-    for edge in homology_primal_edges:
-        u, v = tuple(edge)
+    for u, v in co_tree_pairs:
+        if _canonical_edge(u, v) not in homology_primal_edges:
+            continue
         path = _tree_path(u, v, parent)
         # The cycle is the tree path from u to v plus the edge (v, u)
         # closing it. We return the cycle as a list of vertices with
@@ -502,18 +561,23 @@ def homology_generators(
 # and M_{i, j} = 0 otherwise.
 #
 # The intersection number <alpha, beta> mod 2 on cellular surface
-# embeddings is computed combinatorially. At each shared vertex v of two
-# cycles, both cycles use 2 darts incident to v. The contribution is 1
-# iff alpha's darts and beta's darts alternate in v's CCW rotation order,
-# and 0 otherwise. The total intersection number is the sum mod 2 over
-# all shared vertices.
+# embeddings is computed combinatorially. Push alpha a little to one side
+# of itself. A line of the network crosses the pushed copy once for each
+# of its ends that sits on alpha and leaves alpha on that side. So at each
+# vertex v shared by two simple cycles, the contribution is the number of
+# beta's two lines at v that lie strictly between alpha's two lines on
+# that side of alpha in v's rotation, mod 2. A line the two cycles share
+# is on neither side and counts nothing; the lines by which beta leaves a
+# shared stretch count according to their side. Where the two cycles share
+# no line at v this is the familiar test: 1 iff their darts alternate.
 #
-# This iteration:
-#   - intersection_number_mod_2 for arbitrary cycle pairs.
+# What is here:
+#   - intersection_number_mod_2 for pairs of simple cycles, shared lines
+#     included.
 #   - intersection_matrix building the 2g x 2g matrix.
-#   - symplectic_basis for g=0 (trivial) and g=1 (check det != 0).
-#   - For g >= 2 a Gauss-Jordan over GF(2) is required to transform an
-#     arbitrary basis to a symplectic one; not yet implemented.
+#   - symplectic_basis for every genus: the generators' intersection
+#     matrix is reduced to symplectic form over GF(2), and the cycles are
+#     combined to match.
 
 
 def _cycle_dart_neighbours(
@@ -550,24 +614,33 @@ def intersection_number_mod_2(
     beta: List[Hashable],
     rotation: Dict[Hashable, List[Hashable]],
 ) -> int:
-    """Compute the mod-2 intersection number <alpha, beta> of two cycles
-    on a cellular embedding described by `rotation`.
+    """Compute the mod-2 intersection number <alpha, beta> of two simple
+    cycles on a cellular embedding described by `rotation`.
 
-    Algorithm. For each vertex v shared by both cycles:
-      - alpha's two darts at v: (alpha_prev_v, alpha_next_v) and reverse.
-        The two distinct unordered "edges" of alpha at v are {prev, next}.
-      - beta's two darts at v: similarly.
-      - In v's rotation list, the 4 dart-endpoints (alpha-prev, alpha-next,
-        beta-prev, beta-next) have positions p_a1 < p_a2 and p_b1 < p_b2.
-      - alpha and beta *cross* at v iff the 4 positions alternate in cyclic
-        order: (a, b, a, b) or (b, a, b, a). Otherwise they're tangent
-        (a, a, b, b) and contribute 0.
+    Algorithm. Push alpha a little to one side of itself; the number
+    wanted is the number of times beta crosses the pushed copy. For each
+    vertex v on both cycles:
+      - alpha passes through v between two of v's neighbours, `prev` and
+        `next`. The open arc of v's rotation strictly between `prev` and
+        `next` (going anticlockwise from `prev`) is one side of alpha.
+      - each of beta's two lines at v that lies in that open arc crosses
+        the pushed copy once.
+    The total is taken mod 2.
 
-    Scope. Assumes cycles do not share edges. If alpha and beta have a
-    common edge through v, this routine returns 0 for that vertex --
-    edge-sharing intersection requires extra care (see Cimasoni 2012) and
-    is not handled in this iteration. Documented scope for the canonical
-    extraction from homology_generators on simple cellular embeddings.
+    Where alpha and beta share no line at v this is the usual test: the
+    contribution is 1 iff the four darts alternate (a, b, a, b) in the
+    rotation. Where they share a line at v, the shared line is on neither
+    side of alpha and counts nothing, and beta's other line counts
+    according to its side. So two cycles that run together along a
+    stretch and part on opposite sides are scored as crossing, and two
+    that part on the same side are not.
+
+    This is the same rule as `dart_chain_intersection`, which is kept
+    under its own name.
+
+    Scope. Both cycles must be simple (no vertex visited twice); a cycle
+    that revisits a vertex raises ValueError. Fundamental cycles, as
+    returned by `homology_generators`, are simple.
 
     Args:
         alpha, beta: cycles as closed walks (lists of vertices ending with
@@ -577,36 +650,42 @@ def intersection_number_mod_2(
     Returns:
         0 or 1.
     """
-    alpha_vertices = set(alpha[:-1] if alpha and alpha[-1] == alpha[0] else alpha)
+    alpha_body = alpha[:-1] if alpha and alpha[-1] == alpha[0] else alpha
     beta_vertices = set(beta[:-1] if beta and beta[-1] == beta[0] else beta)
-    shared = alpha_vertices & beta_vertices
 
     total = 0
-    for v in shared:
+    for v in alpha_body:
+        if v not in beta_vertices:
+            continue
         a = _cycle_dart_neighbours(alpha, v)
         b = _cycle_dart_neighbours(beta, v)
         if a is None or b is None:
             continue
-        a_set = set(a)
-        b_set = set(b)
-        # If alpha and beta share an edge at v, skip (out-of-scope edge case).
-        if a_set & b_set:
+        a_prev, a_next = a
+        if a_prev == a_next:
+            # alpha goes out and straight back along one line: no side.
             continue
         rot = rotation[v]
+        d = len(rot)
         try:
-            a_positions = sorted(rot.index(x) for x in a)
-            b_positions = sorted(rot.index(x) for x in b)
+            p_prev = rot.index(a_prev)
+            p_next = rot.index(a_next)
+            b_positions = [rot.index(x) for x in b]
         except ValueError:
             # Shouldn't happen if cycles are valid walks in the graph.
             continue
-        # Build the 4-element list of (label, position) sorted by position.
-        labels = [("a", p) for p in a_positions] + [("b", p) for p in b_positions]
-        labels.sort(key=lambda lp: lp[1])
-        kinds = [lp[0] for lp in labels]
-        # Alternating iff kinds is "a, b, a, b" or "b, a, b, a".
-        if kinds == ["a", "b", "a", "b"] or kinds == ["b", "a", "b", "a"]:
-            total += 1
-    return total % 2
+        if b_positions[0] == b_positions[1]:
+            continue
+        # The open arc strictly between a_prev and a_next, anticlockwise.
+        arc = set()
+        cur = (p_prev + 1) % d
+        while cur != p_next:
+            arc.add(cur)
+            cur = (cur + 1) % d
+        for pos in b_positions:
+            if pos in arc:
+                total ^= 1
+    return total
 
 
 def intersection_matrix(
@@ -643,9 +722,11 @@ class SymplecticBasisResult:
     Attributes:
         genus: g.
         cycles: 2g cycles forming a symplectic basis (a_1, b_1, a_2, b_2,
-            ..., a_g, b_g). Empty for g = 0.
+            ..., a_g, b_g). Empty for g = 0. Each is a closed walk (a list
+            of vertices), or, where generators had to be summed to reach
+            a symplectic basis, an edge set (a set of frozensets {u, v}).
         intersection_matrix: the 2g x 2g intersection-form matrix over
-            GF(2) on these cycles. Should be symplectic (block-diagonal
+            GF(2) on these cycles. It is symplectic (block-diagonal
             with [[0, 1], [1, 0]] blocks).
         starting_cycles: the cycles returned by homology_generators
             BEFORE the symplectic upgrade (useful for diagnostics).
@@ -696,13 +777,11 @@ def poincare_dual_cocycle(
     entries along PD cocycles of the symplectic homology basis, not
     along the primal cycles themselves.
 
-    Honest scope. Computing <alpha, FC_{e_i}> via intersection_number_mod_2
-    has the same edge-overlap limitation as elsewhere: when alpha shares
-    edges with FC_{e_i} (which happens whenever the tree path between
-    e_i's endpoints crosses alpha's edges), the simple alternation test
-    returns 0 conservatively. The full Cimasoni 2012 cycle-deformation
-    fix is needed for general correctness. This routine ships in a
-    "useful-on-graphs-with-cooperative-trees" state.
+    Scope. alpha must be a simple cycle (no vertex visited twice), as the
+    fundamental cycles are. <alpha, FC_{e_i}> is computed by
+    intersection_number_mod_2, which scores shared lines correctly. If
+    alpha is not simple that routine raises, and this one then records 0
+    for the edge; the result is not to be relied on for such a cycle.
 
     Args:
         alpha: cycle as a closed walk (list of vertices ending with start).
@@ -1241,77 +1320,44 @@ def poincare_dual_cocycle_linear_system(
     return omega
 
 
-def _search_symplectic_pair_via_fundamental_cycles(
-    rotation: Dict[Hashable, List[Hashable]],
-) -> Optional[Tuple[List[Hashable], List[Hashable]]]:
-    """Enumerate fundamental cycles and search for an edge-disjoint pair
-    with intersection 1 mod 2.
-
-    Used as a fallback when the canonical 2g cycles from homology_generators
-    don't yield a symplectic basis (often because they share edges and the
-    simple alternation routine returns 0). The fundamental-cycle space has
-    dimension E - V + 1; this routine iterates over the
-    (E - V + 1) choose 2 pairs in BFS-tree-edge order and returns the
-    first pair whose intersection_number_mod_2 is 1.
-
-    Returns None if no such pair exists in the enumerated set (which is
-    not a proof of non-existence in general -- it just means none of the
-    fundamental-cycle pairs satisfies the test).
-    """
-    if not rotation:
-        return None
-    start = next(iter(rotation))
-    parent, tree_edges = _bfs_spanning_tree(rotation, start)
-    all_edges: Set[frozenset] = set()
-    for u, neighbours in rotation.items():
-        for v in neighbours:
-            all_edges.add(_canonical_edge(u, v))
-    co_tree_edges = list(all_edges - tree_edges)
-
-    # Build fundamental cycle for each co-tree edge.
-    fundamental_cycles: List[List[Hashable]] = []
-    for edge in co_tree_edges:
-        u, v = tuple(edge)
-        path = _tree_path(u, v, parent)
-        fundamental_cycles.append(list(path) + [path[0]])
-
-    # Search for a pair with intersection 1.
-    n = len(fundamental_cycles)
-    for i in range(n):
-        for j in range(i + 1, n):
-            try:
-                x = intersection_number_mod_2(
-                    fundamental_cycles[i], fundamental_cycles[j], rotation,
-                )
-            except (ValueError, RuntimeError):
-                continue
-            if x == 1:
-                return fundamental_cycles[i], fundamental_cycles[j]
-    return None
-
-
 def symplectic_basis(
     rotation: Dict[Hashable, List[Hashable]],
 ) -> SymplecticBasisResult:
     """Extract 2g cycles forming a SYMPLECTIC basis for H_1(Sigma_g; Z/2).
 
     For genus 0: returns empty (no homology).
-    For genus 1: returns the 2 cycles from homology_generators if their
-        intersection number is 1 mod 2; raises NotImplementedError
-        otherwise (would require cycle-XOR machinery to fix).
-    For genus >= 2: raises NotImplementedError (general Gauss-Jordan
-        over GF(2) on the intersection form not yet implemented).
+
+    For genus g >= 1, one handle included:
+      1. `homology_generators` gives 2g simple cycles that form a basis.
+      2. Their intersection matrix over GF(2) is computed by
+         `intersection_number_mod_2`, which is right for simple cycles
+         whether or not they share lines.
+      3. The matrix is reduced to symplectic form. Take the first cycle
+         a; take the first later cycle b with <a, b> = 1; replace every
+         remaining cycle c by c + <c, b> a + <c, a> b, which meets neither
+         a nor b; repeat on what remains.
+      4. A cycle that step 3 left alone is returned as it was, a closed
+         walk. A cycle that step 3 combined with others is returned as an
+         edge set (a set of frozensets {u, v}): the sum mod 2 of the
+         cycles combined.
+
+    On one handle the two generators always meet once, so both come back
+    unchanged as walks.
 
     Args:
         rotation: rotation system.
 
     Returns:
-        SymplecticBasisResult with the 2g cycles + intersection matrix.
+        SymplecticBasisResult with the 2g cycles (a_1, b_1, ..., a_g, b_g)
+        and their intersection matrix, which is block-diagonal with
+        [[0, 1], [1, 0]] blocks. `cycles` holds closed walks, and edge
+        sets for the cycles that had to be combined;
+        `poincare_dual_cocycle_general` and `dual_cocycles` take either.
 
     Raises:
-        NotImplementedError if g == 1 and the canonical extraction does
-            not yield a symplectic basis (rare on canonical embeddings),
-            or if g >= 2.
+        RuntimeError if the generators' intersection matrix is singular
+            over GF(2). That cannot happen for a cellular embedding, so
+            it points to an input that is not one.
     """
     hom = homology_generators(rotation)
     g = hom.genus
@@ -1322,359 +1368,199 @@ def symplectic_basis(
             intersection_matrix=[],
             starting_cycles=[],
         )
-    if g == 1:
-        c0, c1 = hom.cycles
-        n01 = intersection_number_mod_2(c0, c1, rotation)
-        if n01 == 1:
-            M = [[0, 1], [1, 0]]
-            return SymplecticBasisResult(
-                genus=1,
-                cycles=[c0, c1],
-                intersection_matrix=M,
-                starting_cycles=list(hom.cycles),
-            )
-        # The canonical extraction didn't yield a symplectic basis. Fall
-        # back to searching over all (E - V + 1) fundamental cycles for
-        # a pair with intersection 1 mod 2. By non-degeneracy of the
-        # intersection form on H_1(Sigma_1; Z/2), such a pair exists in
-        # the fundamental-cycle space iff H_1 has rank 2 (which it does
-        # by genus = 1). Two cycles with intersection 1 are automatically
-        # a symplectic basis for H_1.
-        pair = _search_symplectic_pair_via_fundamental_cycles(rotation)
-        if pair is not None:
-            c0_new, c1_new = pair
-            return SymplecticBasisResult(
-                genus=1,
-                cycles=[c0_new, c1_new],
-                intersection_matrix=[[0, 1], [1, 0]],
-                starting_cycles=list(hom.cycles),
-            )
-        # No pair found. Either intersection_number_mod_2 hits edge-overlap
-        # cases for every pair (limitation of the simple alternation
-        # routine), or the rotation system is genuinely degenerate.
-        raise NotImplementedError(
-            f"the canonical extraction returned 2 cycles with intersection "
-            f"number 0 mod 2, and the fundamental-cycle search did not find "
-            f"any pair with intersection 1 either. This typically means "
-            f"every pair of fundamental cycles either shares edges (which "
-            f"intersection_number_mod_2 conservatively scores 0) or is "
-            f"genuinely tangent. Upgrading requires Cimasoni 2012-style "
-            f"cycle deformation to handle edge-overlap, or a cycle-XOR-"
-            f"based GF(2) Gauss-Jordan on the boundary-quotient cycle "
-            f"space; neither is in this iteration. As a diagnostic, the "
-            f"starting intersection matrix is "
-            f"{intersection_matrix(hom.cycles, rotation)}."
-        )
-    # g >= 2: dart-chain intersection (passage-arc cyclic-interleaving on
-    # the rotation system). Strict improvement over the walks formula --
-    # stress-tested on 200 random rotation systems gives non-degenerate
-    # intersection in 200/200 cases (vs 33/200 for the walks formula,
-    # which has a blindspot at low-degree vertices). See docs/insights-
-    # and-techniques.md Sec. 2.7. The Gauss-Jordan-style permutation
-    # below then reduces the matrix to canonical symplectic form (the
-    # standard execution path at g >= 2).
     starting_cycles = list(hom.cycles)
-
-    M_walks = [[0] * (2 * g) for _ in range(2 * g)]
-    for i in range(2 * g):
-        for j in range(i + 1, 2 * g):
-            x = dart_chain_intersection(
-                starting_cycles[i], starting_cycles[j], rotation,
-            )
-            M_walks[i][j] = M_walks[j][i] = x
-
-    # Check if M_walks is already in canonical symplectic form OR is
-    # non-degenerate and reducible via row/column permutation.
-    # Symplectic canonical form has block-diagonal [[0,1],[1,0]] blocks.
-
-    # Compute rank.
-    def _rank_over_gf2(mat):
-        m = [r[:] for r in mat]
-        n_rows = len(m)
-        if n_rows == 0:
-            return 0
-        n_cols = len(m[0])
-        rank = 0
-        for col in range(n_cols):
-            pv = None
-            for r in range(rank, n_rows):
-                if m[r][col] == 1:
-                    pv = r; break
-            if pv is None: continue
-            if pv != rank:
-                m[rank], m[pv] = m[pv], m[rank]
-            for r in range(n_rows):
-                if r != rank and m[r][col] == 1:
-                    for c in range(n_cols):
-                        m[r][c] ^= m[rank][c]
-            rank += 1
-        return rank
-
-    rank_w = _rank_over_gf2(M_walks)
-    if rank_w == 2 * g:
-        # Non-degenerate. Permute rows/cols so that the matrix is in
-        # canonical symplectic form: pairs (0, 1), (2, 3), ..., (2g-2, 2g-1).
-        # For each i = 0, 2, ..., 2g-2: find a partner j > i with
-        # M[i][j] = 1, swap into position i+1, then proceed.
-        perm = list(range(2 * g))  # current row/col order
-        M = [r[:] for r in M_walks]
-        cycles_reordered = list(starting_cycles)
-
-        for k in range(g):
-            i = 2 * k
-            # Find pivot M[i][j] = 1 for j > i.
-            j_pivot = None
-            for j in range(i + 1, 2 * g):
-                if M[i][j] == 1:
-                    j_pivot = j; break
-            if j_pivot is None:
-                # Not directly symplectic at this position; need
-                # Gauss-Jordan-style XOR. Fall back below.
-                break
-            if j_pivot != i + 1:
-                # Swap rows/cols i+1 and j_pivot.
-                M[i + 1], M[j_pivot] = M[j_pivot], M[i + 1]
-                for r in range(2 * g):
-                    M[r][i + 1], M[r][j_pivot] = M[r][j_pivot], M[r][i + 1]
-                cycles_reordered[i + 1], cycles_reordered[j_pivot] = (
-                    cycles_reordered[j_pivot], cycles_reordered[i + 1]
-                )
-                perm[i + 1], perm[j_pivot] = perm[j_pivot], perm[i + 1]
-            # Eliminate row i and i+1 off-block-diagonal entries via XOR.
-            for kx in range(2 * g):
-                if kx == i or kx == i + 1:
-                    continue
-                if M[i][kx] == 1:
-                    # XOR cycle kx with cycle i+1 (in walk space:
-                    # symmetric difference of edge sets; we lose direction
-                    # of the result but the next-step intersection
-                    # computation uses walks for the unchanged cycles).
-                    # For now just update M assuming bilinearity.
-                    for r in range(2 * g):
-                        if r != kx:
-                            M[r][kx] ^= M[r][i + 1]
-                            M[kx][r] = M[r][kx]
-                    M[kx][kx] = 0
-                if M[i + 1][kx] == 1:
-                    for r in range(2 * g):
-                        if r != kx:
-                            M[r][kx] ^= M[r][i]
-                            M[kx][r] = M[r][kx]
-                    M[kx][kx] = 0
-        else:
-            # Successfully symplectified.
-            return SymplecticBasisResult(
-                genus=g,
-                cycles=cycles_reordered,
-                intersection_matrix=M,
-                starting_cycles=list(starting_cycles),
-            )
-
-    # Fall back: edge-set Gauss-Jordan (limited; documented as the
-    # bilinearity-vs-direction obstruction).
-    gres = genus_from_rotation_system(rotation)
-    basis_edges: List[Set[frozenset]] = [
-        cycle_to_edge_set(c) for c in starting_cycles
-    ]
-
-    def edge_set_intersection_at_vertex(
-        s1: Set[frozenset], s2: Set[frozenset], v: Hashable
-    ) -> int:
-        """Contribution of vertex v to the mod-2 intersection of edge sets
-        s1 and s2 on the rotation system.
-
-        At v, each cycle uses exactly 2 incident edges (simple cycle
-        assumption). The 4 darts (2 from each cycle) have rotation
-        positions; the intersection contribution is determined by their
-        alternation pattern.
-
-        Edge-overlap handling via Cimasoni 2012 dart-splitting: when s1
-        and s2 share an incident edge at v, we conceptually split the
-        shared dart into two infinitesimally-separated darts -- s1's
-        copy "just CCW after" the shared position, s2's copy "just CW
-        before". The 4 resulting (perturbed) dart positions are checked
-        for alternation in the natural cyclic order.
-        """
-        rot = rotation[v]
-        s1_nbs = [n for n in rot if _canonical_edge(v, n) in s1]
-        s2_nbs = [n for n in rot if _canonical_edge(v, n) in s2]
-        if len(s1_nbs) != 2 or len(s2_nbs) != 2:
-            # Not a simple-cycle-through-v case (e.g., cycle revisits or
-            # 0 edges at v). Treat as no contribution.
-            return 0
-
-        shared = set(s1_nbs) & set(s2_nbs)
-
-        if not shared:
-            # Standard 4-distinct-dart alternation check.
-            labels = (
-                [("a", rot.index(n)) for n in s1_nbs]
-                + [("b", rot.index(n)) for n in s2_nbs]
-            )
-            labels.sort(key=lambda lp: lp[1])
-            kinds = [lp[0] for lp in labels]
-            if kinds == ["a", "b", "a", "b"] or kinds == ["b", "a", "b", "a"]:
-                return 1
-            return 0
-
-        if len(shared) == 2:
-            # Both cycles use identical 2-edge passage at v -- they're
-            # tangent locally. Contribution 0.
-            return 0
-
-        # |shared| = 1: one shared dart at v. Apply dart-splitting.
-        # s1 gets the "CCW-after" copy; s2 gets the "CW-before" copy.
-        # Then check alternation among the 4 perturbed positions.
-        shared_nb = list(shared)[0]
-        s1_other_nbs = [n for n in s1_nbs if n != shared_nb]
-        s2_other_nbs = [n for n in s2_nbs if n != shared_nb]
-        if not s1_other_nbs or not s2_other_nbs:
-            # Defensive: shouldn't happen given len()==2 checks above.
-            return 0
-        s1_other = s1_other_nbs[0]
-        s2_other = s2_other_nbs[0]
-
-        if s1_other == s2_other:
-            # 2 shared neighbours, just diagnosed differently --
-            # |shared| reported 1 but effective state is "same passage."
-            return 0
-
-        # Position of shared dart and "other" darts in rotation.
-        d = len(rot)
-        pos_s = rot.index(shared_nb)
-        pos_a = rot.index(s1_other)
-        pos_b = rot.index(s2_other)
-
-        # Symmetric Cimasoni 2012 formula at degree d shared-dart vertex:
-        # the intersection contribution is 1 iff the "other" darts of s1
-        # and s2 lie on OPPOSITE SIDES of the shared dart in cyclic
-        # rotation (= one in the CCW half [1, d/2), the other in the CW
-        # half (d/2, d-1]).
-        #
-        # This formula is automatically symmetric in s1 <-> s2 (both
-        # "other" darts are treated the same way).
-        dist_a = (pos_a - pos_s) % d
-        dist_b = (pos_b - pos_s) % d
-        # dist in [1, d-1]. "CCW half" = [1, d/2), "CW half" = (d/2, d-1].
-        # For odd d (degree-3 Petersen, etc.): d/2 = 1.5 so halves are
-        # {1} and {2} (no exact-mid position).
-        # For even d: d/2 = d//2 is an exact-mid position; we put it in
-        # neither half (return 0 if either dart is there).
-        if d % 2 == 0:
-            half = d // 2
-            if dist_a == half or dist_b == half:
-                # Straight-across degenerate case -- tangent.
-                return 0
-        ccw_a = dist_a * 2 < d  # True if dart is in the "CCW half"
-        ccw_b = dist_b * 2 < d
-        if ccw_a != ccw_b:
-            # Opposite halves -> crossing
-            return 1
-        return 0
-
-    def edge_set_intersection(
-        s1: Set[frozenset], s2: Set[frozenset]
-    ) -> int:
-        """Mod-2 intersection number of two edge sets via dart alternation
-        at shared vertices, with Cimasoni 2012 dart-splitting for shared
-        edges.
-
-        Apply dart-splitting AT EACH SHARED VERTEX directly -- the dart-
-        splitting handles both the "no shared dart" case (standard
-        alternation) and the "|shared dart|=1" case (perturbation-based
-        alternation). Sum contributions mod 2.
-
-        For cycles sharing multiple edges in a row (shared subpath), the
-        dart-splitting applies independently at each shared-edge endpoint
-        vertex, which is the correct formula per Cimasoni 2012.
-        """
-        # Find vertices incident to BOTH edge sets.
-        verts_1 = set()
-        for e in s1:
-            verts_1.update(tuple(e))
-        verts_2 = set()
-        for e in s2:
-            verts_2.update(tuple(e))
-        shared = verts_1 & verts_2
-        total = 0
-        for v in shared:
-            total ^= edge_set_intersection_at_vertex(s1, s2, v)
-        return total
-
-    # Compute the 2g x 2g intersection matrix.
-    M = [[0] * twog for _ in range(twog)] if False else None
     twog = 2 * g
-    M = [[0] * twog for _ in range(twog)]
+
+    # The intersection matrix of the generators.
+    J = [[0] * twog for _ in range(twog)]
     for i in range(twog):
         for j in range(i + 1, twog):
-            x = edge_set_intersection(basis_edges[i], basis_edges[j])
-            M[i][j] = M[j][i] = x
+            x = intersection_number_mod_2(
+                starting_cycles[i], starting_cycles[j], rotation,
+            )
+            J[i][j] = J[j][i] = x
 
-    # Symplectic Gauss-Jordan.
-    for k in range(g):
-        i = 2 * k
-        # Find pivot: j > i with M[i][j] = 1.
-        j_pivot = None
-        for j in range(i + 1, twog):
-            if M[i][j] == 1:
-                j_pivot = j
+    def pair(x: List[int], y: List[int]) -> int:
+        """<x, y> for two combinations of the generators."""
+        total = 0
+        for i in range(twog):
+            if x[i]:
+                for j in range(twog):
+                    if y[j] and J[i][j]:
+                        total ^= 1
+        return total
+
+    # Each working vector says which generators are summed.
+    remaining: List[List[int]] = [
+        [1 if i == j else 0 for j in range(twog)] for i in range(twog)
+    ]
+    chosen: List[List[int]] = []
+    while remaining:
+        a = remaining.pop(0)
+        partner = None
+        for idx, cand in enumerate(remaining):
+            if pair(a, cand) == 1:
+                partner = idx
                 break
-        if j_pivot is None:
-            # The intersection-matrix computation might be missing a
-            # pivot due to the edge-overlap conservative-zero limitation.
-            # Fall back to searching fundamental cycles for a partner.
-            pair = _search_symplectic_pair_via_fundamental_cycles(rotation)
-            if pair is None or i + 1 >= twog:
-                raise NotImplementedError(
-                    f"symplectic_basis (general g): cannot find a "
-                    f"symplectic partner for basis cycle {i} (genus={g}). "
-                    f"The intersection matrix's edge-overlap limitation "
-                    f"may be hiding non-zero entries. Cimasoni 2012 cycle-"
-                    f"deformation fix is needed. Current intersection "
-                    f"matrix: {M}"
-                )
-            # Use the found pair to replace c_{i+1} (and reconstruct).
-            c_a_edges, c_b_edges = (
-                cycle_to_edge_set(pair[0]), cycle_to_edge_set(pair[1])
+        if partner is None:
+            raise RuntimeError(
+                f"symplectic_basis: the intersection matrix of the homology "
+                f"generators is singular over GF(2), which cannot happen for "
+                f"a cellular embedding on an orientable surface. Genus {g}; "
+                f"matrix {J}."
             )
-            # This is a rough fix that doesn't generalize cleanly; raise
-            # for now.
-            raise NotImplementedError(
-                f"symplectic_basis (general g): partial implementation. "
-                f"The Gauss-Jordan failed to find a pivot for index {i}. "
-                f"A general fix requires the search fallback to enumerate "
-                f"basis-vector replacements via fundamental-cycle space "
-                f"(not just pairs). Pending follow-up work."
-            )
-        # Swap basis_edges[i+1] with basis_edges[j_pivot].
-        if j_pivot != i + 1:
-            basis_edges[i + 1], basis_edges[j_pivot] = (
-                basis_edges[j_pivot], basis_edges[i + 1]
-            )
-            # Swap rows and columns of M.
-            M[i + 1], M[j_pivot] = M[j_pivot], M[i + 1]
-            for r in range(twog):
-                M[r][i + 1], M[r][j_pivot] = M[r][j_pivot], M[r][i + 1]
-        # Eliminate other entries in row i and row i+1.
-        for kx in range(twog):
-            if kx == i or kx == i + 1:
-                continue
-            if M[i][kx] == 1:
-                basis_edges[kx] = basis_edges[kx] ^ basis_edges[i + 1]
-            if M[i + 1][kx] == 1:
-                basis_edges[kx] = basis_edges[kx] ^ basis_edges[i]
-        # Recompute M's entries involving the changed cycles (k > i+1).
-        for kx in range(i + 2, twog):
-            for r in range(twog):
-                if r == kx:
-                    continue
-                M[r][kx] = M[kx][r] = edge_set_intersection(
-                    basis_edges[r], basis_edges[kx]
-                )
+        # Put the partner next to `a`, as a swap, so that the cycles that
+        # need no combining keep the order they had.
+        if partner != 0:
+            remaining[0], remaining[partner] = remaining[partner], remaining[0]
+        b = remaining.pop(0)
+        for c in remaining:
+            with_b = pair(c, b)
+            with_a = pair(c, a)
+            if with_b:
+                for k in range(twog):
+                    c[k] ^= a[k]
+            if with_a:
+                for k in range(twog):
+                    c[k] ^= b[k]
+        chosen.append(a)
+        chosen.append(b)
 
+    cycles: List = []
+    for vec in chosen:
+        members = [i for i in range(twog) if vec[i]]
+        if len(members) == 1:
+            cycles.append(starting_cycles[members[0]])
+        else:
+            edge_set: Set[frozenset] = set()
+            for i in members:
+                edge_set ^= cycle_to_edge_set(starting_cycles[i])
+            cycles.append(edge_set)
+
+    M = [[pair(chosen[i], chosen[j]) if i != j else 0 for j in range(twog)]
+         for i in range(twog)]
     return SymplecticBasisResult(
         genus=g,
-        cycles=basis_edges,  # NOTE: returned as edge sets for g >= 2
+        cycles=cycles,
         intersection_matrix=M,
-        starting_cycles=list(starting_cycles),
+        starting_cycles=starting_cycles,
     )
+
+
+def dual_cocycles(
+    basis_cycles: list,
+    rotation: Dict[Hashable, List[Hashable]],
+) -> List[Dict[frozenset, int]]:
+    """The 2g cocycles dual to a symplectic basis, all from one elimination.
+
+    For basis cycles (c_0, ..., c_{2g-1}) ordered (a_1, b_1, ..., a_g, b_g),
+    the k-th cocycle returned is the one `poincare_dual_cocycle_general(k,
+    basis_cycles, rotation)` returns: the closed cochain omega_k, zero on
+    the edges of the spanning tree, with
+
+        omega_k(c_j) = 1 if j is the partner of k (k XOR 1), else 0.
+
+    It is the Poincare dual of c_k. The result is the same as 2g calls of
+    `poincare_dual_cocycle_general`; this routine solves the one linear
+    system over GF(2) once for all 2g right-hand sides, with each equation
+    held as one whole number, and is much quicker on large networks.
+
+    Args:
+        basis_cycles: 2g cycles, each a closed walk or an edge set, as
+            `symplectic_basis` returns them.
+        rotation: rotation system.
+
+    Returns:
+        A list of 2g dicts, each mapping every edge (a frozenset {u, v})
+        to 0 or 1. Empty for genus 0.
+
+    Raises:
+        ValueError if the number of cycles is not 2g.
+        RuntimeError if the system has no solution or more than one,
+            which means the cycles are not a basis of H_1.
+    """
+    gres = genus_from_rotation_system(rotation)
+    g = gres.genus
+    if g == 0:
+        return []
+    twog = len(basis_cycles)
+    if twog != 2 * g:
+        raise ValueError(
+            f"expected {2 * g} basis cycles for genus {g}, got {twog}"
+        )
+
+    ordered = _ordered_edges(rotation)
+    start = next(iter(rotation))
+    _, tree_edges = _bfs_spanning_tree(rotation, start)
+    # Unknowns: the edges off the tree. Tree edges are zero by the gauge.
+    column: Dict[frozenset, int] = {}
+    for u, v in ordered:
+        key = _canonical_edge(u, v)
+        if key not in tree_edges:
+            column[key] = len(column)
+    C = len(column)
+
+    rows: List[int] = []
+    # 1. Closed: each face sums to 0.
+    for face_cycle in gres.face_cycles:
+        mask = 0
+        for u, v in face_cycle:
+            col = column.get(_canonical_edge(u, v))
+            if col is not None:
+                mask ^= 1 << col
+        rows.append(mask)
+    # 2. Pairing with each basis cycle. Right-hand side k sits at bit C + k.
+    for j, cyc in enumerate(basis_cycles):
+        mask = 0
+        for e in _cycle_or_edge_set_to_edge_set(cyc):
+            col = column.get(e)
+            if col is not None:
+                mask ^= 1 << col
+        mask |= 1 << (C + (j ^ 1))
+        rows.append(mask)
+
+    # Gauss-Jordan over GF(2) on the first C bits.
+    low = (1 << C) - 1
+    pivot_of: Dict[int, int] = {}
+    rank = 0
+    for col in range(C):
+        bit = 1 << col
+        found = None
+        for r in range(rank, len(rows)):
+            if rows[r] & bit:
+                found = r
+                break
+        if found is None:
+            continue
+        rows[rank], rows[found] = rows[found], rows[rank]
+        pivot_row = rows[rank]
+        for r in range(len(rows)):
+            if r != rank and rows[r] & bit:
+                rows[r] ^= pivot_row
+        pivot_of[col] = rank
+        rank += 1
+    for r in range(rank, len(rows)):
+        if rows[r] >> C:
+            raise RuntimeError(
+                "dual_cocycles: the pairing conditions cannot all be met. "
+                "The cycles given are not a basis of H_1 for this embedding."
+            )
+    if rank != C:
+        raise RuntimeError(
+            f"dual_cocycles: the cocycles are not determined ({rank} "
+            f"independent conditions on {C} unknowns). The cycles given are "
+            f"not a basis of H_1 for this embedding."
+        )
+
+    out: List[Dict[frozenset, int]] = []
+    for k in range(twog):
+        omega: Dict[frozenset, int] = {}
+        for u, v in ordered:
+            key = _canonical_edge(u, v)
+            col = column.get(key)
+            if col is None:
+                omega[key] = 0
+            else:
+                omega[key] = (rows[pivot_of[col]] >> (C + k)) & 1
+        out.append(omega)
+    return out

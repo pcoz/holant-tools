@@ -57,8 +57,8 @@ def main():
 
     # Step 3: Galluccio-Loebl signed Pfaffian sum.
     gl_count = holant_genus_g(matrices, gres.genus)
-    pm_via_gl = abs(int(gl_count))
-    print(f"\nGalluccio-Loebl count: |{gl_count}| = {pm_via_gl}")
+    pm_via_gl = int(gl_count)      # the count itself: the matrices are sign-normalised
+    print(f"\nGalluccio-Loebl count: {pm_via_gl}")
 
     # Cross-check via brute force.
     pm_brute = perfect_matching_count_brute_force(vertices, edges)

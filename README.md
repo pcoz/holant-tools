@@ -33,7 +33,7 @@ In plain English, here are the concrete things you can do with it (no maths degr
 pip install holant-tools
 ```
 
-Requires Python ≥ 3.10 and `sympy`. **Optional:** `pip install 'holant-tools[networkx]'` enables polynomial-time non-bipartite tropical Pfaffian via Edmonds' blossom (v0.2.0a4); without NetworkX, the non-bipartite case falls back to enumeration. Some routines additionally use `scipy` / `numpy` / `ortools` when available; if you don't call those routines you don't need the deps.
+Requires Python ≥ 3.10, `sympy` and `numpy`. **Optional:** `pip install 'holant-tools[networkx]'` enables polynomial-time non-bipartite tropical Pfaffian via Edmonds' blossom (v0.2.0a4); without NetworkX, the non-bipartite case falls back to enumeration. `numpy` carries the exact Pfaffian that `holant_planar` and `holant_genus_g` use for whole-number matrices of 16 points or more. Two routines use a further package when it is installed, and say so plainly when it is not: `fast_planar_pfaffian_sparse` needs `scipy`, and the CP-SAT integration needs `ortools`. If you don't call those routines you don't need them.
 
 ## A first taste — make a CP-SAT model solve faster
 
@@ -71,6 +71,7 @@ A short trigger list. If any of these describe your situation, the library has a
 | "I need to count valid solutions, not just find one — 'how many feasible rosters exist?'" | `srp_solve_multi_chart` + Pfaffian-based evaluation | [§3.2](docs/programmers-guide.md), [`examples/01-counting-csps/`](examples/01-counting-csps/) |
 | "I'm building a scheduler / roster / flow / dedup solver and the MIP times out at scale" | `min_cost_schedule`, `min_cost_flow`, `min_cost_roster`, `min_cost_dedup` | [§3.3](docs/programmers-guide.md), examples 10–13 |
 | "I want to verify 'no schedule is within 5% of optimal' without enumerating alternatives" | `holant_sum_of_pfaffians` over the cost-capped configuration set | [§2.7](docs/programmers-guide.md) |
+| "I have dependent yes/no risks (or spins) on a flat map and need the exact total or the distribution of a sum" | `pair_network_route` then `pair_network_total` / `pair_network_sum_distribution` | [programmers-guide §3.12](docs/programmers-guide.md), [`examples/21-pair-networks/`](examples/21-pair-networks/) |
 | "I need exact partition functions / dimer counts / matching counts on a planar or bounded-genus lattice" | `kasteleyn_orient[_genus_g]` + `holant_planar` / `holant_genus_g` (auto-fast for size ≥ 16) | [§3.7](docs/programmers-guide.md), [`examples/15-toroidal-dimer-counting/`](examples/15-toroidal-dimer-counting/), [`examples/19-transparent-fast-holant/`](examples/19-transparent-fast-holant/) |
 | "I have two candidate encodings for my CSP and want to know which one will solve faster" | `diagnose_constraints([ConstraintSpec(...), ...])` before implementing either | [§3.5](docs/programmers-guide.md) |
 | "I'm running a fleet of solver instances and want to budget CPU proportional to expected difficulty" | `tropical_instance_coordinates(instance, cost_fn)` then bucket | [§3.6](docs/programmers-guide.md), [`examples/09-swf-parser/`](examples/09-swf-parser/) |
@@ -95,9 +96,11 @@ Going one level deeper, the library is a set of building blocks each aimed at a 
 
 - **Tropical (min, +) optimisation kernel.** Counting and optimisation are the same machine in different arithmetic. `pfaffian(M, semiring=TropicalMinPlusSemiring)` returns the minimum-weight perfect matching; `hungarian_min_cost` and `min_weight_perfect_matching` (via Edmonds' blossom in NetworkX) are the polynomial-time tropical Pfaffians for bipartite and general graphs.
 
-- **Kasteleyn-orientation pipeline.** `kasteleyn_orient` (planar) and `kasteleyn_orient_genus_g` (closed orientable surface of genus *g*) turn a graph plus rotation system into the matrix you Pfaffian over, automatically constructing the 2^(2g) spin-structure twists. Verified end-to-end against brute-force perfect-matching counts on the 4×4 torus (272 dimer tilings) and the Petersen graph on Σ₂ (6 matchings).
+- **Kasteleyn-orientation pipeline.** `kasteleyn_orient` (planar) and `kasteleyn_orient_genus_g` (closed orientable surface of genus *g*, one handle included) turn a graph plus rotation system into the matrix you Pfaffian over, automatically constructing the 2^(2g) spin-structure twists. Both take optional edge weights for weighted counts. `iter_kasteleyn_orient_genus_g` yields the 4^g matrices one at a time. The result is the count itself, not the count up to sign, and is the same on every run. The sign is read from one perfect matching, which the library finds itself (`find_perfect_matching`), so it costs no Pfaffian; `kasteleyn_orient(..., positive=False)` skips that search and returns the count up to sign. A drawing that is not planar is refused, not oriented. A planar network in several pieces is oriented piece by piece. Verified end-to-end against brute-force perfect-matching counts on the 4×4 torus (272 dimer tilings), the Petersen graph on Σ₂ (6 matchings), and random drawings of small graphs on one to five handles.
 
-- **Fast planar Pfaffian (Klein arc).** `fast_planar_pfaffian_sparse` and `exact_planar_pfaffian` deliver a fast modular-arithmetic exact-integer Pfaffian via scipy sparse LU plus Chinese Remainder Theorem. `holant_planar` and `holant_genus_g` auto-route integer Kasteleyn matrices of size ≥ 16 through this path — same API, 7–19× faster, exact integer output. Transparent on upgrade.
+- **Networks of two-valued places joined in pairs.** `pair_network_total` gives the exact total (partition function) of a flat Ising-type network from one Pfaffian, building the matching network itself; weights on single places are taken where those places lie on one face. `pair_network_sum_distribution` gives the exact distribution of a sum over the places. `pair_network_route` says beforehand whether the route applies, what it would cost where it does not, and whether a sum along the short side would be cheaper. Checked against full listings and against an independent sum along the short side.
+
+- **Fast planar Pfaffian (Klein arc).** Two separate routines. `exact_planar_pfaffian` gives the exact integer Pfaffian by dense elimination modulo several primes plus the Chinese Remainder Theorem; it uses no sparse solver, and each prime costs O(n³). `fast_planar_pfaffian_sparse` is a float64 routine (separator, Schur complement, scipy sparse LU) whose rounded result is reliable only while it fits in 53 binary places. `holant_planar` and `holant_genus_g` auto-route integer Kasteleyn matrices of size ≥ 16 through `exact_planar_pfaffian` — same API, 7–19× faster than the exact rational path, exact integer output. The number of primes is chosen from a bound on the size of the result, computed from the matrix itself, so the output is exact whatever its size. Entries that are not whole numbers, and moduli the arithmetic cannot take, are refused, not rounded. Transparent on upgrade.
 
 - **Free-fermion / matchgate quantum simulator.** `FreeFermionCircuit` is a classical simulator for matchgate quantum circuits via covariance matrices: Pauli-string observables (X / Y / Z mixed), polynomial-time per gate, verified against state-vector simulation. Exponential speedup begins around n ~ 10 qubits.
 
@@ -233,7 +236,7 @@ See [`examples/`](examples/) for worked walkthroughs organised by application ar
 
 Skim this section if you want to know exactly which release introduced which capability. Most readers can skip to **Tests** below.
 
-### Scope as of v0.7.4 (current stable)
+### Scope as of v0.8.0 (current stable)
 
 ### Decision procedures (the v0.1.x baseline)
 
@@ -335,6 +338,8 @@ The v0.1.5 structural-fingerprint apparatus has four coordinates over the standa
 
 ### Not yet shipped (the roadmap)
 
+Planned and proposed work, with the state of each item, is in [`ROADMAP.md`](ROADMAP.md).
+
 - **Translation layers from SAT / CSP / MILP / SLURM / AMPL / MiniZinc / DIMACS.** Would open the diagnostic layer to a broader audience.
 - **Tropical-Plücker / tropical-Grassmannian specialisation for planar graphs** — the `planar_tropical_pfaffian` API is in place (v0.3.0a4); the Klein 2007 / Borradaile-Klein O(n^{3/2}) tropical algorithm is multi-month future engineering work.
 - **Tropical `matchgate_rank` for non-concave / +inf-bearing sequences** — research-grade open problem.
@@ -354,11 +359,13 @@ The v0.1.5 structural-fingerprint apparatus has four coordinates over the standa
 ```bash
 git clone https://github.com/pcoz/holant-tools.git
 cd holant-tools
-pip install -e .
+pip install -e ".[test]"
 pytest tests/
 ```
 
-368 tests across all subsystems: exact-input handling (floats are converted to the exact rationals they store), signatures, realizability, intersection, SRP solver (primary + secondary + identity charts), Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-n identities (including v0.6.0 + v0.6.1's full augmented-Pfaffian Plücker enumeration on M_ω), hardness screening, Kasteleyn orientation (planar + genus-g), free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel (Hungarian + Edmonds + polymorphic multilinear evaluator + weighted scheduling compiler + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions), domain modules (network_flow + rostering + MDM), CP-SAT rewriter + solution-equivalence verifier + AT_LEAST_K fix, full genus-g Kasteleyn pipeline, basis-aware matchgate rank, dart-chain intersection, `ALL_DIFFERENT` CP-SAT rewrite (plain + affine), identity-basis chart, non-symmetric matchgate rank, Cai-Lu Form 1/2/3 decomposition, Klein fast planar Pfaffian (a13–a17 arc, including transparent integration into `holant_planar` and `holant_genus_g`), structured-pattern matched detection (`MatchgateFamilyDetector`).
+The `test` group adds `pytest`, `scipy` and `networkx`. With `pip install -e .` and `pytest` alone the suite still passes: the fifteen tests that need SciPy or NetworkX are skipped, and say so.
+
+592 tests across all subsystems: exact-input handling (floats are converted to the exact rationals they store), signatures, realizability, intersection, SRP solver (primary + secondary + identity charts), Pfaffian + Galluccio–Loebl Holant evaluator, non-symmetric arity-n identities (including v0.6.0 + v0.6.1's full augmented-Pfaffian Plücker enumeration on M_ω), hardness screening, Kasteleyn orientation (planar + genus-g), free-fermion simulator, structural-fingerprint coordinates, scheduling adapter, SWF parser, time-slot encoding, precedence + exclusion compilation, tropical Holant kernel (Hungarian + Edmonds + polymorphic multilinear evaluator + weighted scheduling compiler + tropical matchgate rank + polymorphic instance coordinates + per-edge restrictions), domain modules (network_flow + rostering + MDM), CP-SAT rewriter + solution-equivalence verifier + AT_LEAST_K fix, full genus-g Kasteleyn pipeline, basis-aware matchgate rank, dart-chain intersection, `ALL_DIFFERENT` CP-SAT rewrite (plain + affine), identity-basis chart, non-symmetric matchgate rank, Cai-Lu Form 1/2/3 decomposition, Klein fast planar Pfaffian (a13–a17 arc, including transparent integration into `holant_planar` and `holant_genus_g`), structured-pattern matched detection (`MatchgateFamilyDetector`), the bound and input checks of the exact Pfaffian, weighted and sign-normalised orientation on the plane and on surfaces of one to five handles against listings of every perfect matching, and networks of two-valued places joined in pairs (route, total, weights on one face, distribution of a sum) against full listings and an independent sum along the short side.
 
 ## License
 

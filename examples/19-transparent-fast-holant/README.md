@@ -23,7 +23,7 @@ edges = [...]      # 14x14 planar grid edges
 rot = {...}        # CCW rotation system
 
 K = kasteleyn_orient(verts, edges, rot)
-pm_count = abs(int(holant_planar(K)))
+pm_count = int(holant_planar(K))
 ```
 
 | Library version | Runtime | Output |
@@ -84,7 +84,7 @@ for i in range(n):
 K = kasteleyn_orient(verts, edges, rot)
 
 t0 = time.perf_counter()
-pm_count = abs(int(holant_planar(K)))
+pm_count = int(holant_planar(K))
 elapsed = time.perf_counter() - t0
 
 print(f'14x14 planar grid:')

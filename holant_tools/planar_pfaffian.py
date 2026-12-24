@@ -41,6 +41,7 @@ symbolically:
 """
 
 from __future__ import annotations
+import threading
 from collections import deque
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -340,22 +341,38 @@ def fast_planar_pfaffian_recursive(
     return pf_A * pf_B * pf_schur
 
 
+# The largest modulus `_pfaffian_mod_p` can take. Its elimination step forms
+# a - f * b with 0 <= a, f, b < p in int64, so it needs p * (p - 1) <= 2^63 - 1.
+# 3037000500 is the largest whole number for which that holds.
+_MODULUS_LIMIT = 3037000500
+
+
 def _pfaffian_mod_p(M_int_2d, p: int) -> int:
     """Compute Pf(M) mod p for a skew-symmetric integer matrix M.
 
     Uses Parlett-Reid with modular arithmetic over the prime field F_p.
-    All operations are done in int64 (with intermediate values bounded
-    by p^2; safe for p < 2^30).
+    All operations are done in int64. The largest intermediate value is
+    a - f * b with 0 <= a, f, b < p, of size at most p * (p - 1), so the
+    arithmetic is exact for p <= `_MODULUS_LIMIT` (just under 2^31.5) and
+    a larger modulus is refused.
 
     Args:
         M_int_2d: 2D numpy int64 array (or list of lists), entries
             interpreted in F_p (i.e., reduced mod p on entry).
-        p: prime modulus.
+        p: prime modulus, at most `_MODULUS_LIMIT`.
 
     Returns:
         Python int in [0, p) = Pf(M) mod p.
+
+    Raises:
+        ValueError if p exceeds `_MODULUS_LIMIT`.
     """
     import numpy as np
+    if p > _MODULUS_LIMIT:
+        raise ValueError(
+            f"modulus {p} is too large for int64 arithmetic: the largest "
+            f"modulus that cannot overflow is {_MODULUS_LIMIT}"
+        )
     M = np.asarray(M_int_2d, dtype=np.int64).copy() % p
     n = M.shape[0]
     if n == 0:
@@ -406,15 +423,164 @@ def _signed_int(x: int, M: int) -> int:
     return x
 
 
-# Default primes near 2^30 (10 primes; product ~ 10^90, enough for grids well
-# beyond practical Pfaffian computation needs).
+# Default primes: the 12 primes next below 2^30, largest first. Together they
+# hold results of up to 358 binary places (about 10^108). Where a result may
+# be larger, `_primes_for` continues the same series downward.
 _DEFAULT_PRIMES = (
     1073741789, 1073741783, 1073741741, 1073741723, 1073741719,
     1073741717, 1073741689, 1073741671, 1073741663, 1073741651,
     1073741621, 1073741567,
 )
-# Each verified prime via sympy.isprime. Product of all 12 ~ 10^108
-# (covers any practical Pfaffian).
+# Each verified prime via sympy.isprime.
+
+# Primes that continue `_DEFAULT_PRIMES` downward, found as they are needed
+# and kept for later calls. The series is fixed (each is the prime next below
+# the one before), so the same matrix always meets the same primes.
+_FURTHER_PRIMES: List[int] = []
+# The list is shared by every caller in the process, so it is extended under
+# a lock: two threads that need a further prime at the same moment must not
+# each append the same one.
+_FURTHER_PRIMES_LOCK = threading.Lock()
+
+
+def _primes_for(target: int, at_least: int = 0) -> List[int]:
+    """The shortest run of the default series whose product exceeds `target`,
+    and never fewer than `at_least` primes.
+
+    The series is `_DEFAULT_PRIMES` followed by the primes next below, in
+    descending order. All are below 2^30, so the int64 arithmetic of
+    `_pfaffian_mod_p` cannot overflow.
+    """
+    from sympy import prevprime
+    chosen: List[int] = []
+    prod = 1
+    k = 0
+    n_default = len(_DEFAULT_PRIMES)
+    while prod <= target or len(chosen) < at_least:
+        if k < n_default:
+            p = _DEFAULT_PRIMES[k]
+        else:
+            if k - n_default >= len(_FURTHER_PRIMES):
+                with _FURTHER_PRIMES_LOCK:
+                    while k - n_default >= len(_FURTHER_PRIMES):
+                        last = _FURTHER_PRIMES[-1] if _FURTHER_PRIMES else _DEFAULT_PRIMES[-1]
+                        _FURTHER_PRIMES.append(int(prevprime(last)))
+            p = _FURTHER_PRIMES[k - n_default]
+        chosen.append(p)
+        prod *= p
+        k += 1
+    return chosen
+
+
+def _whole_number(v, i: int, j: int) -> int:
+    """The entry `v` as an exact Python integer, or ValueError if it is a
+    number that is not whole (1.5, 3/2, nan, inf, sympy's nan and
+    infinities). An entry that is not a number at all (a symbol) raises
+    TypeError, as `int` does."""
+    if type(v) is int:
+        return v
+    if getattr(v, "is_Integer", False):          # sympy Integer
+        return int(v)
+    try:
+        whole = int(v)
+    except OverflowError:
+        whole = None                              # an infinity
+    except ValueError:
+        whole = None                              # a nan
+    except TypeError:
+        # sympy's nan and infinities are numbers that `int` will not take.
+        # A symbol is not a number: that stays a TypeError.
+        if not getattr(v, "is_number", False):
+            raise
+        whole = None
+    if whole is None or whole != v:
+        raise ValueError(
+            f"exact_planar_pfaffian: entry [{i}, {j}] = {v!r} is not a whole "
+            f"number. The routine works in exact integers only; for a matrix "
+            f"with fractional entries use `pfaffian` (exact rationals), or "
+            f"scale the matrix to whole numbers first."
+        )
+    return whole
+
+
+def _integer_rows(K) -> List[List[int]]:
+    """The entries of K as exact Python integers, row by row.
+
+    Raises ValueError if any entry is a number that is not whole. Nothing is
+    rounded or truncated.
+    """
+    import numpy as np
+    if isinstance(K, Matrix):
+        rows, cols = K.shape
+        return [
+            [_whole_number(K[i, j], i, j) for j in range(cols)]
+            for i in range(rows)
+        ]
+    if isinstance(K, np.ndarray):
+        K = K.tolist()
+    return [
+        [_whole_number(v, i, j) for j, v in enumerate(row)]
+        for i, row in enumerate(K)
+    ]
+
+
+def _checked_primes(primes) -> List[int]:
+    """The caller's moduli as Python integers, after checking that each is a
+    prime no larger than `_MODULUS_LIMIT` and that none is repeated.
+
+    A modulus over the limit would overflow int64 inside `_pfaffian_mod_p`
+    and give a wrong residue. A modulus that is not prime, or one given
+    twice, breaks the reconstruction. Each is refused with ValueError.
+    """
+    from sympy import isprime
+    out: List[int] = []
+    seen = set()
+    for p in primes:
+        if int(p) != p:
+            raise ValueError(
+                f"exact_planar_pfaffian: modulus {p!r} is not a whole number"
+            )
+        q = int(p)
+        if q > _MODULUS_LIMIT:
+            raise ValueError(
+                f"exact_planar_pfaffian: prime {q} is too large for the "
+                f"int64 arithmetic of the routine. The largest modulus that "
+                f"cannot overflow is {_MODULUS_LIMIT} (just under 2^31.5). "
+                f"Use more, smaller primes."
+            )
+        if q < 2 or not isprime(q):
+            raise ValueError(
+                f"exact_planar_pfaffian: modulus {q} is not a prime"
+            )
+        if q in seen:
+            raise ValueError(
+                f"exact_planar_pfaffian: prime {q} is given more than once"
+            )
+        seen.add(q)
+        out.append(q)
+    return out
+
+
+def _pfaffian_size_bound(rows: List[List[int]]) -> int:
+    """An upper bound on |Pf(K)| for an integer skew-symmetric matrix K, in
+    exact integer arithmetic.
+
+    Pf(K)^2 = det(K), and by Hadamard's inequality |det(K)| is at most the
+    product of the Euclidean lengths of the rows. So
+
+        Pf(K)^4 = det(K)^2 <= prod_i (sum_j K[i][j]^2) = H.
+
+    H is a whole number computed exactly. Pf(K)^2 is a whole number with
+    Pf(K)^2 <= sqrt(H), so Pf(K)^2 <= isqrt(H); and |Pf(K)| is a whole number
+    with |Pf(K)| <= sqrt(isqrt(H)), so |Pf(K)| <= isqrt(isqrt(H)). Each floor
+    is taken of a quantity that already bounds a whole number, so the bound
+    cannot come out below the true size. No floating point is used.
+    """
+    from math import isqrt
+    H = 1
+    for row in rows:
+        H *= sum(v * v for v in row)
+    return isqrt(isqrt(H))
 
 
 def exact_planar_pfaffian(
@@ -435,22 +601,49 @@ def exact_planar_pfaffian(
     and **no precision wall** (unlike `fast_planar_pfaffian_sparse`'s
     float64 path).
 
+    How many primes. The routine bounds |Pf(K)| from the matrix itself
+    (Hadamard's inequality on det(K) = Pf(K)^2, in exact integers; see
+    `_pfaffian_size_bound`) and uses enough primes for their product to
+    exceed twice that bound, so the reconstruction is unique whatever the
+    size of the result. Entries may be whole numbers of any size: each is
+    reduced modulo each prime from its exact value, and only the reduced
+    matrix is held in int64.
+
     Args:
-        K: skew-symmetric matrix with integer entries (sympy Matrix or
-            numpy array).
-        primes: list of primes to use. If None, uses a default list of
-            10 primes near 2^30 (product ~ 10^90) which covers any
-            practical Pfaffian. Each prime should be < 2^30 to keep
-            intermediate products in int64.
+        K: skew-symmetric matrix with whole-number entries (sympy Matrix,
+            numpy array, or nested sequences). Entries held as floats or
+            rationals are accepted where each is a whole number (2.0, not
+            2.5). Nothing is rounded.
+        primes: list of primes to use. If None, uses the 12 primes next
+            below 2^30 (product ~ 10^108), and continues the same series
+            downward when the bound on the result needs more. If given,
+            each must be a prime of at most 3037000500 (just under
+            2^31.5, the largest modulus the int64 arithmetic can take),
+            none may be repeated, and their product must exceed twice
+            the bound on |Pf(K)|. Otherwise ValueError is raised and no
+            number is returned.
         auto_prime_count: if True (default), uses only as many primes as
-            needed given the bound. If False, uses all the supplied
-            primes.
-        bound: optional upper bound on |Pf(K)|. If supplied and
-            auto_prime_count=True, uses just enough primes that their
-            product exceeds 2 * bound. If None, uses all primes.
+            the bound needs. If False, uses all the supplied primes (or
+            all 12 defaults, plus more where the bound needs them).
+        bound: optional upper bound on |Pf(K)| stated by the caller, a
+            whole number of zero or more (a negative one raises
+            ValueError). It is checked, not trusted. The number of primes is always
+            chosen from the bound computed from the matrix, so the
+            result is exact whatever `bound` says. If the exact result
+            is larger in size than `bound`, ValueError is raised. A
+            stated bound therefore never makes the call faster; it is a
+            check on the caller's expectation.
 
     Returns:
         Python int = Pf(K), exact.
+
+    Raises:
+        ValueError if K is not square or not skew-symmetric (the bound
+            rests on Pf(K)^2 = det(K)); if an entry is not a whole
+            number; if `primes` is given and is not enough, holds a
+            modulus that is not prime, repeats one, or holds one over
+            3037000500; or if `bound` is given and the result exceeds
+            it.
 
     Honest scope. For Kasteleyn matrices with O(n) non-zero entries and
     integer values, each modular pass is O(n^3) (modular Parlett-Reid;
@@ -461,36 +654,75 @@ def exact_planar_pfaffian(
     int64 arithmetic.
     """
     import numpy as np
-    if isinstance(K, Matrix):
-        n = K.shape[0]
-        K_np = np.array(
-            [[int(K[i, j]) for j in range(n)] for i in range(n)],
-            dtype=np.int64,
-        )
-    else:
-        K_np = np.asarray(K, dtype=np.int64)
-    n = K_np.shape[0]
+    if bound is not None:
+        if int(bound) != bound or bound < 0:
+            raise ValueError(
+                f"exact_planar_pfaffian: bound={bound!r} is not a whole "
+                f"number of zero or more. It is a bound on the size of the "
+                f"result, |Pf(K)|."
+            )
+    rows = _integer_rows(K)
+    n = len(rows)
+
+    for i in range(n):
+        if len(rows[i]) != n:
+            raise ValueError(
+                f"exact_planar_pfaffian: matrix must be square, but row {i} "
+                f"has {len(rows[i])} entries and there are {n} rows"
+            )
+        for j in range(i + 1):
+            if rows[i][j] != -rows[j][i]:
+                raise ValueError(
+                    f"exact_planar_pfaffian: matrix is not skew-symmetric "
+                    f"(entry [{i}, {j}] is not minus entry [{j}, {i}])"
+                )
+
+    # How large the result can be, and so how large the product of the
+    # primes must be for the signed reconstruction to be unique.
+    # A bound stated by the caller is not used here: a false one would
+    # choose too few primes and the reconstruction would be a different
+    # whole number. It is checked against the exact result below.
+    size_bound = _pfaffian_size_bound(rows)
+    target = 2 * size_bound + 1
 
     if primes is None:
-        primes = list(_DEFAULT_PRIMES)
+        at_least = 0 if auto_prime_count else len(_DEFAULT_PRIMES)
+        primes = _primes_for(target, at_least=at_least)
     else:
-        primes = list(primes)
-
-    # Auto-select prime count based on bound.
-    if auto_prime_count and bound is not None:
-        target = 2 * abs(bound) + 1
-        chosen = []
+        primes = _checked_primes(primes)
         prod = 1
+        enough = 0
         for p in primes:
-            chosen.append(p)
             prod *= p
+            enough += 1
             if prod > target:
                 break
-        primes = chosen
+        if prod <= target:
+            raise ValueError(
+                f"exact_planar_pfaffian: the {len(primes)} primes supplied "
+                f"have a product of {prod.bit_length()} binary places, but "
+                f"the bound on the result needs a product of more than "
+                f"{target.bit_length()} binary places (|Pf(K)| may have up "
+                f"to {size_bound.bit_length()}). Supply more primes, or "
+                f"leave `primes` out and the routine will choose them."
+            )
+        if auto_prime_count:
+            primes = primes[:enough]
+
+    # Entries that fit int64 are reduced by numpy, as before. Larger ones
+    # are reduced from their exact values, one prime at a time.
+    fits_int64 = all(-(2 ** 63) <= v < 2 ** 63 for row in rows for v in row)
+    if fits_int64:
+        K_np = np.array(rows, dtype=np.int64).reshape(n, n)
 
     values = []
     for p in primes:
-        M_p = K_np % p
+        if fits_int64:
+            M_p = K_np % p
+        else:
+            M_p = np.array(
+                [[v % p for v in row] for row in rows], dtype=np.int64,
+            ).reshape(n, n)
         v = _pfaffian_mod_p(M_p, p)
         values.append(v)
 
@@ -498,7 +730,15 @@ def exact_planar_pfaffian(
     for p in primes:
         M *= p
     x = _crt(values, primes)
-    return _signed_int(x, M)
+    result = _signed_int(x, M)
+    if bound is not None and abs(result) > int(bound):
+        raise ValueError(
+            f"exact_planar_pfaffian: the bound given ({bound}) is below the "
+            f"size of the exact result, which has "
+            f"{abs(result).bit_length()} binary places. The bound is wrong; "
+            f"leave it out, or correct it."
+        )
+    return result
 
 
 def _pfaffian_dense_numpy(M, tol: float = 1e-9) -> float:
@@ -580,9 +820,23 @@ def fast_planar_pfaffian_sparse(
 
     Returns:
         int (if round_to_int) or float for the Pfaffian.
+
+    Raises:
+        ImportError if SciPy is not installed. SciPy is needed by this
+            routine alone and is not a dependency of the package;
+            `exact_planar_pfaffian` needs no SciPy.
     """
     import numpy as np
     import warnings
+    try:
+        import scipy.sparse  # noqa: F401
+        import scipy.sparse.linalg  # noqa: F401
+    except ImportError as exc:
+        raise ImportError(
+            "fast_planar_pfaffian_sparse needs SciPy, which is not a "
+            "dependency of holant-tools. Install it with: pip install scipy. "
+            "For an exact result with no SciPy, use exact_planar_pfaffian."
+        ) from exc
 
     # Convert input to dense numpy float matrix.
     if isinstance(K, Matrix):

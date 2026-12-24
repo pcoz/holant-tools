@@ -22,8 +22,8 @@ Tasks:   ['T1', 'T2', 'T3']
 Compatibility: W1↔{T1, T2}, W2↔{T2, T3}, W3↔{T1, T3}
 
 Brute-force: 2 valid assignments.
-FKT via Pfaffian: |Pf(M)| = 2.
-Brute-force and |FKT| agree. Polynomial-time exact count verified.
+FKT via Pfaffian: Pf(M) = 2.
+Brute-force and FKT agree. Polynomial-time exact count verified.
 ```
 
 ## The four-question test (the *planar-matchgate-corner* version)

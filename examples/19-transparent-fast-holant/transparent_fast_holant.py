@@ -55,7 +55,7 @@ def main():
 
         match = (pf_slow == pf_fast)
         speedup = t_slow / t_fast if t_fast > 0 else float('inf')
-        pm_count = abs(int(pf_fast))
+        pm_count = int(pf_fast)
         print(
             f'{n}x{n} ({n*n:>3} vtx)  '
             f'{t_slow:>14.3f}s  '

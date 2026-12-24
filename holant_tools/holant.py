@@ -382,15 +382,34 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
     Args:
         matrices: dict mapping spin structure (tuple of 2g bits) to its
             Kasteleyn-oriented antisymmetric matrix M_theta. Must contain
-            exactly the 2^{2g} expected spin structures.
+            exactly the 2^{2g} expected spin structures. Or any iterable
+            of (theta, matrix) pairs, such as
+            `iter_kasteleyn_orient_genus_g(...)`: each matrix is then
+            evaluated as it arrives and let go, so no more than one is
+            held at a time. Each of the 2^{2g} spin structures must
+            arrive exactly once.
         genus: genus g of the surface.
         semiring: the Semiring to evaluate over. Defaults to
             `StandardSemiring`.
+        fast: if True (default), each matrix that is whole-number valued
+            and of size >= 16 is evaluated by `exact_planar_pfaffian`;
+            the others by `pfaffian`. Both are exact. Pass `fast=False`
+            to use `pfaffian` throughout.
 
     Returns:
         For standard: sympy expression for the Holant.
         For tropical: the min over spin structures of the tropical
         Pfaffian of M_theta.
+
+    Sign. The result carries the sign the matrices give it. Matrices from
+    `kasteleyn_orient_genus_g` with one handle or more are normalised so
+    that every perfect matching enters with a plus sign: the result is
+    then the (weighted) count itself. So are matrices from
+    `kasteleyn_orient` for genus 0, unless `positive=False` was passed.
+
+    Raises:
+        ValueError if the spin structures supplied are not exactly the
+            2^{2g} expected, each once.
 
     For genus 0, the input dict has one entry under key (); the result is
     just Pf(M_()) (the FKT planar Pfaffian) in both semirings.
@@ -400,42 +419,69 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
     min over the 4 tropical Pfaffians (no signs, no normalisation).
     """
     expected = spin_structures_genus(genus)
-    if set(matrices.keys()) != set(expected):
-        raise ValueError(
-            f"matrices dict keys {set(matrices.keys())} do not match the "
-            f"expected spin structures {set(expected)} for genus {genus}"
-        )
+    if isinstance(matrices, dict):
+        if set(matrices.keys()) != set(expected):
+            raise ValueError(
+                f"matrices dict keys {set(matrices.keys())} do not match the "
+                f"expected spin structures {set(expected)} for genus {genus}"
+            )
+        pairs = ((theta, matrices[theta]) for theta in expected)
+    else:
+        pairs = iter(matrices)
+
+    expected_set = set(expected)
+    seen = set()
+
+    def checked(pairs):
+        """Pass the pairs through one at a time, refusing a spin structure
+        that is not expected or that arrives twice."""
+        for theta, M in pairs:
+            theta = tuple(theta)
+            if theta not in expected_set:
+                raise ValueError(
+                    f"spin structure {theta} is not one of the "
+                    f"{len(expected)} expected for genus {genus}"
+                )
+            if theta in seen:
+                raise ValueError(
+                    f"spin structure {theta} was supplied more than once"
+                )
+            seen.add(theta)
+            yield theta, M
+
+    def all_arrived():
+        if len(seen) != len(expected):
+            missing = [t for t in expected if t not in seen]
+            raise ValueError(
+                f"{len(missing)} of the {len(expected)} spin structures for "
+                f"genus {genus} were not supplied; the first missing is "
+                f"{missing[0]}"
+            )
 
     if semiring.has_additive_inverse:
         # Standard path: Arf-signed sum (v0.3-alpha behaviour).
-        # Fast-path dispatch (v0.4.0a17): when fast=True and all the input
-        # matrices are integer-valued and large enough, each Pf(M_theta)
-        # is computed via the modular-arithmetic + CRT exact path
+        # Fast-path dispatch (v0.4.0a17): when fast=True, each matrix that
+        # is integer-valued and large enough has its Pf(M_theta) computed
+        # via the modular-arithmetic + CRT exact path
         # (`exact_planar_pfaffian`). Per-Pfaffian, this is 8-13× faster
         # than sympy Parlett-Reid where both are tractable, and extends
         # exact arithmetic to matrices that sympy cannot handle in
-        # reasonable time. Backward-compatible: pass `fast=False` for
-        # the original sympy path.
-        use_fast = (
-            fast
-            and all(
-                isinstance(M, Matrix)
+        # reasonable time. Both paths are exact, so the choice is made
+        # matrix by matrix. Pass `fast=False` for the sympy path alone.
+        total = S.Zero
+        for theta, M in checked(pairs):
+            a = arf_invariant(theta)
+            if (
+                fast
+                and isinstance(M, Matrix)
                 and M.shape[0] >= _FAST_PFAFFIAN_THRESHOLD
                 and _matrix_is_integer_valued(M)
-                for M in matrices.values()
-            )
-        )
-        if use_fast:
-            from .planar_pfaffian import exact_planar_pfaffian
-            total = S.Zero
-            for theta in expected:
-                a = arf_invariant(theta)
-                total += a * sympify(exact_planar_pfaffian(matrices[theta]))
-        else:
-            total = S.Zero
-            for theta in expected:
-                a = arf_invariant(theta)
-                total += a * pfaffian(matrices[theta])
+            ):
+                from .planar_pfaffian import exact_planar_pfaffian
+                total += a * sympify(exact_planar_pfaffian(M))
+            else:
+                total += a * pfaffian(M)
+        all_arrived()
 
         if genus == 0:
             return total
@@ -444,9 +490,10 @@ def holant_genus_g(matrices: Dict[SpinStructure, Matrix], genus: int,
     # Tropical path: drop Arf signs (no additive inverse), drop 1/2^g
     # normalisation (no division). Return min over spin structures.
     total = semiring.zero
-    for theta in expected:
-        pf = pfaffian(matrices[theta], semiring=semiring)
+    for theta, M in checked(pairs):
+        pf = pfaffian(M, semiring=semiring)
         total = semiring.add(total, pf)
+    all_arrived()
     return total
 
 
@@ -494,6 +541,11 @@ def holant_planar(M, semiring: Semiring = StandardSemiring, fast: bool = True):
     output at machine speed (8-13× faster than sympy Parlett-Reid).
     For symbolic or small matrices, falls back to the existing
     `pfaffian()` exact-symbolic path. Tropical semiring is unaffected.
+
+    Sign. The Pfaffian is returned with its sign. For a matrix from
+    `kasteleyn_orient` that is the count itself (the weighted count, with
+    weights). For a matrix from `kasteleyn_orient(..., positive=False)`
+    it is the count up to sign: take `abs`.
 
     Args:
         M: skew-symmetric Kasteleyn matrix (sympy Matrix or numpy array).

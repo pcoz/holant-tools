@@ -28,6 +28,11 @@ Important caveats (documented prominently because misuse is easy):
    investigating further as hardness-side" vs "almost certainly poly-time
    via the matchgate route."
 
+4. A basis found over a finite field $\\mathbf{F}_p$ alone puts **counting
+   modulo $p$** in reach, not counting. The report keeps the two apart
+   (`realizable_over_q_bar`, `finite_fields_only`, and the wording of
+   `notes`).
+
 The function is therefore most useful as a *first-pass screen* over a family
 of signatures the user is curious about. A "hardness candidate" verdict here
 suggests that the polynomial-time matchgate route is unavailable; whether
@@ -66,11 +71,24 @@ class HardnessReport:
 
     notes: str = ""
 
+    realizable_over_q_bar: Optional[bool] = None
+    """True if a realising basis was found over the algebraic closure of Q, False if that was tried and none
+    was found, None if it was not tried. Only a basis over Q-bar gives the count itself."""
+
+    finite_fields_only: List[int] = field(default_factory=list)
+    """The primes p for which a realising basis was found over F_p, where none was found over Q-bar (or Q-bar
+    was not tried). Empty otherwise. For these the matchgate route gives the count modulo p and nothing more."""
+
     def __repr__(self) -> str:
         if self.individual_infeasibility:
             flag = "individually infeasible (short-circuit)"
         elif self.is_hardness_candidate:
             flag = "HARDNESS CANDIDATE"
+        elif self.finite_fields_only:
+            flag = (
+                "matchgate-realisable modulo "
+                + ", ".join(str(p) for p in self.finite_fields_only) + " only"
+            )
         else:
             flag = "matchgate-realisable"
         return (
@@ -95,6 +113,15 @@ def hardness_candidate(
     matchgate-realisable in some setting). If no field admits a realising
     basis, the family is a hardness candidate -- *with the caveats in this
     module's docstring*.
+
+    What "not a hardness candidate" gives. A basis over the algebraic
+    closure of Q gives the count itself by the matchgate route. A basis
+    over a finite field F_p alone gives the count modulo p and nothing
+    more: not the count, and not a total with weights that are fractions.
+    The report says which holds, in `realizable_over_q_bar`,
+    `finite_fields_only` and `notes`. A family with a basis over F_p only
+    is not marked a hardness candidate, because counting modulo p is in
+    reach; for the count itself no route was found.
 
     Currently supports symmetric signatures only (via the v0.2 `Signature`
     path). Non-symmetric signatures are accepted in the API for future
@@ -182,11 +209,39 @@ def hardness_candidate(
         )
     else:
         feasible_fields = [label for label, ok, _ in fields_tried if ok]
-        notes = (
-            f"Matchgate-realisable on: {feasible_fields}. The family is NOT a "
-            "hardness candidate; the polynomial-time matchgate / holographic-algorithm "
-            "route applies."
-        )
+        if "Q-bar" in feasible_fields:
+            notes = (
+                f"Matchgate-realisable on: {feasible_fields}. The family is NOT a "
+                "hardness candidate; the polynomial-time matchgate / holographic-algorithm "
+                "route applies."
+            )
+        else:
+            moduli = ", ".join(label[2:] for label in feasible_fields)
+            q_bar = (
+                "No realising basis was found over the algebraic closure of Q"
+                if include_algebraic_closure else
+                "The algebraic closure of Q was not tried"
+            )
+            notes = (
+                f"Matchgate-realisable on: {feasible_fields}, and on no other field tried. "
+                f"{q_bar}. The family is NOT a hardness candidate for counting modulo "
+                f"{moduli}: there the polynomial-time matchgate / holographic-algorithm "
+                f"route applies, and it gives the count modulo {moduli} only. It does not "
+                "give the count itself, nor a total with weights that are fractions (a "
+                "fraction reduced modulo a prime is no longer a weight). For the count "
+                "itself this screen found no matchgate route."
+            )
+
+    realizable_over_q_bar: Optional[bool] = None
+    for label, ok, _ in fields_tried:
+        if label == "Q-bar":
+            realizable_over_q_bar = ok
+    finite_fields_only: List[int] = []
+    if any_feasible and not realizable_over_q_bar:
+        finite_fields_only = [
+            int(label[2:]) for label, ok, _ in fields_tried
+            if ok and label.startswith("F_")
+        ]
 
     return HardnessReport(
         signatures_count=len(sym_sigs),
@@ -195,4 +250,6 @@ def hardness_candidate(
         is_hardness_candidate=is_candidate,
         individual_infeasibility=individual_failures,
         notes=notes,
+        realizable_over_q_bar=realizable_over_q_bar,
+        finite_fields_only=finite_fields_only,
     )

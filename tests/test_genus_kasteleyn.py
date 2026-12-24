@@ -200,7 +200,7 @@ def test_full_pipeline_4x4_torus_yields_272():
 def test_full_pipeline_petersen_genus_2_yields_6():
     """Petersen graph on Sigma_2 (g=2, V=10, E=15). Direction-aware
     intersection on walks + spin-structure base alignment via shift
-    discovery; GL sum = -6, |GL| = 6 = PM count."""
+    discovery; GL sum = 6 = PM count (the matrices are sign-normalised)."""
     rotation = {
         0: [1, 5, 4], 1: [6, 2, 0], 2: [1, 3, 7], 3: [2, 8, 4],
         4: [3, 9, 0], 5: [8, 7, 0], 6: [8, 9, 1], 7: [2, 5, 9],

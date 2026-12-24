@@ -162,15 +162,15 @@ def part_1_count_assignments():
     print(f"FKT via Pfaffian (auto-constructed Kasteleyn orientation):")
     print(f"  6x6 Kasteleyn-oriented skew matrix M built via kasteleyn_orient()")
     print(f"  Pf(M) = {pf}")
-    print(f"  |Pf(M)| = {abs(pf)}")
     print()
     print("  The Kasteleyn orientation is constructed automatically from the")
-    print("  planar embedding (rotation system). For the 6-cycle worker-task")
-    print("  graph, the perfect-matching count equals |Pf(M)| exactly.")
+    print("  planar embedding (rotation system), and normalised so that every")
+    print("  perfect matching counts with a plus sign. For the 6-cycle")
+    print("  worker-task graph, the perfect-matching count equals Pf(M) exactly.")
     print()
 
-    assert bf_count == abs(pf) == 2, f"Mismatch: brute={bf_count}, |FKT|={abs(pf)}"
-    print(f"Brute-force and |FKT| agree: {bf_count} assignments.")
+    assert bf_count == pf == 2, f"Mismatch: brute={bf_count}, FKT={pf}"
+    print(f"Brute-force and FKT agree: {bf_count} assignments.")
     print(f"Polynomial-time exact count of all valid schedules verified.\n")
 
 

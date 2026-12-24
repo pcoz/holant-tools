@@ -44,6 +44,14 @@ Holant evaluation (genus-g matchgate networks):
     kasteleyn_orient_genus_g(verts, edges,       # Build the 2^{2g} Kasteleyn-
                              rotation, genus)    # oriented matrices from a
                                                  # rotation system (v0.4.0a3).
+    iter_kasteleyn_orient_genus_g(...)           # The same, one at a time.
+
+Networks of two-valued places joined in pairs (Ising-type models):
+    pair_network_route(rotation, weighted)       # which route applies, and its cost
+    pair_network_total(rotation, pair_weights,   # the exact total of a flat network,
+                       place_weights=None)       # weights on places of one face
+    pair_network_sum_distribution(rotation,      # the exact distribution of a sum
+        pair_weights, amounts, place_weights)    # over the places
 
 CLI: `holant solve`, `holant check`, `holant hardness`, `holant signature`.
 
@@ -97,7 +105,7 @@ References
        J. Algebraic Combin. 9 (1999).
 """
 
-__version__ = "0.7.4"
+__version__ = "0.8.0"
 
 from .semiring import (
     Semiring,
@@ -319,6 +327,8 @@ from .kasteleyn import (
     kasteleyn_orient,
     # v0.4.0a3: full genus-g Kasteleyn pipeline
     kasteleyn_orient_genus_g,
+    iter_kasteleyn_orient_genus_g,
+    find_perfect_matching,
     BaseKasteleynOrientation,
     base_kasteleyn_orientation_genus_g,
     perfect_matching_count_brute_force,
@@ -336,6 +346,12 @@ from .planar_pfaffian import (
     exact_planar_pfaffian,
 )
 # v0.4.0a3: genus extraction + homology + symplectic basis + PD cocycles
+from .pair_network import (
+    PairNetworkRoute,
+    pair_network_route,
+    pair_network_total,
+    pair_network_sum_distribution,
+)
 from .genus import (
     GenusExtractionResult,
     genus_from_rotation_system,
@@ -350,6 +366,7 @@ from .genus import (
     poincare_dual_cocycle,
     poincare_dual_cocycle_linear_system,
     poincare_dual_cocycle_general,
+    dual_cocycles,
     cycle_to_edge_set,
     edge_set_xor,
 )
@@ -503,6 +520,13 @@ __all__ = [
     "exact_planar_pfaffian",
     # v0.4.0a3: full genus-g Kasteleyn pipeline + helpers
     "kasteleyn_orient_genus_g",
+    "iter_kasteleyn_orient_genus_g",
+    "find_perfect_matching",
+    # Networks of two-valued places joined in pairs
+    "PairNetworkRoute",
+    "pair_network_route",
+    "pair_network_total",
+    "pair_network_sum_distribution",
     "BaseKasteleynOrientation",
     "base_kasteleyn_orientation_genus_g",
     "perfect_matching_count_brute_force",
@@ -520,6 +544,7 @@ __all__ = [
     "poincare_dual_cocycle",
     "poincare_dual_cocycle_linear_system",
     "poincare_dual_cocycle_general",
+    "dual_cocycles",
     "cycle_to_edge_set",
     "edge_set_xor",
     # v0.1.2-alpha (free-fermion / matchgate quantum simulation)

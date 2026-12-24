@@ -2,6 +2,74 @@
 
 All notable changes to `holant-tools`.
 
+## [0.8.0] — 2026-12-24 (correctness of the Pfaffian and surface routines; pair networks)
+
+**Correctness release, with new calls.** Releases up to 0.7.4 could return a wrong
+count without warning: from `exact_planar_pfaffian` for a result over about 358
+binary places, and from the surface routines for most embeddings on two or more
+handles and for some on one. Results could also differ between two runs of Python
+on the same input. All of these are mended, and every result is now the same on
+every run. The release also adds exact totals and distributions for networks of
+two-valued places joined in pairs. Several calls now refuse input they used to
+answer wrongly, and the matrix `kasteleyn_orient` returns has changed; read
+"Changed" before upgrading.
+
+### Fixed
+
+- **`exact_planar_pfaffian` returned a wrong whole number, without warning, for results over about 358 binary places.** It rebuilt the result from 12 fixed primes and never checked that the result fit. `holant_planar` and `holant_genus_g` passed the wrong number on. The number of primes is now chosen from a bound on the result computed from the matrix (Hadamard's inequality on det = Pf²), so the result is exact whatever its size.
+- **`exact_planar_pfaffian` raised `OverflowError` for an entry of 64 binary places or more.** Entries of any size are now taken.
+- **`kasteleyn_orient_genus_g` with `holant_genus_g` returned a wrong count, without warning, for most embeddings on two or more handles.** `symplectic_basis` reported a symplectic intersection matrix while returning cycles that had not been summed to match. On random embeddings of small graphs 216 of 246 results were wrong. The basis is now built correctly for every genus, and the pipeline is tested against brute-force counts on random embeddings of one to five handles.
+- **On one handle `kasteleyn_orient_genus_g` raised `NotImplementedError` for most embeddings, and for some returned a wrong count without warning.** It refused graphs in which two crossing cycles must share an edge, cubic graphs among them. Where it answered, it assumed its base orientation carried the label (0, 0), which is not so in general, and with string labels the answer depended on the hash seed of the run: the 4×4 torus with labels `'site-0'` to `'site-15'` gave −128 under `PYTHONHASHSEED=7`; the count is 272. One handle now goes by the same construction as two or more.
+- **`intersection_number_mod_2` returned 0 for cycles that share an edge and cross.** It now applies the rule that is right for shared edges.
+- **Results could differ between two runs of Python** on the same input with string labels. For `holant_planar(kasteleyn_orient(...))` the sign differed. On surfaces the size differed as well: one embedding of the Petersen graph on two handles gave −6, 4, 4, −4 and 6 under five hash seeds. Every result is now the same on every run. See "Changed".
+- **`kasteleyn_orient` returned a matrix for a drawing that is not planar**, and its Pfaffian was not the count: 256 for the 4×4 torus grid, which has 272 perfect matchings. `kasteleyn_orient_genus_g(..., genus=0)` did the same. Each piece is now checked by Euler's formula and a drawing that needs handles raises `ValueError` naming the genus. `kasteleyn_orient_genus_g` raises `ValueError` whenever the `genus` given is not the drawing's.
+- **`kasteleyn_orient` raised `RuntimeError` on most graphs in two or more pieces.** It now orients each piece by itself.
+- **`exact_planar_pfaffian` silently truncated entries that are not whole numbers** (1.5 became 1) and returned a wrong number. It now raises `ValueError`.
+- **`exact_planar_pfaffian` silently overflowed for a modulus over about 2^31.5 passed in `primes`.** A modulus over 3037000500, a modulus that is not prime, and a repeated modulus now raise `ValueError`.
+- **A false `bound` passed to `exact_planar_pfaffian` produced a wrong number.** The bound is now checked against the exact result and never used to choose the primes.
+- **`genus_from_rotation_system({})` returned genus 1.** A network with no edges is now reported as planar, and `kasteleyn_orient` returns a zero matrix for it.
+- **`hardness_candidate` said "the polynomial-time matchgate route applies" for a family realisable over a finite field only.** The note, the `repr` and the CLI verdict now say that the route gives the count modulo that prime only.
+- **Documentation.** `exact_planar_pfaffian` was described as using sparse LU, a separator and a Schur complement; it is dense elimination modulo each prime. Docstrings that called the one-handle and higher-genus constructions "not implemented" are corrected. The applications guide no longer calls the outage-size distribution of a planar model tractable without qualification.
+
+### Changed
+
+- **`kasteleyn_orient` now returns a sign-normalised matrix by default** (`positive=True`). Every perfect matching counts with a plus sign, so `holant_planar(K)` is the count itself and the weighted count keeps its own sign. The matrix is the same on every run. The sign is read from one perfect matching, found by the new `find_perfect_matching`; no Pfaffian is evaluated. The cost is small: on a 40×40 grid (1,600 vertices) the call takes 0.07 s against 0.06 s before. Pass `positive=False` to skip the search and get the count up to a sign that may differ between runs. Code that took `abs` of the result is unaffected.
+- **The matrix `kasteleyn_orient` returns for a given input is not the one it returned before**, even where the old sign was plus: other edges are turned. **Faces are numbered in the order of the edges as given**, so `outer_face_index=k`, and `root_face_index=k` of `base_kasteleyn_orientation_genus_g`, name a different face than before. `BaseKasteleynOrientation.faces` and `genus_from_rotation_system(...).face_cycles` come in a different order.
+- **For one handle or more, `kasteleyn_orient_genus_g` always returns sign-normalised matrices**: `holant_genus_g` of them is the count itself.
+- **`kasteleyn_orient_genus_g` is about ten times faster on large graphs.** The 4^g Pfaffians of its alignment step are taken by the modular routine.
+- **`exact_planar_pfaffian`:** a matrix that is not square or not skew-symmetric raises `ValueError`. Primes passed by the caller that are too few for the bound on the result raise `ValueError`; that includes a single prime passed to get a residue. sympy's nan and infinities raise `ValueError` (they raised `TypeError`). A `bound` that is negative or not whole raises `ValueError`. A true `bound` no longer makes the call faster. With the default primes, fewer than 12 are used where the bound allows.
+- **`holant_genus_g`** chooses the fast path matrix by matrix. Before, one small or fractional matrix sent all of them to the exact rational path.
+- **`homology_generators` and `symplectic_basis`** find their cycles in the order the rotation system is given, so the same input gives the same cycles on every run. The basis returned for a given graph may differ from the one returned before. `symplectic_basis(...).cycles` may hold edge sets beside walks, and its `intersection_matrix` is that of the cycles returned. It no longer raises `NotImplementedError`; it raises `RuntimeError` for an input that is not a cellular embedding. `intersection_matrix` and `poincare_dual_cocycle` follow the corrected `intersection_number_mod_2`.
+- **`kasteleyn_orient_genus_g` (one handle or more) and `base_kasteleyn_orientation_genus_g`** raise `ValueError` for a graph in several pieces. `kasteleyn_orient(..., outer_face_index=k)` raises `ValueError` for a graph in several pieces. A wrong `genus` of one or more raises `ValueError` where it raised `RuntimeError`.
+- **Weights.** One rule in `kasteleyn_orient`, `kasteleyn_orient_genus_g`, its iterator, `perfect_matching_count_brute_force` and the pair-network calls (it does not cover the detector's amplitudes or the tropical costs, which are floating-point by design). Whole numbers and fractions are taken exactly. A float of any kind (Python, numpy, sympy) is taken as the exact value it stores, with an `InexactInputWarning` if that is not whole. A `Decimal` is taken as its own value. A nan or infinity of any kind, a string, a boolean and `None` raise `ValueError`, as do a weight keyed by something that is not an edge and two different weights for one edge.
+- **A list of edges that leaves out lines the rotation system has now raises `ValueError`**, saying how many and naming one. Such a call used to be answered, and the answer could be wrong (in a trial of 300 such calls, 69 wrong counts and 69 `RuntimeError`s). A list that names a line twice, or both ways round, is taken as one line, as before.
+- **`holant_genus_g`** raises `ValueError` for a spin structure given twice or not expected. Given an iterator, a missing one is reported after the matrices that arrived have been evaluated.
+- **`genus_from_rotation_system`** returns genus 0 for a single vertex with no edges; it used to raise.
+- **`numpy >= 1.21` is now a declared dependency.** The default path of `holant_planar` and `holant_genus_g` has needed it since v0.4.0a17. `fast_planar_pfaffian_sparse` raises a plain `ImportError` when SciPy is absent. A new optional group, `pip install 'holant-tools[test]'`, adds pytest, SciPy and NetworkX; without it the tests that need SciPy or NetworkX are skipped.
+- **The list of further primes of `exact_planar_pfaffian` is guarded by a lock**, for callers with threads.
+
+### Added
+
+- **Networks of two-valued places joined in pairs (Ising-type models)**, in `holant_tools.pair_network`:
+  - `pair_network_total(rotation, pair_weights, place_weights=None)`: the exact total (partition function) of a planar network from one Pfaffian, the matching network being built by the library. Weights on single places are taken where those places lie on one face.
+  - `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights=None)`: the exact distribution of a sum over the places, by evaluation at whole-number values of a marker and exact interpolation.
+  - `pair_network_route(rotation, weighted_places)`: says beforehand whether the route applies, how many handles and Pfaffians it would take where weighted places lie off the outer face, and whether a sum along the short side would be cheaper.
+  - Limits: planar drawings, weights of zero or more, weighted places on one face. See `ROADMAP.md`.
+- **`weights=`** on `kasteleyn_orient`, `kasteleyn_orient_genus_g` and `perfect_matching_count_brute_force`, for weighted counts of perfect matchings. **`positive=`** on `kasteleyn_orient`, and on `kasteleyn_orient_genus_g` and its iterator, where it is used for genus 0.
+- **`find_perfect_matching(vertices, edges)`**: one perfect matching of any graph, or `None` (Edmonds' blossom method, no further dependency). It raises `ValueError` for a vertex listed twice, an edge that is not a pair, an edge to something not among the vertices, and a loop.
+- **`iter_kasteleyn_orient_genus_g`**: the 4^g matrices one at a time. `holant_genus_g` accepts it, or any iterable of `(theta, matrix)` pairs, and holds one matrix at a time.
+- **`dual_cocycles`**: the 2g cocycles dual to a symplectic basis from one elimination.
+- **`HardnessReport.realizable_over_q_bar` and `.finite_fields_only`.**
+- **`ROADMAP.md`**, `examples/21-pair-networks/`, and a runnable script and README for `examples/18-fast-planar-pfaffian/` (the script there was a page of Markdown under a `.py` name).
+
+### Removed
+
+- The private helper `_search_symplectic_pair_via_fundamental_cycles`.
+
+### Tests
+
+592, up from 368. With the declared dependencies alone: 577 passed, 15 skipped.
+
 ## [0.7.4] — 2026-12-20 (bugfix — floating-point input to the SRP solvers)
 
 **Bugfix release.** With any floating-point value in a signature,

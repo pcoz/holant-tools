@@ -6,6 +6,7 @@ or:
     python tests/test_holant_tools.py
 """
 
+import pytest
 from sympy import sympify, simplify, sqrt, I, expand, Matrix, Symbol, symbols
 
 from holant_tools.signatures import (
@@ -918,6 +919,7 @@ def test_apply_matchgate_convenience():
 
 def test_expectation_z_product_two_qubits():
     """<Z_0 Z_1> on a 2-qubit XX rotation matches state-vector simulation."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     from sympy import pi, simplify
     import numpy as np
     import scipy.linalg
@@ -971,6 +973,7 @@ def test_pauli_string_z_only():
 
 def test_pauli_string_x_correlator_against_state_vector():
     """<X_0 X_2> via Pauli string matches state-vector simulation."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     from sympy import pi, simplify
     import numpy as np
     import scipy.linalg
@@ -997,6 +1000,7 @@ def test_pauli_string_x_correlator_against_state_vector():
 
 def test_pauli_string_mixed_xyz():
     """<X_0 Y_1 Z_2>: non-trivial mixed string with JW handling."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     from sympy import pi, simplify
     import numpy as np
     import scipy.linalg
@@ -1042,6 +1046,7 @@ def test_expectation_majorana_product_odd_is_zero():
 
 def test_xx_against_state_vector():
     """XX(theta) on a 2-qubit vacuum: <Z> agrees with state-vector simulation."""
+    pytest.importorskip("scipy")   # skipped where it is not installed
     import math
     import numpy as np
     import scipy.linalg
@@ -2713,6 +2718,7 @@ def test_v030a3_holant_c_notes_label_correctly():
 
 def test_v030a4_planar_pfaffian_4_cycle():
     """4-cycle 0-1-2-3-0 with weights {1, 2, 1, 2}: min matching {0-1, 2-3} = 2."""
+    pytest.importorskip("networkx")   # skipped where it is not installed
     import math
     from holant_tools import planar_tropical_pfaffian
     W = [[math.inf]*4 for _ in range(4)]
@@ -2756,6 +2762,7 @@ def test_v030a4_planar_pfaffian_empty_trivial():
 
 def test_v030a4_planar_pfaffian_planar_assertion_flag():
     """is_planar_asserted tracks whether rotation_system was supplied."""
+    pytest.importorskip("networkx")   # skipped where it is not installed
     import math
     from holant_tools import planar_tropical_pfaffian
     W = [[math.inf]*2 for _ in range(2)]
@@ -2771,6 +2778,7 @@ def test_v030a4_planar_pfaffian_planar_assertion_flag():
 
 def test_v030a4_planar_pfaffian_complexity_class_string():
     """complexity_class string must reflect the current (non-Klein) dispatch."""
+    pytest.importorskip("networkx")   # skipped where it is not installed
     import math
     from holant_tools import planar_tropical_pfaffian
     W = [[math.inf]*2 for _ in range(2)]
@@ -3953,6 +3961,7 @@ def test_v020a11_rostering_certification_filters_unqualified():
 
 def test_v020a11_rostering_no_employee_assigned_to_same_shift_twice():
     """Per-edge capacity 1 ensures each (employee, shift) appears at most once."""
+    pytest.importorskip("networkx")   # skipped where it is not installed
     from holant_tools.rostering import (
         Employee, Shift, RosteringInstance, min_cost_roster,
     )

@@ -204,7 +204,11 @@ def cmd_hardness(args) -> int:
         print("proving hardness requires gadget reductions beyond this tool.")
         return 0
 
-    print("VERDICT: matchgate-realisable")
+    if report.finite_fields_only:
+        moduli = ", ".join(str(p) for p in report.finite_fields_only)
+        print(f"VERDICT: matchgate-realisable modulo {moduli} only")
+    else:
+        print("VERDICT: matchgate-realisable")
     print(f"  {report.notes}")
     return 0
 
