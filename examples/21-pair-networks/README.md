@@ -2,7 +2,7 @@
 
 This example shows the three calls for a network of two-valued places joined in pairs: `pair_network_route`, `pair_network_total` (with and without weights on single places) and `pair_network_sum_distribution`.
 
-## The problem
+## Problem
 
 A map of sites. Each site is either up (0) or down (1). Neighbouring sites tend to go down together: a pair of neighbours weighs 2 when the two are alike and 1 when they differ. Sites on the edge of the map also have odds of their own, 1 to 4 that the site is down. The weight of a pattern is the product of its pair weights and site weights, and its probability is its weight over the total of all patterns.
 
@@ -12,7 +12,7 @@ This is an Ising-type model. A map of `n` sites has `2^n` patterns.
 
 **Answer:** The total is 162217322237952/244140625, and the probability is 43666981/39603838437, about 0.0011. Both are exact and come from Pfaffians; no pattern is listed.
 
-## Run it
+## Run
 
 ```bash
 python pair_network_example.py
@@ -62,7 +62,7 @@ A 10 by 10 map, no odds: 2^100 patterns
 
 The script ends with the time the last total took on your machine.
 
-## What each step does
+## Steps
 
 ```python
 from fractions import Fraction
@@ -90,11 +90,11 @@ weights = pair_network_sum_distribution(
 probability = {k: w / total for k, w in weights.items()}
 ```
 
-## How it works
+## Method
 
 Each site becomes a small cluster of points and each pair a line between two clusters, so that the perfect matchings of the new network correspond one for one with the terms of the total (Kasteleyn, Fisher). The total is then one Pfaffian, evaluated exactly. The odds on the edge sites are carried by one further site put outside the map and joined to each of them. The distribution is had by marking each edge site with a power of a variable, evaluating at the whole numbers 0 to 12, and rebuilding the coefficients by exact interpolation.
 
-## Where it stops
+## Limits
 
 - **Odds on sites inside the map.** Step 1 shows it: with odds on all 15 sites the three inside sites lie off the outer face, and the matching route would need 2 handles and 16 Pfaffians. `pair_network_total` refuses that network with a `ValueError` that gives the count. The library does not build the network on a surface for you.
 - **Narrow maps.** For this 3 by 5 map a sum along the short side would be cheaper, and it takes odds on every site. `route.short_side_cheaper` says so. The library does not yet provide that sum. The matching route earns its keep on a map too wide to sum across, such as the 10 by 10 map at the end.

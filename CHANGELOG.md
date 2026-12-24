@@ -2,6 +2,20 @@
 
 All notable changes to `holant-tools`.
 
+## [Unreleased]
+
+### Added
+
+- **`examples/22-weighted-matchings/`**: the tilings of a board by dominoes, with `find_perfect_matching`, `weights=` and `positive=` on `kasteleyn_orient`, a network in two pieces, and the refusal of a drawing that is not flat.
+- **`examples/23-surfaces-one-matrix-at-a-time/`**: a board joined round, with `iter_kasteleyn_orient_genus_g`, weights on a surface, and `dual_cocycles`.
+- **`examples/README.md`**: the index table now lists every example, 1 to 23, and a reading order for matchings and pairwise models.
+- **The guide**: `HardnessReport.realizable_over_q_bar` and `.finite_fields_only` in section 4.2, three rows in the cheat sheet, and appendix entries A.22 and A.23.
+- **Tests** that run examples 21, 22 and 23 and check their figures.
+
+### Changed
+
+- `ROADMAP.md`: items 1 to 4 are marked as released in 0.8.0.
+
 ## [0.8.0] — 2026-12-24 (correctness of the Pfaffian and surface routines; pair networks)
 
 **Correctness release, with new calls.** Releases up to 0.7.4 could return a wrong

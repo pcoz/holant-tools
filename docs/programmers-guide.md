@@ -595,6 +595,19 @@ if not result.feasible:
     print(result.notes)  # diagnostic text
 ```
 
+`hardness_candidate(signatures)` runs the same search over the algebraic closure of Q and over a list of small primes, and its report says what kind of route was found:
+
+```python
+report = hardness_candidate(signatures)
+report.is_hardness_candidate     # True where no field tried gives a route
+report.realizable_over_q_bar     # True where a basis was found over the algebraic closure of Q, False where none was, None where it was not tried
+report.finite_fields_only        # the primes p with a basis over F_p, where there is none over Q-bar
+print(report.notes)
+```
+
+- **A basis over the algebraic closure of Q** gives the count itself by the matchgate route.
+- **A basis over F_p only** gives the count modulo p and nothing more. It does not give the count, nor a total with weights that are fractions. Such a family is not marked a hardness candidate, because counting modulo p is within reach, and `finite_fields_only` lists the primes.
+
 ### 4.3 The Holant^c variant: identity chart is now in scope
 
 In v0.3.0a3 the Holant^c entry point (`srp_solve_holant_c`) ran only the primary + secondary charts and would correctly report infeasibility for any non-trivial F (the identity basis, which makes δ_0 and δ_1 simultaneously realisable, wasn't in either chart). The v0.4.0a7 release added the identity chart as a third chart, and `srp_solve_holant_c_multi_chart` now correctly returns feasible for the positive sub-family (e.g. `F = {EQ_2}`). If your F misses all three charts, you still get `feasible == False` with `notes` reporting which charts were exhausted. See workflow 3.9.
@@ -657,7 +670,10 @@ If you don't have a CP-SAT model, but you can describe your constraints abstract
 | Bucket a fleet of instances by complexity | `tropical_instance_coordinates(instance, cost_fn)` |
 | Count perfect matchings on a planar graph, fast | `K = kasteleyn_orient(...)`; `holant_planar(K)` (auto-fast for integer K, n ≥ 16) |
 | Count perfect matchings on a bounded-genus graph | `kasteleyn_orient_genus_g(...)` + `holant_genus_g(matrices, g)` |
-| Weighted count of perfect matchings | the same calls with `weights={(u, v): w, ...}` |
+| Weighted count of perfect matchings | the same calls with `weights={(u, v): w, ...}` (example 22) |
+| Find one perfect matching, or learn there is none | `find_perfect_matching(vertices, edges)` (example 22) |
+| Count on a surface with handles while holding one matrix at a time | `holant_genus_g(iter_kasteleyn_orient_genus_g(vertices, edges, rotation, g), g)` (example 23) |
+| Learn whether a matchgate route gives the count itself or the count modulo a prime | `report = hardness_candidate(signatures)`, then `report.realizable_over_q_bar` and `report.finite_fields_only` |
 | Total of a flat network of two-valued places joined in pairs (Ising-type) | `pair_network_route(rotation, weighted)` first, then `pair_network_total(rotation, pair_weights, place_weights)` |
 | Distribution of a sum over the places of such a network | `pair_network_sum_distribution(rotation, pair_weights, amounts, place_weights)` |
 | Decide if a Boolean function is matchgate-realisable on some basis | `basis_aware_matchgate_rank(sigma, max_rank=2)` |
@@ -841,6 +857,20 @@ structure certification via the Pfaffian log-evidence).
 - **How it's implemented.** `pair_network_route`, `pair_network_total`, `pair_network_sum_distribution`.
 - **Demonstrates.** The whole of workflow 3.12, and where it stops: with odds on every site the route reports "at a cost" and the 16 Pfaffians a surface with two handles would take.
 - **Wider context.** Ising-type models on flat lattices, and pairwise models of dependent yes/no risks on a map.
+
+### A.22 [`examples/22-weighted-matchings/`](../examples/22-weighted-matchings/) — Weighted matchings and one matching found
+
+- **How it works.** The tilings of a 4 by 6 board by dominoes. The script finds one tiling, counts them all (281), takes a weighted total with a flat domino weighing 3/2, repeats the count with `positive=False`, counts two boards given as one network, and shows the refusal of a board joined round. Each figure is checked against a listing of every tiling.
+- **How it's implemented.** `find_perfect_matching`, `kasteleyn_orient` with `weights=` and `positive=`, `holant_planar`, `perfect_matching_count_brute_force` with `weights=`.
+- **Demonstrates.** The flat part of workflow 3.7 with the arguments added in 0.8.0, and the `ValueError` that names the genus of a drawing that is not flat.
+- **Wider context.** Dimer models, and weighted counts of pairings in a flat network.
+
+### A.23 [`examples/23-surfaces-one-matrix-at-a-time/`](../examples/23-surfaces-one-matrix-at-a-time/) — A surface with handles, one matrix at a time
+
+- **How it works.** A 4 by 4 board joined round lies on a torus. The script reads the number of handles from the drawing, counts the tilings with every matrix held at once and with one matrix at a time (272 both ways), takes a weighted total, prints the cycles round the handle with their dual cocycles, and ends with boards of 8 by 8 and 12 by 12.
+- **How it's implemented.** `genus_from_rotation_system`, `iter_kasteleyn_orient_genus_g`, `kasteleyn_orient_genus_g`, `holant_genus_g`, `symplectic_basis`, `dual_cocycles`.
+- **Demonstrates.** The surface part of workflow 3.7: `holant_genus_g` accepts the iterator directly, and the memory held is one matrix whatever the number of handles. The number of Pfaffians stays 4^g.
+- **Wider context.** Dimer counts on lattices with periodic boundaries, and networks that are flat but for a few crossings.
 
 ## Appendix B. Reading order by use case
 

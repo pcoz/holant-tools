@@ -228,7 +228,7 @@ JSON input format (`sigs.json`):
 - `kind`: `"recognizer"` or `"generator"`.
 - `name`: optional display string.
 
-See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation, CP-SAT rewriter, toroidal dimer counting, ALL_DIFFERENT timetable, pinning + identity chart, fast planar Pfaffian, transparent Klein integration, structured-pattern detection.
+See [`examples/`](examples/) for worked walkthroughs organised by application area: counting CSPs, hardness screening, perfect matchings, matchgate quantum circuits, portfolio routing, scheduling, structural fingerprint, scheduling adapter, SWF parser + empirical scan, tropical optimisation, CP-SAT rewriter, toroidal dimer counting, ALL_DIFFERENT timetable, pinning + identity chart, fast planar Pfaffian, transparent Klein integration, structured-pattern detection, networks of two-valued places joined in pairs, weighted matchings, and surfaces with handles taken one matrix at a time. The index is [`examples/README.md`](examples/README.md); examples 21 to 23 show the calls added in 0.8.0.
 
 ---
 

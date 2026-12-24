@@ -20,6 +20,15 @@ Worked examples for `holant-tools`, organised by application area. Each subfolde
 | 12 | [`12-rostering/`](12-rostering/) | Weekly nurse roster with certifications, preferences, unavailability (v0.2.0a11) | §10, §11 |
 | 13 | [`13-mdm/`](13-mdm/) | Master Data Management entity-resolution / dedup with regulatory cardinality (v0.2.0a12) | §10, §11 |
 | 14 | [`14-cpsat-rewrite/`](14-cpsat-rewrite/) | CP-SAT model rewrite: extract → diagnose → rewrite → solve, with explicit "we can / cannot help" signal (v0.4.0a0) | (any) |
+| 15 | [`15-toroidal-dimer-counting/`](15-toroidal-dimer-counting/) | Perfect matchings on a torus and on a surface with two handles: the 4×4 toroidal grid (272) and the Petersen graph (6) | §3 |
+| 16 | [`16-all-different-timetable/`](16-all-different-timetable/) | `ALL_DIFFERENT` CP-SAT rewrite on a timetable with per-lecturer offsets | §14 |
+| 17 | [`17-pinning-and-identity-chart/`](17-pinning-and-identity-chart/) | Holant^c (free pinning) and the identity-basis chart | §1 |
+| 18 | [`18-fast-planar-pfaffian/`](18-fast-planar-pfaffian/) | The two fast Pfaffian routines called directly, with a benchmark from 4×4 to 24×24 grids | §3 |
+| 19 | [`19-transparent-fast-holant/`](19-transparent-fast-holant/) | `holant_planar` and `holant_genus_g` taking the fast exact path by themselves | §18 |
+| 20 | [`20-structured-detection/`](20-structured-detection/) | `MatchgateFamilyDetector`: finding a member of a structured signal family | (any) |
+| 21 | [`21-pair-networks/`](21-pair-networks/) | **New in 0.8.0.** Networks of two-valued places joined in pairs (Ising-type): `pair_network_route`, `pair_network_total`, `pair_network_sum_distribution` | §3 |
+| 22 | [`22-weighted-matchings/`](22-weighted-matchings/) | **New in 0.8.0.** Domino tilings counted plainly and with weights: `find_perfect_matching`, `weights=`, `positive=`, a network in two pieces, the refusal of a drawing that is not flat | §3 |
+| 23 | [`23-surfaces-one-matrix-at-a-time/`](23-surfaces-one-matrix-at-a-time/) | **New in 0.8.0.** A board joined round: `iter_kasteleyn_orient_genus_g` with `holant_genus_g`, weights on a surface, `dual_cocycles` | §15, §22 |
 
 ## Reading order
 
@@ -34,6 +43,8 @@ If you care about **scheduling specifically**: walk the **06 → 07 → 08 → 0
 If you care about **quantum simulation**: example 04 covers the free-fermion / matchgate quantum-circuit simulator with full Pauli-string observables and a Trotterised transverse-field Ising chain X-X correlator demo at n = 20 qubits.
 
 If you care about **optimisation** (not just counting): walk the **10 → 11 → 12 → 13** thread. Example 10 covers the tropical (min, +) Holant kernel and the end-to-end `min_cost_schedule` pipeline (HPC scheduling). Example 11 re-exposes the same kernel as `min_cost_flow` (transportation, supply-demand). Example 12 adds workforce-rostering vocabulary (`min_cost_roster`). Example 13 covers MDM entity resolution with regulatory cardinality caps (`min_cost_dedup`). The four domain APIs share the same Hungarian / Edmonds kernel; the v0.2 line is the optimisation arc.
+
+If you care about **exact counts of matchings and totals of pairwise models**: walk the **03 → 22 → 15 → 23 → 21** thread. Example 03 gives the theory in code. Example 22 counts the tilings of a flat board, plainly and with weights. Examples 15 and 23 take the count to surfaces with handles. Example 21 builds the matching network for you from a network of two-valued places joined in pairs and returns its exact total and the distribution of a sum.
 
 If you have specific applied interests: jump to the relevant section of [holant-tools-applications.md](../docs/holant-tools-applications.md):
 
@@ -57,6 +68,9 @@ If you have specific applied interests: jump to the relevant section of [holant-
 - **Example 18** (`examples/18-fast-planar-pfaffian/`) showcases the `fast_planar_pfaffian_sparse` (v0.4.0a15) and `exact_planar_pfaffian` (v0.4.0a16) primitives directly — the underlying fast-Pfaffian routines. Benchmark table across 4×4 through 24×24 grids; precision-scope contract documented.
 - **Example 19** (`examples/19-transparent-fast-holant/`) showcases the v0.4.0a17 transparent integration: `holant_planar(K)` and `holant_genus_g(matrices, g)` now auto-route to the fast exact-integer Pfaffian for integer Kasteleyn matrices of size ≥ 16. Same existing API, 7-19× faster, exact integer output — no code changes downstream.
 - **Example 21** (`examples/21-pair-networks/`) shows the three calls for a network of two-valued places joined in pairs (an Ising-type model): `pair_network_route` to learn which route applies and at what cost, `pair_network_total` for the exact total with and without weights on the places of one face, and `pair_network_sum_distribution` for the exact distribution of how many places are 1. Every figure on a 3 by 5 map is checked against a listing of all 32,768 patterns; a 10 by 10 map, with 2^100 patterns, is totalled by one Pfaffian.
+- **Example 22** (`examples/22-weighted-matchings/`) shows the calls for perfect matchings that came with 0.8.0, on the tilings of a 4 by 6 board by dominoes: `find_perfect_matching` for one tiling, `kasteleyn_orient` for the count (281), `weights=` for a weighted total, `positive=False` for the count up to sign, two boards given as one network, and the `ValueError` for a drawing that needs a handle. Every figure is checked against a listing of all the tilings.
+- **Example 23** (`examples/23-surfaces-one-matrix-at-a-time/`) counts the tilings of a board joined round (a torus) with `iter_kasteleyn_orient_genus_g`, which gives `holant_genus_g` the 4^g matrices one at a time, plainly (272) and with weights, and shows `symplectic_basis` with `dual_cocycles`. It ends with boards of 8 by 8 and 12 by 12.
+- **Example 02** (`examples/02-hardness-screening/`) shows the two fields a `HardnessReport` gained in 0.8.0, `realizable_over_q_bar` and `finite_fields_only`, on a family that is realisable modulo 7 only.
 - The remaining v0.3 capabilities (multi-chart M coverage, Holant^c variant on the 2-chart cover, non-symmetric arity ≥ 5, planar Pfaffian API, encoding-selection diagnostic, abstract pattern-rewriting transformer) do not yet have dedicated example directories. They are usable directly via the Python API:
 
 ```python
